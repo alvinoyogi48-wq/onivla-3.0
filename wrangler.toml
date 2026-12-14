@@ -1,27 +1,41 @@
-name = "onivla"
+# ONIVLA 3.0 — Cloudflare Workers + Static Assets + D1 + R2
+# Diuji dengan wrangler 4.173 (`wrangler deploy --dry-run` dan `wrangler dev`).
+name = "onivlav3"
 main = "worker.js"
 compatibility_date = "2025-11-01"
+# Aktifkan URL <name>.<subdomain-akun>.workers.dev (berguna untuk uji sebelum memasang domain).
+workers_dev = true
 
-# Ganti bila domain berbeda. Dipakai untuk canonical, sitemap.xml, dan robots.txt.
+# Log & error terlihat di Dashboard → Workers → onivla → Logs (juga `npx wrangler tail`).
+[observability]
+enabled = true
+
+# Dipakai untuk canonical, og:url, sitemap.xml, dan robots.txt.
+# Bila belum punya domain, isi dengan URL workers.dev Anda (tanpa garis miring di akhir),
+# lalu jalankan `SITE_URL=<nilai yang sama> npm run build:pages` sebelum deploy.
 [vars]
-SITE_URL = "https://onivla.com"
+SITE_URL = "https://onivlav3.alvinoyogi99.workers.dev"
 
 [assets]
 directory = "./public"
 binding = "ASSETS"
 html_handling = "drop-trailing-slash"
 not_found_handling = "404-page"
-# Hanya rute ini yang menjalankan Worker lebih dulu; sisanya disajikan langsung dari aset.
+# Hanya rute ini yang menjalankan Worker lebih dulu; sisanya disajikan langsung dari aset (gratis, tanpa CPU Worker).
 run_worker_first = ["/api/*", "/media/*", "/sitemap.xml", "/robots.txt", "/companies/*", "/insights/*", "/company.html", "/_tpl/*"]
 
 [[d1_databases]]
 binding = "DB"
 database_name = "onivla-db"
-database_id = "PASTE_YOUR_D1_DATABASE_ID_HERE"
+# WAJIB diganti: salin "database_id" dari output `npx wrangler d1 create onivla-db`
+# (atau `npx wrangler d1 info onivla-db`). Placeholder ini hanya berfungsi untuk mode --local.
+database_id = "20ce30e0-9576-4fef-9873-2f08ba00b242"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
 binding = "MEDIA"
 bucket_name = "onivla-media"
 
-# Secret (tidak ditulis di file ini):  npx wrangler secret put ADMIN_TOKEN   (minimal 24 karakter acak)
+# Secret (JANGAN ditulis di file ini):
+#   npx wrangler secret put ADMIN_TOKEN        (minimal 24 karakter acak)
+# Untuk `wrangler dev` lokal: buat file .dev.vars berisi  ADMIN_TOKEN="..."  (sudah di .gitignore).

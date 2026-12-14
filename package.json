@@ -13,7 +13,15 @@
     "check": "node scripts/check.mjs",
     "test": "node --disable-warning=ExperimentalWarning --test test/api.test.mjs",
     "preview": "node --disable-warning=ExperimentalWarning scripts/preview.mjs",
-    "seed:make": "node scripts/make-seed.mjs"
+    "seed:make": "node scripts/make-seed.mjs",
+    "predeploy": "npm run check && npm test",
+    "deploy:dry": "wrangler deploy --dry-run",
+    "smoke": "node scripts/smoke.mjs"
   },
-  "devDependencies": { "wrangler": "^4.0.0" }
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
 }

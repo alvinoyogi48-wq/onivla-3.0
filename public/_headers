@@ -1,0 +1,29 @@
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; media-src 'self' https:; font-src 'self'; frame-src https://www.youtube-nocookie.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  X-Frame-Options: DENY
+
+/assets/*
+  Cache-Control: public, max-age=86400
+
+# Workers Assets menyajikan admin.html di /admin (/admin.html dialihkan ke /admin).
+/admin
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: no-store
+
+/admin.html
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: no-store
+
+# "! Cache-Control" melepas header dari aturan /assets/* agar tidak tergabung jadi "max-age=86400, no-store".
+/assets/admin.js
+  ! Cache-Control
+  X-Robots-Tag: noindex
+  Cache-Control: no-store
+
+/assets/admin.css
+  ! Cache-Control
+  X-Robots-Tag: noindex
+  Cache-Control: no-store
