@@ -1,0 +1,154 @@
+/* ONIVLA — inti bersama: DOM aman (tanpa innerHTML), API, kartu, pemutar video, animasi scroll. */
+(() => {
+  "use strict";
+  const O = (window.ONIVLA = window.ONIVLA || {});
+  document.documentElement.classList.add("js");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+
+  /** Pembuat elemen yang aman: teks selalu lewat textContent. */
+  O.h = function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k === "text") el.textContent = v;
+      else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    return el;
+  };
+  const h = O.h;
+
+  O.api = async function api(path) {
+    const r = await fetch(path, { headers: { accept: "application/json" } });
+    let j = null;
+    try { j = await r.json(); } catch { /* abaikan */ }
+    if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || `API ${r.status}`);
+    return j.data;
+  };
+  O.safeHttps = (u) => { try { const x = new URL(u, location.origin); return x.protocol === "https:" || x.origin === location.origin ? x.href : ""; } catch { return ""; } };
+  O.fmtDate = (s) => {
+    if (!s) return "";
+    const d = new Date(String(s).slice(0, 10) + "T00:00:00Z");
+    return Number.isNaN(+d) ? "" : d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  };
+  O.empty = (title, text) => h("div", { class: "empty" }, h("strong", { text: title }), text);
+  O.errorBox = (what) => O.empty("Belum bisa memuat " + what, "Periksa koneksi Anda, lalu muat ulang halaman.");
+
+  // ---------- kartu ----------
+  O.companyCard = (c) => {
+    const logo = h("div", { class: "co-logo", "aria-hidden": c.logo_url ? null : "true" });
+    const src = c.logo_url && O.safeHttps(c.logo_url);
+    if (src) logo.append(h("img", { src, alt: "Logo " + c.name, loading: "lazy", decoding: "async", width: 64, height: 64 }));
+    else logo.append((c.initial || c.name || "O").slice(0, 3));
+    return h("a", { class: "co-card", href: "/companies/" + encodeURIComponent(c.id) },
+      h("div", { class: "co-top" }, logo, h("div", {}, h("span", { class: "tag", text: c.category }), h("h3", { text: c.name }))),
+      h("p", { class: "desc", text: c.description }),
+      h("div", { class: "co-meta" }, h("span", { text: c.year ? "Sejak " + c.year : c.headquarters || c.country || "Profil perusahaan" }), h("span", { class: "go", "aria-hidden": "true", text: "Buka →" })));
+  };
+
+  const YT = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/;
+  O.ytId = (u) => { const m = YT.exec(u || ""); return m ? m[1] : ""; };
+  O.videoThumb = (v) => v.thumbnail_url ? O.safeHttps(v.thumbnail_url) : O.ytId(v.url) ? `https://i.ytimg.com/vi/${O.ytId(v.url)}/hqdefault.jpg` : "";
+
+  O.videoCard = (v) => {
+    const thumb = O.videoThumb(v);
+    const btn = h("button", { class: "vid-thumb", type: "button", "aria-label": "Putar video: " + v.title, "data-vid": v.id },
+      thumb ? h("img", { src: thumb, alt: "", loading: "lazy", decoding: "async", width: 480, height: 270 }) : h("span", { class: "ph", "aria-hidden": "true", text: (v.company || "O").slice(0, 2) }),
+      h("span", { class: "play", "aria-hidden": "true", text: "▶" }), v.duration ? h("span", { class: "dur", text: v.duration }) : null);
+    btn.addEventListener("click", () => O.openPlayer(v, btn));
+    return h("article", { class: "vid-card" }, btn,
+      h("div", { class: "vid-info" }, h("span", { class: "tag", text: [v.category, v.company].filter(Boolean).join(" · ") || "ONIVLA Original" }),
+        h("h3", { text: v.title }), v.description ? h("p", { class: "desc", text: v.description }) : null));
+  };
+
+  O.insightCard = (i) => {
+    const text = i.summary || (i.body || "").replace(/\s+/g, " ").slice(0, 200);
+    const n = (i.sources || []).length;
+    return h("a", { class: "in-card", href: "/insights/" + encodeURIComponent(i.id) },
+      h("span", { class: "tag", text: i.category || "Business Insight" }), h("h3", { text: i.title }), h("p", { class: "desc", text: text }),
+      h("div", { class: "in-meta", text: [O.fmtDate(i.published_at || i.created_at), n ? `${n} sumber` : ""].filter(Boolean).join(" · ") }));
+  };
+
+  /** Chip filter: render ke container, panggil onChange(value). */
+  O.chips = (host, values, label, onChange, initial = "") => {
+    host.replaceChildren();
+    const make = (val, text) => {
+      const b = h("button", { class: "chip", type: "button", "aria-pressed": String(val === initial), text });
+      b.addEventListener("click", () => {
+        host.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c === b)));
+        onChange(val);
+      });
+      host.append(b);
+    };
+    make("", label);
+    values.forEach((v) => make(v, v));
+  };
+
+  // ---------- pemutar video ----------
+  let dlg = null, stage = null, titleEl = null, foot = null, lastFocus = null;
+  function ensureDialog() {
+    if (dlg) return;
+    stage = h("div", { class: "player-stage" });
+    titleEl = h("h2", { id: "player-title" });
+    foot = h("div", { class: "player-foot" });
+    const close = h("button", { class: "player-close", type: "button", "aria-label": "Tutup pemutar", text: "×" });
+    dlg = h("dialog", { class: "player", "aria-labelledby": "player-title" }, h("div", { class: "player-bar" }, titleEl, close), stage, foot);
+    close.addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener("close", () => { stage.replaceChildren(); if (lastFocus && lastFocus.focus) lastFocus.focus(); const u = new URL(location.href); if (u.searchParams.has("v")) { u.searchParams.delete("v"); history.replaceState(null, "", u); } });
+    document.body.append(dlg);
+  }
+  O.openPlayer = (v, from) => {
+    ensureDialog();
+    lastFocus = from || document.activeElement;
+    titleEl.textContent = v.title;
+    foot.textContent = [v.company, v.description].filter(Boolean).join(" — ");
+    stage.replaceChildren();
+    const id = O.ytId(v.url);
+    const url = O.safeHttps(v.url);
+    if (id) stage.append(h("iframe", { src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`, title: v.title, allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: true, referrerpolicy: "strict-origin-when-cross-origin" }));
+    else if (/\.(mp4|webm|mov)(\?|$)/i.test(url)) stage.append(h("video", { src: url, controls: true, autoplay: true, playsinline: true, preload: "metadata", poster: O.videoThumb(v) || null }));
+    else { stage.append(h("div", { class: "empty" }, h("strong", { text: "Video ini dibuka di situs sumbernya" }), url ? h("a", { class: "btn sm", href: url, target: "_blank", rel: "noopener noreferrer", text: "Buka video ↗" }) : "Tautan video belum tersedia.")); }
+    dlg.showModal();
+    const u = new URL(location.href); u.searchParams.set("v", v.id); history.replaceState(null, "", u);
+  };
+
+  // ---------- navigasi mobile ----------
+  document.addEventListener("DOMContentLoaded", () => {
+    const burger = document.querySelector(".burger"), nav = document.getElementById("nav");
+    if (burger && nav) {
+      const set = (open) => { nav.classList.toggle("open", open); burger.setAttribute("aria-expanded", String(open)); burger.setAttribute("aria-label", open ? "Tutup menu" : "Buka menu"); };
+      burger.addEventListener("click", () => set(!nav.classList.contains("open")));
+      nav.addEventListener("click", (e) => { if (e.target.closest("a")) set(false); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+    }
+
+    // reveal saat scroll
+    const items = document.querySelectorAll("[data-reveal]");
+    if (items.length && "IntersectionObserver" in window && !reduce.matches) {
+      const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+      items.forEach((el) => io.observe(el));
+    } else items.forEach((el) => el.classList.add("in"));
+
+    // manifesto: kata menyala mengikuti scroll
+    const m = document.querySelector("[data-words]");
+    if (m && !reduce.matches) {
+      const words = m.textContent.trim().split(/\s+/);
+      m.setAttribute("aria-label", m.textContent.trim());
+      m.replaceChildren(...words.map((w, i) => h("span", { class: "w", "aria-hidden": "true", text: w + (i < words.length - 1 ? " " : "") })));
+      const spans = [...m.children];
+      let ticking = false;
+      const update = () => {
+        ticking = false;
+        const r = m.getBoundingClientRect(), vh = innerHeight;
+        const p = Math.min(1, Math.max(0, (vh * 0.85 - r.top) / (r.height + vh * 0.35)));
+        const n = Math.round(p * spans.length);
+        spans.forEach((s, i) => s.classList.toggle("on", i < n));
+      };
+      addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+      update();
+    }
+  });
+})();
