@@ -1,0 +1,196 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createEnv, call, bearer, login, BASE, PUBLIC, TOKEN, ROOT } from "./harness.mjs";
+import { CSP } from "../src/security.js";
+import { COMPANIES } from "../seeds/priority-companies.mjs";
+
+const j = (r) => r.json();
+const post = (env, path, body, method = "POST") => call(env, path, { method, body, headers: bearer });
+const SRC = [{ title: "Sumber", url: "https://example.com/a" }];
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 1, 2, 3, 4]);
+const form = (bytes, name = "x.png", type = "image/png") => { const f = new FormData(); f.append("file", new File([bytes], name, { type })); return f; };
+
+test("health: DB hidup dan admin terkonfigurasi", async () => {
+  const env = createEnv();
+  const d = await j(await call(env, "/api/health"));
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "3.0.0"]);
+});
+
+test("migrasi 0001-0003 menghasilkan kolom baru", () => {
+  const env = createEnv();
+  const cols = (t) => env.DB.raw.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+  assert.ok(["sources", "featured", "business_model", "headquarters"].every((c) => cols("companies").includes(c)));
+  assert.ok(cols("insights").includes("sources") && cols("videos").includes("category"));
+  assert.ok(cols("auth_attempts").includes("window_start"));
+});
+
+test("draft tidak tampil publik; terbit wajib sumber; PATCH status", async () => {
+  const env = createEnv();
+  let r = await post(env, "/api/admin/companies", { name: "Uji Satu", category: "Teknologi", description: "Deskripsi uji." });
+  assert.equal(r.status, 201);
+  assert.equal((await j(await call(env, "/api/companies"))).data.length, 0);
+  r = await post(env, "/api/admin/companies/uji-satu", { status: "published" }, "PATCH");
+  assert.equal(r.status, 422);
+  assert.match((await j(r)).error, /sumber/i);
+  r = await post(env, "/api/admin/companies/uji-satu", { status: "published", sources: SRC }, "PATCH");
+  assert.equal(r.status, 200);
+  const pub = (await j(await call(env, "/api/companies"))).data;
+  assert.equal(pub.length, 1);
+  assert.deepEqual(pub[0].sources, SRC);
+  await post(env, "/api/admin/companies/uji-satu", { status: "draft" }, "PATCH");
+  assert.equal((await j(await call(env, "/api/companies"))).data.length, 0);
+  assert.equal((await call(env, "/api/companies/uji-satu")).status, 404);
+});
+
+test("validasi: https saja, duplikat 409, status tidak valid, video tanpa URL, insight tanpa sumber", async () => {
+  const env = createEnv();
+  const base = { name: "A", category: "B", description: "C" };
+  assert.equal((await post(env, "/api/admin/companies", { ...base, website: "http://insecure.example" })).status, 422);
+  assert.equal((await post(env, "/api/admin/companies", { ...base, website: "javascript:alert(1)" })).status, 422);
+  assert.equal((await post(env, "/api/admin/companies", base)).status, 201);
+  assert.equal((await post(env, "/api/admin/companies", base)).status, 409);
+  assert.equal((await post(env, "/api/admin/companies", { ...base, id: "z", status: "bogus" })).status, 422);
+  assert.equal((await post(env, "/api/admin/videos", { title: "V", status: "published" })).status, 422);
+  assert.equal((await post(env, "/api/admin/insights", { title: "I", body: "isi", status: "published" })).status, 422);
+  const ok = await post(env, "/api/admin/insights", { title: "I", body: "isi", status: "published", sources: SRC });
+  assert.equal(ok.status, 201);
+  assert.equal((await post(env, "/api/admin/insights", { title: "J", body: "x", sources: [{ url: "ftp://x" }] })).status, 422);
+});
+
+test("auth: tanpa/ salah token 401, admin belum dikonfigurasi 503, token pendek ditolak", async () => {
+  const env = createEnv();
+  assert.equal((await call(env, "/api/admin/companies")).status, 401);
+  assert.equal((await call(env, "/api/admin/companies", { headers: { authorization: "Bearer salah" } })).status, 401);
+  assert.equal((await call(env, "/api/admin/companies", { headers: bearer })).status, 200);
+  assert.equal((await call(createEnv({ ADMIN_TOKEN: undefined }), "/api/admin/companies", { headers: bearer })).status, 503);
+  assert.equal((await call(createEnv({ ADMIN_TOKEN: "pendek" }), "/api/admin/companies", { headers: { authorization: "Bearer pendek" } })).status, 503);
+  assert.equal((await call(env, "/api/admin/media", { method: "POST", body: form(PNG) })).status, 401);
+});
+
+test("sesi cookie: HttpOnly+SameSite, CSRF ditolak tanpa Origin, logout menghapus", async () => {
+  const env = createEnv();
+  const { res, cookie } = await login(env);
+  assert.equal(res.status, 200);
+  const sc = res.headers.get("set-cookie");
+  assert.match(sc, /HttpOnly/); assert.match(sc, /SameSite=Strict/); assert.match(sc, /Max-Age=28800/);
+  assert.equal((await call(env, "/api/admin/companies", { headers: { cookie } })).status, 200);
+  const body = { name: "C", category: "D", description: "E" };
+  assert.equal((await call(env, "/api/admin/companies", { method: "POST", body, headers: { cookie } })).status, 403);
+  assert.equal((await call(env, "/api/admin/companies", { method: "POST", body, headers: { cookie, origin: "https://evil.example" } })).status, 403);
+  assert.equal((await call(env, "/api/admin/companies", { method: "POST", body, headers: { cookie, origin: BASE } })).status, 201);
+  assert.equal((await call(env, "/api/admin/companies", { headers: { cookie: cookie.slice(0, -3) + "AAA" } })).status, 401);
+  const out = await call(env, "/api/admin/session", { method: "DELETE", headers: { cookie, origin: BASE } });
+  assert.match(out.headers.get("set-cookie"), /Max-Age=0/);
+});
+
+test("rate-limit: 8 token salah → 429, bahkan untuk token benar", async () => {
+  const env = createEnv();
+  for (let i = 0; i < 8; i++) {
+    const r = await call(env, "/api/admin/session", { method: "POST", body: { token: "x".repeat(30) }, headers: { origin: BASE }, ip: "7.7.7.7" });
+    assert.equal(r.status, 401);
+  }
+  const r = await call(env, "/api/admin/session", { method: "POST", body: { token: TOKEN }, headers: { origin: BASE }, ip: "7.7.7.7" });
+  assert.equal(r.status, 429);
+  assert.equal((await call(env, "/api/admin/companies", { headers: bearer, ip: "7.7.7.7" })).status, 429);
+  assert.equal((await call(env, "/api/admin/companies", { headers: bearer, ip: "8.8.8.8" })).status, 200);
+});
+
+test("media: magic bytes, tipe palsu/SVG ditolak, sajikan + Range + 304, hapus dengan perlindungan 'dipakai'", async () => {
+  const env = createEnv();
+  const bad = await call(env, "/api/admin/media", { method: "POST", body: form(new TextEncoder().encode("<html><script>1</script></html>"), "x.png", "image/png"), headers: bearer });
+  assert.equal(bad.status, 415);
+  const svg = await call(env, "/api/admin/media", { method: "POST", body: form(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>"), "x.svg", "image/svg+xml"), headers: bearer });
+  assert.equal(svg.status, 415);
+  const up = await call(env, "/api/admin/media", { method: "POST", body: form(PNG), headers: bearer });
+  assert.equal(up.status, 201);
+  const m = await j(up);
+  assert.match(m.path, /^\/media\/images\/[0-9a-f-]{36}\.png$/);
+  const got = await call(env, m.path);
+  assert.equal(got.headers.get("content-type"), "image/png");
+  assert.equal(got.headers.get("x-content-type-options"), "nosniff");
+  assert.equal((await got.arrayBuffer()).byteLength, PNG.length);
+  const rg = await call(env, m.path, { headers: { range: "bytes=2-5" } });
+  assert.equal(rg.status, 206);
+  assert.equal(rg.headers.get("content-range"), `bytes 2-5/${PNG.length}`);
+  assert.equal((await rg.arrayBuffer()).byteLength, 4);
+  assert.equal((await call(env, m.path, { headers: { range: "bytes=999-" } })).status, 416);
+  assert.equal((await call(env, m.path, { headers: { "if-none-match": got.headers.get("etag") } })).status, 304);
+  assert.equal((await call(env, "/media/images/%2e%2e%2fsecret")).status, 400);
+  // dipakai konten → 409; force → 200
+  await post(env, "/api/admin/companies", { name: "M", category: "C", description: "D", logo_url: m.path });
+  assert.equal((await call(env, "/api/admin" + m.path.replace("/media/", "/media/"), { method: "DELETE", headers: bearer })).status, 409);
+  assert.equal((await call(env, "/api/admin" + m.path + "?force=1", { method: "DELETE", headers: bearer })).status, 200);
+  assert.equal((await call(env, m.path)).status, 404);
+  const list = await j(await call(env, "/api/admin/media?prefix=images/", { headers: bearer }));
+  assert.equal(list.data.length, 0);
+});
+
+test("media: Content-Length melebihi batas → 413 sebelum diparse", async () => {
+  const env = createEnv();
+  const r = await call(env, "/api/admin/media", { method: "POST", body: form(PNG), headers: { ...bearer, "content-length": String(40 * 1024 * 1024) } });
+  assert.equal(r.status, 413);
+});
+
+test("pencarian: karakter % dan _ diperlakukan literal", async () => {
+  const env = createEnv();
+  await post(env, "/api/admin/companies", { name: "Alpha", category: "X", description: "d", sources: SRC, status: "published" });
+  assert.equal((await j(await call(env, "/api/companies?q=%25"))).data.length, 0);
+  assert.equal((await j(await call(env, "/api/companies?q=alp"))).data.length, 1);
+});
+
+test("SEO: halaman detail SSR, JSON-LD, escape XSS, 404 untuk draft", async () => {
+  const env = createEnv();
+  await post(env, "/api/admin/companies", { name: "<script>alert(1)</script> Co", id: "xss-co", category: "T", description: "Desk </script><img src=x onerror=1>", story: "Paragraf satu.\n\n## Sub\n- poin", sources: SRC, status: "published", year: "1999" });
+  await post(env, "/api/admin/companies", { name: "Rahasia", id: "rahasia", category: "T", description: "d" });
+  const res = await call(env, "/companies/xss-co");
+  const html = await res.text();
+  assert.equal(res.status, 200);
+  assert.ok(!html.includes("<script>alert(1)"), "nama tidak ter-escape");
+  assert.ok(!html.includes("<img src=x"), "deskripsi tidak ter-escape");
+  assert.match(html, /<link rel="canonical" href="https:\/\/onivla\.test\/companies\/xss-co">/);
+  assert.match(html, /application\/ld\+json/);
+  assert.match(html, /"foundingDate":"1999"/);
+  assert.match(html, /<h2>Sub<\/h2>/);
+  assert.equal(res.headers.get("content-security-policy"), CSP);
+  assert.equal((await call(env, "/companies/rahasia")).status, 404);
+  assert.equal((await call(env, "/companies/tidak-ada")).status, 404);
+  assert.equal((await call(env, "/companies/BAD%20ID")).status, 404);
+});
+
+test("SEO: artikel (Article JSON-LD + sumber), sitemap, robots, redirect lama, template tertutup", async () => {
+  const env = createEnv();
+  await post(env, "/api/admin/insights", { title: "Artikel Uji", id: "artikel-uji", body: "Isi pertama.\n\nIsi kedua.", summary: "Ringkas", sources: SRC, status: "published", published_at: "2026-12-01" });
+  await post(env, "/api/admin/insights", { title: "Draft", id: "draft-x", body: "b" });
+  await post(env, "/api/admin/companies", { name: "Pub", id: "pub", category: "T", description: "d", sources: SRC, status: "published" });
+  const art = await (await call(env, "/insights/artikel-uji")).text();
+  assert.match(art, /"@type":"Article"/); assert.match(art, /"citation"/); assert.match(art, /https:\/\/example\.com\/a/);
+  assert.equal((await call(env, "/insights/draft-x")).status, 404);
+  const sm = await (await call(env, "/sitemap.xml")).text();
+  assert.ok(sm.includes("https://onivla.test/companies/pub") && sm.includes("/insights/artikel-uji") && !sm.includes("draft-x"));
+  const robots = await (await call(env, "/robots.txt")).text();
+  assert.match(robots, /Disallow: \/admin\.html/); assert.match(robots, /Sitemap: https:\/\/onivla\.test\/sitemap\.xml/);
+  const rd = await call(env, "/company.html?id=pub");
+  assert.equal(rd.status, 301); assert.equal(rd.headers.get("location"), "/companies/pub");
+  assert.equal((await call(env, "/_tpl/company.tpl")).status, 404);
+});
+
+test("keamanan: header di API dan halaman; CSP identik dengan public/_headers", async () => {
+  const env = createEnv();
+  const api = await call(env, "/api/companies");
+  for (const k of ["content-security-policy", "x-content-type-options", "referrer-policy", "x-frame-options", "permissions-policy"]) assert.ok(api.headers.get(k), k);
+  const headersFile = readFileSync(join(PUBLIC, "_headers"), "utf8");
+  assert.ok(headersFile.includes(`Content-Security-Policy: ${CSP}`), "CSP worker ≠ _headers");
+  assert.equal((await call(env, "/api/tidak-ada")).status, 404);
+  assert.equal((await call(env, "/api/companies", { method: "DELETE" })).status, 405);
+});
+
+test("seed draft: SQL valid dan semua draft", async () => {
+  const env = createEnv();
+  env.DB.raw.exec(readFileSync(join(ROOT, "seeds/priority-companies-draft.sql"), "utf8"));
+  const rows = env.DB.raw.prepare("SELECT status, sources FROM companies").all();
+  assert.equal(rows.length, COMPANIES.length);
+  assert.ok(rows.every((r) => r.status === "draft" && JSON.parse(r.sources).length >= 1));
+  assert.equal((await j(await call(env, "/api/companies"))).data.length, 0);
+});
