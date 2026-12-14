@@ -52,10 +52,17 @@
   O.ytId = (u) => { const m = YT.exec(u || ""); return m ? m[1] : ""; };
   O.videoThumb = (v) => v.thumbnail_url ? O.safeHttps(v.thumbnail_url) : O.ytId(v.url) ? `https://i.ytimg.com/vi/${O.ytId(v.url)}/hqdefault.jpg` : "";
 
+  // Thumbnail cadangan (ilustrasi studio OnivLa) bila video tidak punya thumbnail atau thumbnail gagal dimuat.
+  const FALLBACK = { src: "/assets/art/thumb-video-640.webp", srcset: "/assets/art/thumb-video-640.webp 640w, /assets/art/thumb-video-1280.webp 1280w" };
+  O.thumbImg = (src) => {
+    const img = h("img", { src: src || FALLBACK.src, srcset: src ? null : FALLBACK.srcset, sizes: "(max-width: 620px) 92vw, 400px", alt: "", loading: "lazy", decoding: "async", width: 640, height: 360 });
+    if (src) img.addEventListener("error", () => { img.srcset = FALLBACK.srcset; img.src = FALLBACK.src; }, { once: true });
+    return img;
+  };
   O.videoCard = (v) => {
     const thumb = O.videoThumb(v);
     const btn = h("button", { class: "vid-thumb", type: "button", "aria-label": "Putar video: " + v.title, "data-vid": v.id },
-      thumb ? h("img", { src: thumb, alt: "", loading: "lazy", decoding: "async", width: 480, height: 270 }) : h("span", { class: "ph", "aria-hidden": "true", text: (v.company || "O").slice(0, 2) }),
+      O.thumbImg(thumb),
       h("span", { class: "play", "aria-hidden": "true", text: "▶" }), v.duration ? h("span", { class: "dur", text: v.duration }) : null);
     btn.addEventListener("click", () => O.openPlayer(v, btn));
     return h("article", { class: "vid-card" }, btn,
@@ -109,7 +116,7 @@
     const id = O.ytId(v.url);
     const url = O.safeHttps(v.url);
     if (id) stage.append(h("iframe", { src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`, title: v.title, allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: true, referrerpolicy: "strict-origin-when-cross-origin" }));
-    else if (/\.(mp4|webm|mov)(\?|$)/i.test(url)) stage.append(h("video", { src: url, controls: true, autoplay: true, playsinline: true, preload: "metadata", poster: O.videoThumb(v) || null }));
+    else if (/\.(mp4|webm|mov)(\?|$)/i.test(url)) stage.append(h("video", { src: url, controls: true, autoplay: true, playsinline: true, preload: "metadata", poster: O.videoThumb(v) || FALLBACK.src }));
     else { stage.append(h("div", { class: "empty" }, h("strong", { text: "Video ini dibuka di situs sumbernya" }), url ? h("a", { class: "btn sm", href: url, target: "_blank", rel: "noopener noreferrer", text: "Buka video ↗" }) : "Tautan video belum tersedia.")); }
     dlg.showModal();
     const u = new URL(location.href); u.searchParams.set("v", v.id); history.replaceState(null, "", u);

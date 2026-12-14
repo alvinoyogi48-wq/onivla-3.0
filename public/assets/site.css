@@ -304,6 +304,18 @@ dialog.player::backdrop{background:#000d}
 @media (max-width:620px){.pillar{display:flex}.cta-search{flex-direction:column}.cta-search .btn{width:100%}}
 @media (prefers-reduced-motion:reduce){.float-chip,.scroll-cue span{animation:none}.host-card{transition:none}}
 
+/* ===== OnivLa 4.0: aset ilustrasi ===== */
+.page-hero.has-art{position:relative;isolation:isolate;overflow:hidden}
+.page-hero.has-art .wrap{position:relative;z-index:1}
+.page-art{position:absolute;z-index:0;top:0;right:0;width:min(54%,900px);height:100%;object-fit:cover;object-position:75% 50%;-webkit-mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.55) 30%,#000 60%);mask-image:linear-gradient(90deg,transparent 0,rgba(0,0,0,.55) 30%,#000 60%);opacity:.8;pointer-events:none}
+.page-hero.has-art .lead,.page-hero.has-art h1{text-shadow:0 2px 18px #101010}
+.detail-cover.is-art{opacity:.5}
+.empty-art{width:min(80vw,420px);height:auto;border-radius:18px;border:2px solid var(--line);margin-bottom:28px;box-shadow:6px 6px 0 var(--red)}
+@media (max-width:860px){
+  .page-hero.has-art{padding-top:0}
+  .page-art{position:relative;display:block;width:100%;max-width:none;height:auto;aspect-ratio:16/7;margin:0 0 6px;opacity:.95;-webkit-mask-image:linear-gradient(180deg,#000 55%,transparent);mask-image:linear-gradient(180deg,#000 55%,transparent)}
+}
+
 /* animasi */
 @keyframes rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
 @keyframes marquee{to{transform:translateX(-50%)}}

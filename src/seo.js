@@ -3,6 +3,7 @@ import { esc, hostOf } from "./util.js";
 import { mapCompany, mapInsight, allSources } from "./content.js";
 
 const NAME = "OnivLa — The Business Universe";
+const DEADEND = `<img class="empty-art" src="/assets/art/deadend-500.webp" srcset="/assets/art/deadend-500.webp 500w, /assets/art/deadend-1000.webp 1000w" sizes="(max-width: 620px) 80vw, 420px" width="500" height="300" alt="" decoding="async">`;
 export const STATIC_PAGES = ["/", "/companies", "/originals", "/insights"];
 
 const absUrl = (site, u) => (!u ? "" : u.startsWith("/") ? site + u : u);
@@ -66,7 +67,7 @@ export async function renderCompany(env, tpl, id, site) {
   const row = id ? await env.DB.prepare("SELECT * FROM companies WHERE id=? AND status='published'").bind(id).first() : null;
   if (!row) {
     const h = head({ title: `Perusahaan tidak ditemukan — ${NAME}`, description: "Profil perusahaan yang Anda cari tidak tersedia.", canonical: `${site}/companies`, noindex: true });
-    return { status: 404, html: fill(tpl, h, `<div class="wrap empty-page"><p class="eyebrow">404</p><h1>Profil tidak ditemukan</h1><p>Profil ini belum dipublikasikan atau sudah dipindahkan.</p><a class="btn" href="/companies">Lihat semua perusahaan</a></div>`) };
+    return { status: 404, html: fill(tpl, h, `<div class="wrap empty-page">${DEADEND}<p class="eyebrow">404</p><h1>Profil tidak ditemukan</h1><p>Profil ini belum dipublikasikan atau sudah dipindahkan.</p><a class="btn" href="/companies">Lihat semua perusahaan</a></div>`) };
   }
   const c = mapCompany(row);
   const canonical = `${site}/companies/${encodeURIComponent(c.id)}`;
@@ -80,7 +81,7 @@ export async function renderCompany(env, tpl, id, site) {
   const keyFacts = c.key_facts.split("\n").map((s) => s.trim()).filter(Boolean);
   const title = `${c.name} — Profil Perusahaan | OnivLa`;
   const description = c.description.length > 155 ? c.description.slice(0, 152) + "…" : c.description;
-  const image = absUrl(site, c.cover_url || c.logo_url) || `${site}/assets/og-onivla.png`;
+  const image = absUrl(site, c.cover_url || c.logo_url) || `${site}/assets/og-companies.jpg`;
   const org = { "@context": "https://schema.org", "@type": "Organization", name: c.name, description: c.description };
   if (c.website) org.url = c.website;
   if (/^\d{4}$/.test(c.year)) org.foundingDate = c.year;
@@ -97,7 +98,7 @@ export async function renderCompany(env, tpl, id, site) {
   ].join("");
 
   const html = `<article class="detail">
-<header class="detail-hero">${c.cover_url ? `<img class="detail-cover" src="${esc(c.cover_url)}" alt="" decoding="async">` : ""}<div class="detail-shade"></div>
+<header class="detail-hero">${c.cover_url ? `<img class="detail-cover" src="${esc(c.cover_url)}" alt="" decoding="async">` : `<img class="detail-cover is-art" src="/assets/art/cover-company-1600.webp" srcset="/assets/art/cover-company-800.webp 800w, /assets/art/cover-company-1600.webp 1600w" sizes="100vw" width="1600" height="500" alt="" decoding="async">`}<div class="detail-shade"></div>
 <div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Beranda</a><span aria-hidden="true">/</span><a href="/companies">Companies</a><span aria-hidden="true">/</span><span>${esc(c.name)}</span></nav>
 <div class="detail-head"><div class="logo-tile">${c.logo_url ? `<img src="${esc(c.logo_url)}" alt="Logo ${esc(c.name)}" decoding="async">` : `<span>${initialOf(c)}</span>`}</div>
 <div><p class="eyebrow">${esc(c.category)}</p><h1>${esc(c.name)}</h1><p class="lead">${esc(c.description)}</p></div></div></div></header>
@@ -117,12 +118,12 @@ export async function renderInsight(env, tpl, id, site) {
   const row = id ? await env.DB.prepare("SELECT * FROM insights WHERE id=? AND status='published'").bind(id).first() : null;
   if (!row) {
     const h = head({ title: `Artikel tidak ditemukan — ${NAME}`, description: "Artikel yang Anda cari tidak tersedia.", canonical: `${site}/insights`, noindex: true });
-    return { status: 404, html: fill(tpl, h, `<div class="wrap empty-page"><p class="eyebrow">404</p><h1>Artikel tidak ditemukan</h1><p>Artikel ini belum dipublikasikan atau sudah dipindahkan.</p><a class="btn" href="/insights">Lihat Business Insights</a></div>`) };
+    return { status: 404, html: fill(tpl, h, `<div class="wrap empty-page">${DEADEND}<p class="eyebrow">404</p><h1>Artikel tidak ditemukan</h1><p>Artikel ini belum dipublikasikan atau sudah dipindahkan.</p><a class="btn" href="/insights">Lihat Business Insights</a></div>`) };
   }
   const a = mapInsight(row, true);
   const canonical = `${site}/insights/${encodeURIComponent(a.id)}`;
   const description = (a.summary || a.body).replace(/\s+/g, " ").slice(0, 155);
-  const image = absUrl(site, a.cover_url) || `${site}/assets/og-onivla.png`;
+  const image = absUrl(site, a.cover_url) || `${site}/assets/og-insights.jpg`;
   const date = a.published_at || a.created_at;
   const article = { "@context": "https://schema.org", "@type": "Article", headline: a.title, description, inLanguage: "id-ID",
     datePublished: dateOnly(date), dateModified: dateOnly(a.updated_at || date), mainEntityOfPage: canonical, image: [image],
