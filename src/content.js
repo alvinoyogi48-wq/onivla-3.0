@@ -1,5 +1,9 @@
 // Definisi konten (companies, videos, insights), validasi, dan pemeta respons publik.
 import { cleanText, validUrl, hostOf, parseSources, readSources, normStatus, validDate, toBool, today } from "./util.js";
+import { SECTORS, SECTOR_BY_SLUG, OWNERSHIP, splitList } from "./sectors.js";
+
+// Kolom dari migrasi 0004. Bila migrasi belum dijalankan, kolom ini dilewati agar situs tetap berjalan.
+export const V4_FIELDS = new Set(["ticker", "sector", "ownership", "parent", "brands"]);
 
 // [tipe, panjang maksimum, wajib]
 export const SPECS = {
@@ -11,6 +15,8 @@ export const SPECS = {
       logo_url: ["url"], cover_url: ["url"], country: ["text", 100], founded_city: ["text", 120],
       headquarters: ["text", 160], website: ["url"], story: ["text", 8000], key_facts: ["text", 2000],
       business_model: ["text", 1500], sources: ["sources"], featured: ["bool"],
+      ticker: ["ticker"], sector: ["enum", SECTORS.map((x) => x.slug)], ownership: ["enum", Object.keys(OWNERSHIP)],
+      parent: ["text", 120], brands: ["text", 1000],
     },
     publishRule: (v) => (v.sources ? null : "Perusahaan yang dipublikasikan wajib punya minimal satu sumber referensi (https)"),
     orderPublic: "name COLLATE NOCASE ASC",
@@ -64,7 +70,15 @@ export function buildRecord(type, input, existing) {
       if (d === null) errors.push(`${name}: gunakan format YYYY-MM-DD`);
       values[name] = d || "";
     } else if (kind === "bool") values[name] = toBool(raw) ? 1 : 0;
-    else if (kind === "sources") {
+    else if (kind === "ticker") {
+      const t = cleanText(raw, 10).toUpperCase().replace(/\.JK$/, "");
+      if (t && !/^[A-Z]{4}$/.test(t)) errors.push(`${name}: kode saham BEI terdiri dari 4 huruf (mis. BBCA)`);
+      values[name] = /^[A-Z]{4}$/.test(t) ? t : "";
+    } else if (kind === "enum") {
+      const v = cleanText(raw, 60).toLowerCase();
+      if (v && !max.includes(v)) errors.push(`${name}: nilai "${v}" tidak dikenal`);
+      values[name] = max.includes(v) ? v : "";
+    } else if (kind === "sources") {
       const r = parseSources(raw);
       if (r.error) errors.push(`${name}: ${r.error}`);
       values[name] = r.list && r.list.length ? JSON.stringify(r.list) : "";
@@ -86,13 +100,14 @@ export function buildRecord(type, input, existing) {
   return { values, status, errors };
 }
 
-export async function insertRecord(env, type, id, rec) {
-  const names = Object.keys(SPECS[type].fields);
+// `cols` = kolom yang benar-benar ada di database (lihat V4_FIELDS).
+export async function insertRecord(env, type, id, rec, cols) {
+  const names = cols || Object.keys(SPECS[type].fields);
   const sql = `INSERT INTO ${SPECS[type].table} (id,${names.join(",")},status) VALUES (?,${names.map(() => "?").join(",")},?)`;
   await env.DB.prepare(sql).bind(id, ...names.map((n) => rec.values[n]), rec.status).run();
 }
-export async function updateRecord(env, type, id, rec) {
-  const names = Object.keys(SPECS[type].fields);
+export async function updateRecord(env, type, id, rec, cols) {
+  const names = cols || Object.keys(SPECS[type].fields);
   const sql = `UPDATE ${SPECS[type].table} SET ${names.map((n) => `${n}=?`).join(",")},status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`;
   return env.DB.prepare(sql).bind(...names.map((n) => rec.values[n]), rec.status, id).run();
 }
@@ -105,6 +120,9 @@ export function mapCompany(r) {
     cover_url: r.cover_url || "", country: r.country || "", founded_city: r.founded_city || "",
     headquarters: r.headquarters || "", website: r.website || "", story: r.story || "", key_facts: r.key_facts || "",
     business_model: r.business_model || "", sources: readSources(r.sources), featured: !!r.featured,
+    ticker: r.ticker || "", sector: SECTOR_BY_SLUG[r.sector] ? r.sector : "", sector_name: SECTOR_BY_SLUG[r.sector]?.name || "",
+    ownership: OWNERSHIP[r.ownership] ? r.ownership : "", ownership_label: OWNERSHIP[r.ownership] || "",
+    parent: r.parent || "", brands: splitList(r.brands),
     created_at: r.created_at, updated_at: r.updated_at,
   };
 }

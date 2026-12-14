@@ -1,11 +1,24 @@
 // DATA UJI SAJA — hanya dipakai preview/tes visual. Tidak pernah masuk database produksi.
 import { COMPANIES } from "../seeds/priority-companies.mjs";
+// Kolom Fase 3 untuk uji tampilan (kode saham/sektor publik yang umum diketahui; tetap data UJI).
+const V4 = {
+  "bank-central-asia": { ticker: "BBCA", sector: "keuangan", ownership: "swasta" },
+  "bank-mandiri": { ticker: "BMRI", sector: "keuangan", ownership: "bumn" },
+  "bank-rakyat-indonesia": { ticker: "BBRI", sector: "keuangan", ownership: "bumn" },
+  "telkom-indonesia": { ticker: "TLKM", sector: "infrastruktur", ownership: "bumn" },
+  "indofood": { ticker: "INDF", sector: "konsumen-primer", ownership: "swasta", brands: "Indomie, Chitato, Indomilk" },
+  "pertamina": { sector: "energi", ownership: "bumn" },
+  "pln": { sector: "infrastruktur", ownership: "bumn" },
+  "astra-international": { ticker: "ASII", sector: "perindustrian", ownership: "swasta" },
+  "gojek": { sector: "teknologi", ownership: "swasta" },
+  "tokopedia": { sector: "teknologi", ownership: "swasta" },
+};
 export async function loadFixtures(env, call, bearer) {
   const post = (p, b) => call(env, p, { method: "POST", body: b, headers: bearer });
   COMPANIES.forEach(async () => {});
   let i = 0;
   for (const c of COMPANIES) {
-    const r = await post("/api/admin/companies", { ...c, status: "published", featured: i++ < 6 });
+    const r = await post("/api/admin/companies", { ...c, ...(V4[c.id] || {}), status: "published", featured: i++ < 6 });
     if (r.status !== 201) throw new Error("fixture company " + c.id + " " + (await r.text()));
   }
   const src = [{ title: "Sumber uji", url: "https://example.com/sumber" }];

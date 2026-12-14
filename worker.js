@@ -3,22 +3,25 @@
  *
  * Publik (GET):
  *   /api/health   /api/stats (jumlah konten terbit)
- *   /api/companies[?q=&category=&featured=1&limit=]   /api/companies/:id
+ *   /api/companies[?q=&category=&sector=&ownership=&featured=1&sort=&page=&limit=]   /api/companies/:id
+ *   /api/companies/facets (jumlah per sektor/industri/kepemilikan)
  *   /api/videos[?category=&company=&featured=1&limit=] /api/videos/:id
  *   /api/insights[?category=&company=&limit=]          /api/insights/:id   (detail memuat body penuh)
  *   /media/(images|videos)/<uuid>.<ext>   (Range + ETag)
- *   /companies/:id  /insights/:id  /sitemap.xml  /robots.txt   (HTML/XML dirender server)
+ *   /companies/:id  /companies/sector[/:slug]  /insights/:id  /sitemap.xml  /robots.txt   (HTML/XML dirender server)
  * Admin (cookie sesi HttpOnly ATAU Authorization: Bearer <ADMIN_TOKEN>):
  *   POST/DELETE/GET /api/admin/session
  *   GET/POST /api/admin/{companies|videos|insights}      PUT|PATCH|DELETE /api/admin/{...}/:id
+ *   POST /api/admin/companies/import  {rows:[...]}  (impor massal, selalu draft)
  *   GET/POST /api/admin/media                             DELETE /api/admin/media/<key>[?force=1]
  */
 import { json, fail, cleanText, escapeLike, slug, readSources } from "./src/util.js";
 import { withHeaders } from "./src/security.js";
-import { SPECS, buildRecord, insertRecord, updateRecord, mapCompany, mapVideo, mapInsight } from "./src/content.js";
+import { SPECS, V4_FIELDS, buildRecord, insertRecord, updateRecord, mapCompany, mapVideo, mapInsight } from "./src/content.js";
+import { SECTORS, SECTOR_BY_SLUG, OWNERSHIP } from "./src/sectors.js";
 import { authenticate, clearFailures, clientIp, isLimited, makeSessionValue, recordFailure, secretConfigured, sessionCookie, tokenMatches } from "./src/auth.js";
 import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js";
-import { renderCompany, renderInsight, sitemapXml, robotsTxt } from "./src/seo.js";
+import { renderCompany, renderInsight, renderSector, sitemapXml, robotsTxt } from "./src/seo.js";
 
 const VERSION = "4.0.0-dev";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
@@ -29,6 +32,55 @@ const siteUrl = (env, url) => {
   const s = String(env.SITE_URL || "").replace(/\/+$/, "");
   return /^https?:\/\/[^/]+$/.test(s) ? s : url.origin;
 };
+// ID yang dipakai rute (/companies/sector, /api/companies/facets, /api/admin/companies/import).
+const RESERVED_IDS = new Set(["sector", "facets", "import", "new"]);
+const MAX_IMPORT = 300;
+
+/**
+ * Apakah migrasi 0004 (kolom ticker/sector/ownership/parent/brands) sudah dijalankan?
+ * Bila belum, Worker tetap melayani fitur lama. Hasil "belum" dicek ulang tiap 30 detik.
+ */
+const schemaCache = new WeakMap();
+export async function hasV4(env) {
+  const c = schemaCache.get(env.DB);
+  if (c && (c.ok || Date.now() - c.at < 30000)) return c.ok;
+  let ok = false;
+  try { await env.DB.prepare("SELECT ticker, sector, ownership, parent, brands FROM companies LIMIT 0").all(); ok = true; }
+  catch { console.warn("OnivLa: migrasi 0004 belum dijalankan — fitur Company Universe baru dinonaktifkan"); }
+  schemaCache.set(env.DB, { ok, at: Date.now() });
+  return ok;
+}
+const writableCols = (type, v4) => Object.keys(SPECS[type].fields).filter((n) => v4 || type !== "companies" || !V4_FIELDS.has(n));
+const MIGRATION_NEEDED = "Kolom baru (kode saham, sektor, kepemilikan, induk, merek) belum tersedia: jalankan migrasi database 0004 terlebih dahulu.";
+
+/** WHERE untuk daftar perusahaan publik. Parameter: q, category (atau c), sector, ownership (bumn|bumd|swasta|asing|tbk), featured. */
+function companyWhere(sp, v4) {
+  const where = ["status='published'"], args = [];
+  const q = cleanText(sp.get("q"), 100), category = cleanText(sp.get("category") || sp.get("c"), 80);
+  if (q) {
+    const cols = ["name", "description", "category", "products", ...(v4 ? ["brands", "ticker", "parent"] : [])];
+    const l = `%${escapeLike(q)}%`;
+    where.push(`(${cols.map((c) => `${c} LIKE ? ESCAPE '\\'`).join(" OR ")})`);
+    args.push(...cols.map(() => l));
+  }
+  if (category) { where.push("category = ?"); args.push(category); }
+  if (sp.get("featured") === "1") where.push("featured = 1");
+  const sector = sp.get("sector"), own = sp.get("ownership");
+  if (sector) { if (v4 && SECTOR_BY_SLUG[sector]) { where.push("sector = ?"); args.push(sector); } else where.push("0"); }
+  if (own) {
+    if (v4 && own === "tbk") where.push("ticker <> ''");
+    else if (v4 && OWNERSHIP[own]) { where.push("ownership = ?"); args.push(own); }
+    else where.push("0");
+  }
+  return { where: where.join(" AND "), args };
+}
+const COMPANY_SORT = {
+  name: "name COLLATE NOCASE ASC",
+  newest: "created_at DESC, name COLLATE NOCASE ASC",
+  updated: "COALESCE(NULLIF(updated_at,''), created_at) DESC",
+  founded: "(year GLOB '[12][0-9][0-9][0-9]*') DESC, substr(year,1,4) ASC, name COLLATE NOCASE ASC",
+};
+
 const clamp = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 
 async function bodyJson(request) {
@@ -60,15 +112,41 @@ async function publicApi(env, url, path) {
   }
 
   if (path === "/api/companies") {
-    let sql = "SELECT * FROM companies WHERE status='published'";
-    const args = [];
-    const q = cleanText(sp.get("q"), 100), category = cleanText(sp.get("category"), 80);
-    if (q) { const l = `%${escapeLike(q)}%`; sql += " AND (name LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR category LIKE ? ESCAPE '\\')"; args.push(l, l, l); }
-    if (category) { sql += " AND category = ?"; args.push(category); }
-    if (sp.get("featured") === "1") sql += " AND featured = 1";
-    sql += ` ORDER BY ${SPECS.companies.orderPublic} LIMIT ${limit}`;
-    const rows = await env.DB.prepare(sql).bind(...args).all();
-    return json({ ok: true, data: (rows.results || []).map(mapCompany) }, 200, PUBLIC_CACHE);
+    const v4 = await hasV4(env);
+    const { where, args } = companyWhere(sp, v4);
+    const order = COMPANY_SORT[sp.get("sort")] || COMPANY_SORT.name;
+    // Tanpa ?page: perilaku lama (maks. 200 baris, tanpa meta) agar klien lama tetap jalan.
+    if (!sp.has("page")) {
+      const rows = await env.DB.prepare(`SELECT * FROM companies WHERE ${where} ORDER BY ${order} LIMIT ${limit}`).bind(...args).all();
+      return json({ ok: true, data: (rows.results || []).map(mapCompany) }, 200, PUBLIC_CACHE);
+    }
+    const per = clamp(sp.get("limit"), 1, 60, 24), page = clamp(sp.get("page"), 1, 10000, 1);
+    const [cnt, rows] = await Promise.all([
+      env.DB.prepare(`SELECT COUNT(*) AS n FROM companies WHERE ${where}`).bind(...args).first(),
+      env.DB.prepare(`SELECT * FROM companies WHERE ${where} ORDER BY ${order} LIMIT ${per} OFFSET ${(page - 1) * per}`).bind(...args).all(),
+    ]);
+    const total = Number(cnt && cnt.n) || 0;
+    return json({ ok: true, data: (rows.results || []).map(mapCompany), meta: { total, page, limit: per, pages: Math.max(1, Math.ceil(total / per)) } }, 200, PUBLIC_CACHE);
+  }
+  if (path === "/api/companies/facets") {
+    const v4 = await hasV4(env);
+    const rows = (await env.DB.prepare(v4
+      ? "SELECT category, sector, ownership, (ticker <> '') AS listed, COUNT(*) AS n FROM companies WHERE status='published' GROUP BY 1,2,3,4"
+      : "SELECT category, '' AS sector, '' AS ownership, 0 AS listed, COUNT(*) AS n FROM companies WHERE status='published' GROUP BY 1").all()).results || [];
+    const add = (m, k, n) => { if (k) m.set(k, (m.get(k) || 0) + n); };
+    const cat = new Map(), sec = new Map(), own = new Map();
+    let total = 0, listed = 0;
+    for (const r of rows) {
+      const n = Number(r.n) || 0; total += n;
+      add(cat, r.category, n); add(sec, SECTOR_BY_SLUG[r.sector] ? r.sector : "", n); add(own, OWNERSHIP[r.ownership] ? r.ownership : "", n);
+      if (Number(r.listed)) listed += n;
+    }
+    return json({ ok: true, data: {
+      total, listed, schema: v4 ? 4 : 3,
+      sectors: SECTORS.map((x) => ({ slug: x.slug, name: x.name, count: sec.get(x.slug) || 0 })),
+      categories: [...cat].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, "id")),
+      ownership: Object.entries(OWNERSHIP).map(([key, label]) => ({ key, label, count: own.get(key) || 0 })),
+    } }, 200, { "cache-control": "public, max-age=60" });
   }
   let m = path.match(/^\/api\/companies\/([a-z0-9-]+)$/);
   if (m) {
@@ -150,13 +228,15 @@ async function adminApi(request, env, url, path, method) {
   const mm = path.match(/^\/api\/admin\/media\/((?:images|videos)\/[^/]+)$/);
   if (mm && method === "DELETE") return deleteMedia(env, decodeURIComponent(mm[1]), url.searchParams.get("force") === "1");
 
+  if (path === "/api/admin/companies/import") return method === "POST" ? importCompanies(request, env) : fail("Method not allowed", 405);
+
   const m = path.match(/^\/api\/admin\/(companies|videos|insights)(?:\/([a-z0-9-]+))?$/);
   if (!m) return fail("Route not found", 404);
   const type = m[1], id = m[2], spec = SPECS[type];
 
   if (!id && method === "GET") {
-    const r = await env.DB.prepare(`SELECT * FROM ${spec.table} ORDER BY ${spec.orderAdmin} LIMIT 500`).all();
-    return json({ ok: true, data: (r.results || []).map((row) => ({ ...row, sources_list: readSources(row.sources) })) });
+    const r = await env.DB.prepare(`SELECT * FROM ${spec.table} ORDER BY ${spec.orderAdmin} LIMIT 5000`).all();
+    return json({ ok: true, schema: (await hasV4(env)) ? 4 : 3, data: (r.results || []).map((row) => ({ ...row, sources_list: readSources(row.sources) })) });
   }
   if (!id && method === "POST") {
     const b = await bodyJson(request);
@@ -164,10 +244,13 @@ async function adminApi(request, env, url, path, method) {
     if (b.tooLarge) return fail("Payload terlalu besar", 413);
     const titleField = type === "companies" ? "name" : "title";
     const newId = slug(b.id || b[titleField]) || crypto.randomUUID();
+    if (type === "companies" && RESERVED_IDS.has(newId)) return fail(`ID "${newId}" dipakai sistem; pilih ID lain`, 422);
     if (await env.DB.prepare(`SELECT 1 FROM ${spec.table} WHERE id=?`).bind(newId).first()) return fail(`ID "${newId}" sudah dipakai`, 409);
+    const v4 = await hasV4(env);
+    if (type === "companies" && !v4 && sendsV4(b)) return fail(MIGRATION_NEEDED, 503);
     const rec = buildRecord(type, b, null);
     if (rec.errors.length) return json({ ok: false, error: rec.errors[0], errors: rec.errors }, 422);
-    await insertRecord(env, type, newId, rec);
+    await insertRecord(env, type, newId, rec, writableCols(type, v4));
     return json({ ok: true, id: newId, status: rec.status }, 201);
   }
   if (id && (method === "PUT" || method === "PATCH")) {
@@ -176,9 +259,11 @@ async function adminApi(request, env, url, path, method) {
     if (b.tooLarge) return fail("Payload terlalu besar", 413);
     const existing = await env.DB.prepare(`SELECT * FROM ${spec.table} WHERE id=?`).bind(id).first();
     if (!existing) return fail("Data tidak ditemukan", 404);
+    const v4 = await hasV4(env);
+    if (type === "companies" && !v4 && sendsV4(b)) return fail(MIGRATION_NEEDED, 503);
     const rec = buildRecord(type, b, existing);
     if (rec.errors.length) return json({ ok: false, error: rec.errors[0], errors: rec.errors }, 422);
-    const r = await updateRecord(env, type, id, rec);
+    const r = await updateRecord(env, type, id, rec, writableCols(type, v4));
     return json({ ok: true, changes: r.meta.changes, status: rec.status });
   }
   if (id && method === "DELETE") {
@@ -186,6 +271,35 @@ async function adminApi(request, env, url, path, method) {
     return r.meta.changes ? json({ ok: true, changes: r.meta.changes }) : fail("Data tidak ditemukan", 404);
   }
   return fail("Method not allowed", 405);
+}
+
+const sendsV4 = (b) => [...V4_FIELDS].some((k) => b[k] !== undefined && b[k] !== null && String(b[k]).trim() !== "");
+
+/** Impor massal (mis. dari CSV di Admin Studio). Semua baris SELALU masuk sebagai draft untuk diverifikasi. */
+async function importCompanies(request, env) {
+  const b = await bodyJson(request);
+  if (!b) return fail("Invalid JSON");
+  if (b.tooLarge) return fail("Payload terlalu besar", 413);
+  if (!Array.isArray(b.rows) || !b.rows.length) return fail("rows wajib berupa daftar baris");
+  if (b.rows.length > MAX_IMPORT) return fail(`Maksimal ${MAX_IMPORT} baris per impor`, 413);
+  const v4 = await hasV4(env);
+  const cols = writableCols("companies", v4);
+  const created = [], skipped = [], seen = new Set();
+  for (const [i, raw] of b.rows.entries()) {
+    const line = i + 1;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) { skipped.push({ line, reason: "baris tidak valid" }); continue; }
+    const row = { ...raw, status: "draft", featured: false };
+    const id = slug(row.id || row.name);
+    if (!id) { skipped.push({ line, reason: "nama wajib diisi" }); continue; }
+    if (RESERVED_IDS.has(id)) { skipped.push({ line, id, reason: "ID dipakai sistem" }); continue; }
+    if (seen.has(id) || (await env.DB.prepare("SELECT 1 FROM companies WHERE id=?").bind(id).first())) { skipped.push({ line, id, reason: "ID sudah ada" }); continue; }
+    if (!v4 && sendsV4(row)) { skipped.push({ line, id, reason: "kolom baru butuh migrasi 0004" }); continue; }
+    const rec = buildRecord("companies", row, null);
+    if (rec.errors.length) { skipped.push({ line, id, reason: rec.errors.join("; ") }); continue; }
+    await insertRecord(env, "companies", id, rec, cols);
+    seen.add(id); created.push(id);
+  }
+  return json({ ok: true, created, skipped }, created.length ? 201 : 200);
 }
 
 // ---------------- halaman ----------------
@@ -209,7 +323,8 @@ async function route(request, env) {
     if (path === "/api/health" && method === "GET") {
       let db = false;
       try { await env.DB.prepare("SELECT 1").first(); db = true; } catch (e) { console.error("health: db", e); }
-      return json({ ok: true, service: "onivla-api", version: VERSION, db, admin_configured: secretConfigured(env) });
+      const schema = db ? ((await hasV4(env)) ? 4 : 3) : 0;
+      return json({ ok: true, service: "onivla-api", version: VERSION, db, schema, admin_configured: secretConfigured(env) });
     }
     if (path.startsWith("/api/admin/") || path === "/api/admin") return adminApi(request, env, url, path, method);
     if (method === "GET" || method === "HEAD") {
@@ -229,12 +344,14 @@ async function route(request, env) {
   if (method !== "GET" && method !== "HEAD") return fail("Method not allowed", 405);
   const site = siteUrl(env, url);
 
-  if (path === "/sitemap.xml") return withHeaders(new Response(await sitemapXml(env, site), { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=1800" } }));
+  if (path === "/sitemap.xml") return withHeaders(new Response(await sitemapXml(env, site, await hasV4(env)), { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=1800" } }));
   if (path === "/robots.txt") return withHeaders(new Response(robotsTxt(site), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } }));
   if (path.startsWith("/_tpl/")) return fail("Not found", 404);
 
-  let m = path.match(/^\/companies\/([^/]+)\/?$/);
-  if (m) { const r = await renderCompany(env, await template(env, url, "company"), /^[a-z0-9-]+$/.test(m[1]) ? m[1] : "", site); return html(r.status, r.html); }
+  let m = path.match(/^\/companies\/sector(?:\/([^/]*))?\/?$/);
+  if (m) { const r = await renderSector(env, await template(env, url, "company"), m[1] || "", site, await hasV4(env)); return html(r.status, r.html); }
+  m = path.match(/^\/companies\/([^/]+)\/?$/);
+  if (m) { const r = await renderCompany(env, await template(env, url, "company"), /^[a-z0-9-]+$/.test(m[1]) ? m[1] : "", site, await hasV4(env)); return html(r.status, r.html); }
   m = path.match(/^\/insights\/([^/]+)\/?$/);
   if (m) { const r = await renderInsight(env, await template(env, url, "insight"), /^[a-z0-9-]+$/.test(m[1]) ? m[1] : "", site); return html(r.status, r.html); }
 

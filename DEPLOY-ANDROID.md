@@ -1,10 +1,48 @@
-# Deploy ONIVLA 3.0 ke Cloudflare Workers dari Android
+# Deploy OnivLa 3.0 ke Cloudflare Workers dari Android
 
 Ada dua cara. **Cara A** paling andal di ponsel karena wrangler berjalan di server GitHub, bukan di HP.
 
 > Catatan: binari `workerd` (dipakai wrangler untuk `wrangler dev`) tidak dibuat untuk Android. Karena itu
 > wrangler sering gagal dipasang atau dijalankan langsung di Termux. Bila memakai Termux, jalankan di dalam
 > Ubuntu (`proot-distro`) seperti di Cara B.
+
+---
+
+## Migrasi database 0004 — Company Universe (OnivLa 4.0, Fase 3)
+
+Migrasi ini **hanya menambah** 5 kolom pada tabel `companies` (`ticker`, `sector`, `ownership`, `parent`, `brands`)
+dan 3 indeks. Tidak ada data yang diubah atau dihapus. Situs tetap berjalan normal sebelum migrasi dijalankan;
+hanya fitur sektor, kode saham, kepemilikan, induk usaha, dan merek yang belum aktif (Admin Studio menampilkan peringatan).
+
+**Dari HP (Dashboard Cloudflare):** Workers & Pages → **D1** → `onivla-db` → tab **Console**.
+
+1. Periksa riwayat migrasi dulu:
+   ```sql
+   SELECT name FROM d1_migrations ORDER BY id;
+   ```
+   - Bila muncul `0001_init.sql` s.d. `0003_onivla3.sql` dan **belum ada** `0004_company_universe.sql` → lanjut ke langkah 2, lalu langkah 3.
+   - Bila sudah ada `0004_company_universe.sql` → migrasi sudah jalan, berhenti di sini.
+   - Bila muncul error `no such table: d1_migrations` → jalankan langkah 2 saja (lewati langkah 3).
+2. Jalankan (salin semua sekaligus):
+   ```sql
+   ALTER TABLE companies ADD COLUMN ticker TEXT DEFAULT '';
+   ALTER TABLE companies ADD COLUMN sector TEXT DEFAULT '';
+   ALTER TABLE companies ADD COLUMN ownership TEXT DEFAULT '';
+   ALTER TABLE companies ADD COLUMN parent TEXT DEFAULT '';
+   ALTER TABLE companies ADD COLUMN brands TEXT DEFAULT '';
+   CREATE INDEX IF NOT EXISTS idx_companies_status_sector ON companies(status, sector);
+   CREATE INDEX IF NOT EXISTS idx_companies_status_ownership ON companies(status, ownership);
+   CREATE INDEX IF NOT EXISTS idx_companies_ticker ON companies(ticker);
+   ```
+   Bila Console hanya menjalankan satu perintah per kali, jalankan baris demi baris.
+   Bila muncul `duplicate column name`, kolom itu sudah ada — lanjutkan ke baris berikutnya.
+3. Catat migrasi agar `wrangler d1 migrations apply` tidak menjalankannya dua kali:
+   ```sql
+   INSERT INTO d1_migrations (name) VALUES ('0004_company_universe.sql');
+   ```
+4. Buka `https://onivla-3-0.alvinoyogi99.workers.dev/api/health` → harus berisi `"schema":4` (bisa perlu ±30 detik).
+
+**Dari Termux/komputer:** `npx wrangler d1 migrations apply onivla-db --remote` (menjalankan langkah 2–3 otomatis).
 
 ---
 
@@ -36,7 +74,7 @@ Ada dua cara. **Cara A** paling andal di ponsel karena wrangler berjalan di serv
    - Secret `CLOUDFLARE_ACCOUNT_ID` = Account ID (Dashboard → Workers & Pages, kolom kanan)
    - Secret `ADMIN_TOKEN` = token admin dari Persiapan
    - (opsional) Variable `SMOKE_BASE` = URL Worker, mis. `https://onivla.<subdomain>.workers.dev`
-6. Tab **Actions → Deploy ONIVLA → Run workflow**. Workflow menjalankan: `npm ci` → `check` + `test` →
+6. Tab **Actions → Deploy OnivLa → Run workflow**. Workflow menjalankan: `npm ci` → `check` + `test` →
    menolak bila `database_id` masih placeholder → migrasi D1 remote → `wrangler deploy` → pasang `ADMIN_TOKEN`
    → uji asap publik (bila `SMOKE_BASE` diisi).
 7. Periksa log workflow. Deploy **baru dianggap berhasil** bila semua langkah hijau dan langkah
@@ -62,7 +100,7 @@ curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
 apt install -y nodejs
 node -v                          # harus >= 22.5 (tes memakai node:sqlite)
 
-cd ~ && unzip /sdcard/Download/ONIVLA-3.0-FIXED.zip && cd onivla-3.0
+cd ~ && unzip /sdcard/Download/OnivLa-3.0-FIXED.zip && cd onivla-3.0
 npm ci
 
 # Login: pilih salah satu

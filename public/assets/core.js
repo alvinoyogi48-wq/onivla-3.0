@@ -20,12 +20,13 @@
   };
   const h = O.h;
 
-  O.api = async function api(path) {
+  // opts.raw: kembalikan seluruh respons ({data, meta}) — dipakai paginasi direktori.
+  O.api = async function api(path, opts = {}) {
     const r = await fetch(path, { headers: { accept: "application/json" } });
     let j = null;
     try { j = await r.json(); } catch { /* abaikan */ }
     if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || `API ${r.status}`);
-    return j.data;
+    return opts.raw ? j : j.data;
   };
   O.safeHttps = (u) => { try { const x = new URL(u, location.origin); return x.protocol === "https:" || x.origin === location.origin ? x.href : ""; } catch { return ""; } };
   O.fmtDate = (s) => {
@@ -37,6 +38,13 @@
   O.errorBox = (what) => O.empty("Belum bisa memuat " + what, "Periksa koneksi Anda, lalu muat ulang halaman.");
 
   // ---------- kartu ----------
+  // Lencana kode saham (Tbk) dan BUMN/BUMD — sama dengan companyCardHtml di src/seo.js.
+  O.coBadges = (c) => {
+    const b = [];
+    if (c.ticker) b.push(h("span", { class: "badge-co tbk", title: "Tercatat di Bursa Efek Indonesia", text: "Tbk · " + c.ticker }));
+    if (c.ownership === "bumn" || c.ownership === "bumd") b.push(h("span", { class: "badge-co", text: c.ownership_label }));
+    return b.length ? h("div", { class: "co-badges" }, ...b) : null;
+  };
   O.companyCard = (c) => {
     const logo = h("div", { class: "co-logo", "aria-hidden": c.logo_url ? null : "true" });
     const src = c.logo_url && O.safeHttps(c.logo_url);
@@ -44,6 +52,7 @@
     else logo.append((c.initial || c.name || "O").slice(0, 3));
     return h("a", { class: "co-card", href: "/companies/" + encodeURIComponent(c.id) },
       h("div", { class: "co-top" }, logo, h("div", {}, h("span", { class: "tag", text: c.category }), h("h3", { text: c.name }))),
+      O.coBadges(c),
       h("p", { class: "desc", text: c.description }),
       h("div", { class: "co-meta" }, h("span", { text: c.year ? "Sejak " + c.year : c.headquarters || c.country || "Profil perusahaan" }), h("span", { class: "go", "aria-hidden": "true", text: "Buka →" })));
   };

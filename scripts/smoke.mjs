@@ -42,6 +42,19 @@ const st = (await r.json().catch(() => ({}))).data || {};
 ok(r.status === 200 && ["companies", "industries", "videos", "insights"].every((k) => Number.isInteger(st[k])), "GET /api/stats (angka nyata)", JSON.stringify(st));
 r = await req("/");
 ok(!/\bONIVLA\b/.test(await r.text()), "beranda memakai penulisan OnivLa");
+ok(health.schema === 4, "skema database versi 4 (migrasi 0004 sudah dijalankan)", "schema=" + health.schema);
+r = await req("/api/companies?page=1&limit=6");
+const pg = await r.json().catch(() => ({}));
+ok(r.status === 200 && pg.meta && Number.isInteger(pg.meta.total), "GET /api/companies?page= (paginasi)", JSON.stringify(pg.meta));
+r = await req("/api/companies/facets");
+const fc = (await r.json().catch(() => ({}))).data || {};
+ok(r.status === 200 && Array.isArray(fc.sectors) && fc.sectors.length === 11, "GET /api/companies/facets (11 sektor IDX-IC)");
+r = await req("/companies/sector");
+ok(r.status === 200 && (await r.text()).includes("sector-card"), "GET /companies/sector (indeks sektor)", r.status);
+r = await req("/companies/sector/keuangan");
+ok(r.status === 200, "GET /companies/sector/keuangan", r.status);
+r = await req("/companies/sector/tidak-ada");
+ok(r.status === 404, "sektor tak dikenal → 404", r.status);
 
 if (!TOKEN) {
   console.log("\n(ADMIN_TOKEN tidak diisi: pemeriksaan admin/D1-tulis/R2 dilewati)");
@@ -73,6 +86,18 @@ if (!TOKEN) {
   const page = await r.text();
   ok(r.status === 200 && page.includes("application/ld+json") && page.includes(id), "halaman SSR /companies/:id + JSON-LD");
   ok((await (await req("/sitemap.xml")).text()).includes(`/companies/${id}`), "sitemap memuat perusahaan terbit");
+  if (health.schema === 4) {
+    r = await req(`/api/admin/companies/${id}`, { method: "PATCH", headers: json, body: JSON.stringify({ ticker: "zzzz", sector: "teknologi", brands: "Merek Smoke" }) });
+    ok(r.status === 200, "simpan kode saham/sektor/merek (kolom 0004)", r.status);
+    r = await req(`/api/companies?q=${encodeURIComponent("Merek Smoke")}`);
+    ok(((await r.json()).data || []).some((c) => c.id === id && c.ticker === "ZZZZ"), "cari nama merek menemukan perusahaan");
+    const impId = id + "-imp";
+    r = await req("/api/admin/companies/import", { method: "POST", headers: json, body: JSON.stringify({ rows: [{ id: impId, name: "Smoke Import", category: "Uji", description: "Data uji; akan dihapus.", status: "published" }] }) });
+    const imp = await r.json().catch(() => ({}));
+    ok(r.status === 201 && (imp.created || []).includes(impId), "impor CSV (API) membuat draft", r.status);
+    ok((await req(`/companies/${impId}`)).status === 404, "hasil impor tetap draft (tidak tampil publik)");
+    await req(`/api/admin/companies/${impId}`, { method: "DELETE", headers: auth });
+  }
 
   // ---------- R2 ----------
   const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"), (c) => c.charCodeAt(0));

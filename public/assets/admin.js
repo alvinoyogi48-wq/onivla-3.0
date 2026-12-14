@@ -29,6 +29,9 @@
   const TYPES = {
     companies: { label: "perusahaan", title: "name", fields: [
       ["name", "Nama perusahaan", "text", { req: 1 }], ["category", "Industri", "text", { req: 1, list: "cats" }],
+      [["sector", "Sektor (IDX-IC)", "select", { v4: 1, opts: "sectors" }], ["ownership", "Kepemilikan", "select", { v4: 1, opts: "ownership" }]],
+      [["ticker", "Kode saham BEI (bila Tbk)", "text", { v4: 1, hint: "4 huruf, mis. BBCA. Kosongkan bila tidak tercatat di bursa.", upper: 1 }], ["parent", "Induk usaha (ID atau nama)", "text", { v4: 1, list: "co-names" }]],
+      ["brands", "Merek / produk milik perusahaan", "textarea", { v4: 1, hint: "Pisahkan dengan koma. Dipakai pencarian: pengunjung yang mengetik nama merek akan menemukan perusahaan ini." }],
       ["description", "Deskripsi singkat", "textarea", { req: 1, hint: "Maks 2000 karakter. Hanya fakta yang bersumber." }],
       [["initial", "Inisial (maks 3)", "text"], ["year", "Tahun berdiri", "text"]],
       [["founder", "Pendiri", "text"], ["founded_city", "Kota berdiri", "text"]],
@@ -54,7 +57,8 @@
       ["source", "URL sumber utama (opsional)", "url"], ["published_at", "Tanggal terbit", "date"],
     ] },
   };
-  const state = { view: "overview", data: { companies: [], videos: [], insights: [] }, filter: "all", q: "", mediaKind: "images/" };
+  const state = { view: "overview", data: { companies: [], videos: [], insights: [] }, filter: "all", q: "", mediaKind: "images/", schema: 4, facets: null };
+  const MIGRATE_MSG = "Database belum dimigrasi ke versi 4 (migrasi 0004). Kolom sektor, kode saham, kepemilikan, induk usaha, dan merek disembunyikan sampai migrasi dijalankan. Lihat DEPLOY-ANDROID.md bagian Migrasi 0004.";
   const view = () => $("view");
 
   // ---------- sesi ----------
@@ -72,6 +76,8 @@
   async function loadAll() {
     const [c, v, i] = await Promise.all(["companies", "videos", "insights"].map((t) => api("/api/admin/" + t)));
     state.data = { companies: c.data, videos: v.data, insights: i.data };
+    state.schema = c.schema || 3;
+    if (!state.facets) { try { state.facets = (await (await fetch("/api/companies/facets")).json()).data; } catch { /* opsional */ } }
   }
   async function boot() {
     try {
@@ -93,7 +99,7 @@
     render();
   });
   function render() {
-    banner("");
+    banner(state.schema < 4 ? MIGRATE_MSG : "", state.schema < 4 ? "bad" : "");
     if (state.view === "overview") return renderOverview();
     if (state.view === "media") return renderMedia();
     return renderList(state.view);
@@ -108,7 +114,8 @@
       h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Control room" }), h("h2", { text: "Ringkasan" }))),
       h("div", { class: "stats" }, ...["companies", "videos", "insights"].map((t) => h("div", { class: "stat" },
         h("small", { text: TYPES[t].label }), h("b", { text: String(state.data[t].length) }), h("span", { text: `${cnt(t, "published")} terbit · ${cnt(t, "draft")} draft · ${cnt(t, "archived")} arsip` }))),
-        h("div", { class: "stat" }, h("small", { text: "API / Database" }), h("b", { text: health && health.ok ? (health.db ? "OK" : "DB ✗") : "✗" }), h("span", { text: health ? "versi " + health.version : "tidak terjangkau" }))),
+        h("div", { class: "stat" }, h("small", { text: "API / Database" }), h("b", { text: health && health.ok ? (health.db ? "OK" : "DB ✗") : "✗" }), h("span", { text: health ? `versi ${health.version} · skema ${health.schema || "?"}` : "tidak terjangkau" }))),
+      ...(state.schema >= 4 ? [companyGaps()] : []),
       h("div", { class: "panel" }, h("h3", { text: "Alur kerja konten" }),
         h("ul", {}, h("li", { text: "Simpan sebagai Draft → periksa fakta dan sumber → ubah ke Published." }),
           h("li", { text: "Perusahaan dan artikel tidak bisa terbit tanpa minimal satu sumber (https)." }),
@@ -117,25 +124,37 @@
       h("div", { class: "panel" }, h("h3", { text: "Keamanan" }), h("p", { class: "muted small", text: "Sesi berlaku 8 jam lewat cookie HttpOnly. Percobaan token salah dibatasi. Disarankan menambah Cloudflare Access pada /admin dan /api/admin/*." })));
   }
 
+  // Kelengkapan data Company Universe (hanya menghitung, tidak mengubah apa pun).
+  function companyGaps() {
+    const all = state.data.companies;
+    const miss = (k) => all.filter((x) => !x[k]).length;
+    return h("div", { class: "panel" }, h("h3", { text: "Kelengkapan Company Universe" }),
+      h("ul", {}, h("li", { text: `${miss("sector")} dari ${all.length} perusahaan belum punya sektor IDX-IC.` }),
+        h("li", { text: `${miss("ownership")} belum diisi kepemilikan (BUMN/BUMD/swasta/asing).` }),
+        h("li", { text: `${all.filter((x) => x.status === "published" && !x.sources).length} profil terbit tanpa sumber (seharusnya 0).` })),
+      h("p", { class: "muted small", text: "Isi hanya bila faktanya sudah diverifikasi dari sumber resmi." }));
+  }
+
   // ---------- daftar ----------
   function renderList(type) {
     const T = TYPES[type];
     const all = state.data[type];
-    const rows = all.filter((x) => (state.filter === "all" || x.status === state.filter) && (!state.q || (`${x.name || x.title} ${x.category || ""} ${x.company || ""}`).toLowerCase().includes(state.q.toLowerCase())));
+    const rows = all.filter((x) => (state.filter === "all" || x.status === state.filter) && (!state.q || (`${x.name || x.title} ${x.category || ""} ${x.company || ""} ${x.ticker || ""} ${x.brands || ""}`).toLowerCase().includes(state.q.toLowerCase())));
     const search = h("input", { type: "search", placeholder: "Cari…", value: state.q, "aria-label": "Cari" });
     search.addEventListener("input", () => { state.q = search.value; const pos = search.selectionStart; renderList(type); const s = view().querySelector("input[type=search]"); s.focus(); s.setSelectionRange(pos, pos); });
     const seg = h("div", { class: "seg", role: "group", "aria-label": "Filter status" }, ...[["all", "Semua"], ["draft", "Draft"], ["published", "Terbit"], ["archived", "Arsip"]].map(([k, l]) =>
       h("button", { type: "button", "aria-pressed": String(state.filter === k), text: l, onclick: () => { state.filter = k; renderList(type); } })));
     view().replaceChildren(
       h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: `${all.length} total` }), h("h2", { text: T.label[0].toUpperCase() + T.label.slice(1) })),
-        h("button", { class: "btn", type: "button", text: "+ Tambah " + T.label, onclick: () => openEditor(type) })),
+        h("div", { class: "head-acts" }, type === "companies" ? h("button", { class: "btn ghost", type: "button", text: "Impor CSV", onclick: renderImport }) : null,
+          h("button", { class: "btn", type: "button", text: "+ Tambah " + T.label, onclick: () => openEditor(type) }))),
       h("div", { class: "toolbar" }, search, seg),
       h("div", { class: "list" }, ...(rows.length ? rows.map((x) => rowFor(type, x)) : [h("p", { class: "muted", text: "Belum ada data pada filter ini." })])));
   }
   function rowFor(type, x) {
     const T = TYPES[type];
     const next = x.status === "published" ? ["draft", "Jadikan draft"] : ["published", "Terbitkan"];
-    const meta = [x.category, x.company, x.id].filter(Boolean);
+    const meta = [x.ticker, x.category, x.company, x.id].filter(Boolean);
     const act = (label, fn, cls = "btn ghost sm") => h("button", { class: cls, type: "button", text: label, onclick: fn });
     return h("div", { class: "row" },
       h("div", {}, h("h3", {}, x[T.title], x.featured ? h("span", { class: "star", text: " ★" }) : null),
@@ -159,15 +178,25 @@
   function sourcesText(x) { return (x.sources_list || []).map((s) => `${s.title} | ${s.url}`).join("\n"); }
   function fieldEl(def, item) {
     const [name, label, kind, o = {}] = def;
+    if (o.v4 && state.schema < 4) return null;
     let val = item ? item[name] ?? "" : "";
     if (name === "sources" && item) val = sourcesText(item);
     const wrap = h("label", { class: "field" + (kind === "check" ? " check" : "") });
     if (kind === "check") { wrap.append(h("input", { type: "checkbox", name, checked: item && item[name] ? true : null }), label); return wrap; }
     wrap.append(label + (o.req ? " *" : ""));
     let input;
+    if (kind === "select") {
+      const f = state.facets || { sectors: [], ownership: [] };
+      const opts = o.opts === "sectors" ? f.sectors.map((x) => [x.slug, x.name]) : f.ownership.map((x) => [x.key, x.label]);
+      input = h("select", { name }, h("option", { value: "", text: "— belum diisi —" }), ...opts.map(([v, l]) => h("option", { value: v, text: l, selected: v === val ? true : null })));
+      wrap.append(input);
+      if (o.hint) wrap.append(h("small", { text: o.hint }));
+      return wrap;
+    }
     if (kind === "textarea") input = h("textarea", { name, required: o.req ? true : null, class: o.tall ? "tall" : null }, String(val));
     else input = h("input", { name, type: kind === "image" || kind === "video" ? "text" : kind, value: String(val), required: o.req ? true : null, list: o.list || null, inputmode: kind === "url" || kind === "image" || kind === "video" ? "url" : null, autocomplete: "off" });
     if (kind === "textarea") input.value = String(val);
+    if (o.upper) { input.setAttribute("autocapitalize", "characters"); input.setAttribute("maxlength", "4"); input.addEventListener("input", () => { input.value = input.value.toUpperCase(); }); }
     wrap.append(input);
     if (o.hint) wrap.append(h("small", { text: o.hint }));
     if (kind === "image" || kind === "video") {
@@ -194,8 +223,12 @@
     const cats = [...new Set(state.data[type].map((x) => x.category).filter(Boolean))];
     const f = $("fields"); f.replaceChildren();
     f.append(h("datalist", { id: "cats" }, ...cats.map((c) => h("option", { value: c }))));
+    if (type === "companies") f.append(h("datalist", { id: "co-names" }, ...state.data.companies.filter((c) => !item || c.id !== item.id).map((c) => h("option", { value: c.id, label: c.name }))));
     if (!item) f.append(h("label", { class: "field" }, "ID / slug (opsional)", h("input", { name: "id", pattern: "[a-z0-9-]+", placeholder: "otomatis dari judul", autocomplete: "off" }), h("small", { text: "huruf kecil, angka, tanda hubung" })));
-    for (const d of T.fields) f.append(Array.isArray(d[0]) ? h("div", { class: "pair" }, ...d.map((x) => fieldEl(x, item))) : fieldEl(d, item));
+    for (const d of T.fields) {
+      const el = Array.isArray(d[0]) ? h("div", { class: "pair" }, ...d.map((x) => fieldEl(x, item))) : fieldEl(d, item);
+      if (el && (el.childNodes.length || !Array.isArray(d[0]))) f.append(el);
+    }
     const st = h("select", { name: "status" }, ...[["draft", "Draft (belum tampil)"], ["published", "Published (tampil di situs)"], ["archived", "Archived"]].map(([v, l]) => h("option", { value: v, text: l, selected: (item ? item.status : "draft") === v ? true : null })));
     f.prepend(h("label", { class: "field" }, "Status", st));
     $("editor").showModal();
@@ -215,6 +248,94 @@
     } catch (err) { $("editor-err").textContent = (err.data && err.data.errors ? err.data.errors.join(" • ") : err.message); }
     finally { btn.disabled = false; }
   });
+
+  // ---------- impor CSV (perusahaan) ----------
+  const CSV_COLS = ["id", "name", "category", "description", "sector", "ticker", "ownership", "parent", "brands", "year", "founder", "founded_city", "headquarters", "country", "website", "products", "business_model", "key_facts", "story", "sources"];
+  const REQUIRED = ["name", "category", "description"];
+  /** Parser CSV RFC 4180 (tanda kutip, koma/titik koma, baris baru di dalam sel). */
+  function parseCsv(text) {
+    text = text.replace(/^\uFEFF/, "");
+    const first = text.split(/\r?\n/, 1)[0] || "";
+    const sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ";" : ",";
+    const rows = []; let row = [], cell = "", q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === sep) { row.push(cell); cell = ""; }
+      else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+      else cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((c) => c.trim()));
+  }
+  function csvToRecords(text) {
+    const rows = parseCsv(text);
+    if (rows.length < 2) return { error: "CSV kosong atau hanya berisi judul kolom." };
+    const head = rows[0].map((x) => x.trim().toLowerCase());
+    const unknown = head.filter((x) => x && !CSV_COLS.includes(x));
+    const missing = REQUIRED.filter((c) => !head.includes(c));
+    if (missing.length) return { error: "Kolom wajib tidak ada: " + missing.join(", ") };
+    const recs = rows.slice(1).map((r) => {
+      const o = {};
+      head.forEach((k, i) => { if (CSV_COLS.includes(k) && r[i] !== undefined && r[i].trim() !== "") o[k] = r[i].trim(); });
+      // Beberapa sumber dalam satu sel: pisahkan dengan baris baru atau ";" sebelum URL berikutnya.
+      if (o.sources) o.sources = o.sources.split(/\s*;\s*(?=[^;]*https:\/\/)/).join("\n");
+      return o;
+    });
+    return { recs, unknown };
+  }
+  function renderImport() {
+    let parsed = null;
+    const out = h("div", { class: "import-out" });
+    const ta = h("textarea", { class: "tall", placeholder: CSV_COLS.slice(0, 6).join(",") + ",…", "aria-label": "Tempel isi CSV" });
+    const file = h("input", { type: "file", accept: ".csv,text/csv", "aria-label": "Pilih berkas CSV" });
+    const go = h("button", { class: "btn", type: "button", text: "Impor sebagai draft", disabled: true });
+    const tpl = () => {
+      const sample = [CSV_COLS.join(","), "contoh-pt,PT Contoh Tbk,Perbankan,\"Deskripsi singkat yang faktanya sudah diverifikasi.\",keuangan,ABCD,swasta,,\"Merek A, Merek B\",1990,,,Jakarta,Indonesia,https://contoh.co.id,,,,,Laporan tahunan | https://contoh.co.id/laporan"].join("\n");
+      const a = h("a", { href: URL.createObjectURL(new Blob(["\uFEFF" + sample + "\n"], { type: "text/csv" })), download: "template-perusahaan-onivla.csv" });
+      document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    };
+    const preview = () => {
+      out.replaceChildren(); go.disabled = true; parsed = null;
+      if (!ta.value.trim()) return;
+      const r = csvToRecords(ta.value);
+      if (r.error) { out.append(h("p", { class: "err", text: r.error })); return; }
+      parsed = r.recs;
+      out.append(h("p", { class: "small", text: `${r.recs.length} baris siap diimpor sebagai DRAFT (tidak langsung tampil di situs).` }));
+      if (r.unknown.length) out.append(h("p", { class: "muted small", text: "Kolom diabaikan: " + r.unknown.join(", ") }));
+      const cols = ["name", "category", "sector", "ticker", "ownership"];
+      out.append(h("div", { class: "table-wrap" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, h("th", { text: "#" }), ...cols.map((c) => h("th", { text: c })))),
+        h("tbody", {}, ...r.recs.slice(0, 50).map((x, i) => h("tr", {}, h("td", { text: String(i + 1) }), ...cols.map((c) => h("td", { text: x[c] || "" }))))))));
+      if (r.recs.length > 50) out.append(h("p", { class: "muted small", text: `…dan ${r.recs.length - 50} baris lainnya.` }));
+      go.disabled = !r.recs.length;
+    };
+    ta.addEventListener("input", preview);
+    file.addEventListener("change", async () => { if (file.files[0]) { ta.value = await file.files[0].text(); preview(); } });
+    go.addEventListener("click", async () => {
+      if (!parsed) return;
+      go.disabled = true;
+      const created = [], skipped = [];
+      try {
+        for (let i = 0; i < parsed.length; i += 300) {
+          const j = await api("/api/admin/companies/import", "POST", { rows: parsed.slice(i, i + 300) });
+          created.push(...j.created); skipped.push(...j.skipped.map((s) => ({ ...s, line: s.line + i })));
+        }
+      } catch (e) { out.append(h("p", { class: "err", text: e.message })); }
+      await loadAll();
+      out.replaceChildren(h("p", { class: "small", text: `${created.length} perusahaan ditambahkan sebagai draft. ${skipped.length} baris dilewati.` }),
+        ...(skipped.length ? [h("ul", { class: "small" }, ...skipped.slice(0, 100).map((s) => h("li", { text: `Baris ${s.line}${s.id ? " (" + s.id + ")" : ""}: ${s.reason}` })))] : []));
+      toast(`Impor selesai: ${created.length} draft baru.`);
+    });
+    view().replaceChildren(
+      h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Perusahaan" }), h("h2", { text: "Impor CSV" })),
+        h("button", { class: "btn ghost", type: "button", text: "← Kembali", onclick: () => renderList("companies") })),
+      h("div", { class: "panel" },
+        h("p", { class: "small", text: "Semua baris masuk sebagai DRAFT. Periksa fakta dan sumber setiap profil sebelum diterbitkan. ID yang sudah ada dilewati (data lama tidak ditimpa)." }),
+        h("p", { class: "muted small", text: "Kolom wajib: name, category, description. Sektor memakai slug (mis. keuangan, energi, teknologi). Kepemilikan: bumn, bumd, swasta, asing. Beberapa sumber: pisahkan dengan baris baru atau \";\"." }),
+        h("div", { class: "toolbar" }, file, h("button", { class: "btn ghost sm", type: "button", text: "Unduh template", onclick: tpl })),
+        h("label", { class: "field" }, "Atau tempel isi CSV", ta), out, h("div", { class: "toolbar" }, go)));
+  }
 
   // ---------- media ----------
   async function renderMedia() {

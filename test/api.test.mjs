@@ -225,3 +225,157 @@ test("seed draft: SQL valid dan semua draft", async () => {
   assert.ok(rows.every((r) => r.status === "draft" && JSON.parse(r.sources).length >= 1));
   assert.equal((await j(await call(env, "/api/companies"))).data.length, 0);
 });
+
+// ================= Fase 3: Company Universe =================
+const co = (name, extra = {}) => ({ name, category: "Perbankan", description: "Deskripsi " + name, sources: SRC, status: "published", ...extra });
+
+test("migrasi 0004: hanya menambah kolom, data lama utuh", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { MIGRATIONS, migrate } = await import("./harness.mjs");
+  const db = new DatabaseSync(":memory:");
+  migrate(db, MIGRATIONS.filter((f) => f < "0004"));
+  db.prepare("INSERT INTO companies (id,name,category,description,status,sources) VALUES ('lama','PT Lama','Energi','d','published','[]')").run();
+  migrate(db, MIGRATIONS.filter((f) => f.startsWith("0004")));
+  const row = db.prepare("SELECT * FROM companies WHERE id='lama'").get();
+  assert.equal(row.name, "PT Lama");
+  assert.deepEqual([row.ticker, row.sector, row.ownership, row.parent, row.brands], ["", "", "", "", ""]);
+  const sql = readFileSync(join(ROOT, "migrations", MIGRATIONS.find((f) => f.startsWith("0004"))), "utf8").replace(/--.*$/gm, "");
+  assert.doesNotMatch(sql, /\b(DROP|DELETE|UPDATE)\b/i);
+});
+
+test("validasi kolom baru: kode saham, sektor, kepemilikan", async () => {
+  const env = createEnv();
+  let r = await post(env, "/api/admin/companies", co("Bank A", { ticker: "bbca.jk", sector: "keuangan", ownership: "swasta" }));
+  assert.equal(r.status, 201);
+  const d = (await j(await call(env, "/api/companies/bank-a"))).data;
+  assert.deepEqual([d.ticker, d.sector, d.sector_name, d.ownership, d.ownership_label], ["BBCA", "keuangan", "Keuangan", "swasta", "Swasta nasional"]);
+  assert.equal((await post(env, "/api/admin/companies", co("B", { ticker: "BC" }))).status, 422);
+  assert.equal((await post(env, "/api/admin/companies", co("C", { sector: "perbankan" }))).status, 422);
+  assert.equal((await post(env, "/api/admin/companies", co("D", { ownership: "negara" }))).status, 422);
+  assert.equal((await post(env, "/api/admin/companies", co("Sector"))).status, 422, "ID 'sector' dicadangkan untuk rute");
+});
+
+test("direktori: filter sektor/kepemilikan/Tbk, cari merek, paginasi, urutan, kompatibel lama", async () => {
+  const env = createEnv();
+  await post(env, "/api/admin/companies", co("Indofood Contoh", { category: "Makanan & Minuman", sector: "konsumen-primer", ticker: "INDF", ownership: "swasta", brands: "Indomie, Chitato", year: "1990" }));
+  await post(env, "/api/admin/companies", co("Bank Negara Contoh", { sector: "keuangan", ownership: "bumn", ticker: "BBNI", year: "1946" }));
+  await post(env, "/api/admin/companies", co("Startup Contoh", { category: "Teknologi", sector: "teknologi", ownership: "swasta", year: "2015" }));
+  await post(env, "/api/admin/companies", co("Draft Contoh", { sector: "keuangan", status: "draft" }));
+  for (let i = 0; i < 27; i++) await post(env, "/api/admin/companies", co(`Isi ${String(i).padStart(2, "0")}`));
+  const names = async (qs) => (await j(await call(env, "/api/companies?" + qs))).data.map((c) => c.name);
+
+  assert.deepEqual(await names("q=indomie"), ["Indofood Contoh"], "cari nama merek menemukan pemiliknya");
+  assert.deepEqual(await names("q=BBNI"), ["Bank Negara Contoh"]);
+  assert.deepEqual(await names("sector=keuangan"), ["Bank Negara Contoh"], "draft tidak ikut");
+  assert.deepEqual(await names("ownership=bumn"), ["Bank Negara Contoh"]);
+  assert.deepEqual(await names("ownership=tbk"), ["Bank Negara Contoh", "Indofood Contoh"]);
+  assert.deepEqual(await names("sector=tidak-ada"), []);
+  assert.deepEqual(await names("c=Teknologi"), ["Startup Contoh"], "?c= dari tautan industri beranda");
+  assert.deepEqual((await names("sort=founded")).slice(0, 3), ["Bank Negara Contoh", "Indofood Contoh", "Startup Contoh"]);
+
+  const p1 = await j(await call(env, "/api/companies?page=1&limit=24"));
+  assert.deepEqual(p1.meta, { total: 30, page: 1, limit: 24, pages: 2 });
+  assert.equal(p1.data.length, 24);
+  const p2 = await j(await call(env, "/api/companies?page=2&limit=24"));
+  assert.equal(p2.data.length, 6);
+  assert.equal(new Set([...p1.data, ...p2.data].map((c) => c.id)).size, 30, "tidak ada duplikat antarhalaman");
+  const legacy = await j(await call(env, "/api/companies"));
+  assert.equal(legacy.data.length, 30);
+  assert.equal(legacy.meta, undefined, "tanpa ?page format lama tetap");
+});
+
+test("facets: jumlah per sektor, industri, kepemilikan (hanya terbit)", async () => {
+  const env = createEnv();
+  await post(env, "/api/admin/companies", co("A", { sector: "keuangan", ownership: "bumn", ticker: "AAAA" }));
+  await post(env, "/api/admin/companies", co("B", { sector: "keuangan", category: "Asuransi" }));
+  await post(env, "/api/admin/companies", co("C", { sector: "energi", status: "draft" }));
+  const f = (await j(await call(env, "/api/companies/facets"))).data;
+  assert.equal(f.total, 2); assert.equal(f.listed, 1); assert.equal(f.schema, 4);
+  assert.equal(f.sectors.length, 11);
+  assert.equal(f.sectors.find((x) => x.slug === "keuangan").count, 2);
+  assert.equal(f.sectors.find((x) => x.slug === "energi").count, 0);
+  assert.deepEqual(f.categories, [{ name: "Asuransi", count: 1 }, { name: "Perbankan", count: 1 }]);
+  assert.equal(f.ownership.find((x) => x.key === "bumn").count, 1);
+});
+
+test("SSR sektor: indeks, daftar, kosong=noindex, 404, sitemap", async () => {
+  const env = createEnv();
+  await post(env, "/api/admin/companies", co("Bank <X>", { sector: "keuangan", ticker: "BBXX" }));
+  let r = await call(env, "/companies/sector/keuangan");
+  assert.equal(r.status, 200);
+  let t = await r.text();
+  assert.match(t, /<h1>Keuangan<\/h1>/);
+  assert.match(t, /href="\/companies\/bank-x"/);
+  assert.match(t, /Bank &lt;X&gt;/);
+  assert.match(t, /"@type":"ItemList"/);
+  assert.match(t, /Tbk · BBXX/);
+  assert.doesNotMatch(t, /noindex/);
+  t = await (await call(env, "/companies/sector/energi")).text();
+  assert.match(t, /noindex/); assert.match(t, /Belum ada profil/);
+  assert.equal((await call(env, "/companies/sector/ngawur")).status, 404);
+  r = await call(env, "/companies/sector");
+  assert.equal(r.status, 200);
+  assert.equal(((await r.text()).match(/class="sector-card"/g) || []).length, 11);
+  const sm = await (await call(env, "/sitemap.xml")).text();
+  assert.match(sm, /\/companies\/sector\/keuangan</);
+  assert.doesNotMatch(sm, /\/companies\/sector\/energi</);
+});
+
+test("SSR detail: induk usaha, anak usaha, merek, tickerSymbol", async () => {
+  const env = createEnv();
+  await post(env, "/api/admin/companies", co("Induk Grup", { sector: "konsumen-primer" }));
+  await post(env, "/api/admin/companies", co("Anak Satu", { parent: "induk-grup", ticker: "ANAK", brands: "Merek A, Merek B" }));
+  await post(env, "/api/admin/companies", co("Anak Dua", { parent: "Induk Grup" }));
+  await post(env, "/api/admin/companies", co("Anak Draft", { parent: "induk-grup", status: "draft" }));
+  const child = await (await call(env, "/companies/anak-satu")).text();
+  assert.match(child, /<a href="\/companies\/induk-grup">Induk Grup<\/a>/);
+  assert.match(child, /"tickerSymbol":"IDX:ANAK"/);
+  assert.match(child, /"parentOrganization"/);
+  assert.match(child, /<li>Merek A<\/li><li>Merek B<\/li>/);
+  const parent = await (await call(env, "/companies/induk-grup")).text();
+  assert.match(parent, /Anak usaha/);
+  assert.match(parent, /anak-satu/); assert.match(parent, /anak-dua/);
+  assert.doesNotMatch(parent, /anak-draft/);
+  assert.match(parent, /href="\/companies\/sector\/konsumen-primer"/);
+});
+
+test("impor CSV: selalu draft, duplikat & baris salah dilewati, batas baris", async () => {
+  const env = createEnv();
+  await post(env, "/api/admin/companies", co("Sudah Ada"));
+  const rows = [
+    { name: "Baru Satu", category: "Energi", description: "d", sector: "energi", status: "published", featured: true },
+    { name: "Sudah Ada", category: "X", description: "d" },
+    { name: "Baru Satu", category: "Energi", description: "d" },
+    { name: "Tanpa Deskripsi", category: "X" },
+    { name: "Kode Salah", category: "X", description: "d", ticker: "12" },
+    { category: "X", description: "tanpa nama" },
+    { name: "Sector", category: "X", description: "d" },
+  ];
+  const r = await post(env, "/api/admin/companies/import", { rows });
+  assert.equal(r.status, 201);
+  const d = await j(r);
+  assert.deepEqual(d.created, ["baru-satu"]);
+  assert.deepEqual(d.skipped.map((s) => s.line), [2, 3, 4, 5, 6, 7]);
+  const row = env.DB.raw.prepare("SELECT status, featured, sector FROM companies WHERE id='baru-satu'").get();
+  assert.deepEqual({ ...row }, { status: "draft", featured: 0, sector: "energi" }, "status/featured dari CSV diabaikan");
+  assert.equal((await post(env, "/api/admin/companies/import", { rows: Array(301).fill(rows[0]) })).status, 413);
+  assert.equal((await call(env, "/api/admin/companies/import", { method: "POST", body: { rows } })).status, 401);
+});
+
+test("database belum dimigrasi 0004: situs tetap jalan, kolom baru ditolak jelas", async () => {
+  const env = createEnv({}, "0003");
+  assert.equal((await j(await call(env, "/api/health"))).schema, 3);
+  assert.equal((await post(env, "/api/admin/companies", co("Lama A"))).status, 201);
+  assert.equal((await post(env, "/api/admin/companies", co("Lama B", { ticker: "ABCD" }))).status, 503);
+  assert.equal((await post(env, "/api/admin/companies/lama-a", { description: "baru" }, "PATCH")).status, 200);
+  assert.deepEqual((await j(await call(env, "/api/companies?q=lama"))).data.map((c) => c.name), ["Lama A"]);
+  assert.equal((await j(await call(env, "/api/companies?page=1"))).meta.total, 1);
+  assert.deepEqual((await j(await call(env, "/api/companies?sector=keuangan"))).data, []);
+  assert.equal((await j(await call(env, "/api/companies/facets"))).data.schema, 3);
+  assert.equal((await call(env, "/companies/lama-a")).status, 200);
+  assert.equal((await call(env, "/companies/sector/keuangan")).status, 200);
+  assert.equal((await call(env, "/sitemap.xml")).status, 200);
+  const imp = await j(await post(env, "/api/admin/companies/import", { rows: [{ name: "Imp", category: "X", description: "d" }, { name: "Imp2", category: "X", description: "d", sector: "energi" }] }));
+  assert.deepEqual(imp.created, ["imp"]);
+  assert.match(imp.skipped[0].reason, /migrasi 0004/);
+});

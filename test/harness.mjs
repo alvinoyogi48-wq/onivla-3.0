@@ -16,9 +16,12 @@ class Stmt {
   async first() { const r = this.s.get(...this.args); return r ? { ...r } : null; }
   async run() { const r = this.s.run(...this.args); return { success: true, meta: { changes: Number(r.changes) } }; }
 }
-export function createDB() {
+/** `upTo` (mis. "0003") membatasi migrasi yang dijalankan — untuk menguji Worker pada database yang belum dimigrasi. */
+export const MIGRATIONS = readdirSync(join(ROOT, "migrations")).filter((x) => x.endsWith(".sql")).sort();
+export function migrate(db, files) { for (const f of files) db.exec(readFileSync(join(ROOT, "migrations", f), "utf8")); }
+export function createDB(upTo = "") {
   const db = new DatabaseSync(":memory:");
-  for (const f of readdirSync(join(ROOT, "migrations")).filter((x) => x.endsWith(".sql")).sort()) db.exec(readFileSync(join(ROOT, "migrations", f), "utf8"));
+  migrate(db, MIGRATIONS.filter((f) => !upTo || f.slice(0, 4) <= upTo));
   return { prepare: (sql) => new Stmt(db, sql), raw: db };
 }
 
@@ -64,8 +67,8 @@ export function createAssets() {
   };
 }
 
-export function createEnv(over = {}) {
-  return { DB: createDB(), MEDIA: createR2(), ASSETS: createAssets(), ADMIN_TOKEN: TOKEN, SITE_URL: "https://onivla.test", ...over };
+export function createEnv(over = {}, upTo = "") {
+  return { DB: createDB(upTo), MEDIA: createR2(), ASSETS: createAssets(), ADMIN_TOKEN: TOKEN, SITE_URL: "https://onivla.test", ...over };
 }
 
 export const BASE = "https://onivla.test";

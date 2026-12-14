@@ -104,3 +104,12 @@ h2{font-weight:900;font-style:italic;letter-spacing:-.03em;font-size:1.7rem;line
   .pair{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* OnivLa 4.0: Company Universe */
+.head-acts{display:flex;gap:10px;flex-wrap:wrap}
+.table-wrap{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:12px}
+table.mini{width:100%;border-collapse:collapse;font-size:.85rem}
+table.mini th,table.mini td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+table.mini th{font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.import-out{margin:12px 0}
+.import-out ul{padding-left:1.2em;max-height:280px;overflow:auto}
+@media (max-width:620px){.head-acts{width:100%}.head-acts .btn{flex:1}}
