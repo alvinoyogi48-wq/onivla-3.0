@@ -1,0 +1,27 @@
+name = "onivla"
+main = "worker.js"
+compatibility_date = "2025-11-01"
+
+# Ganti bila domain berbeda. Dipakai untuk canonical, sitemap.xml, dan robots.txt.
+[vars]
+SITE_URL = "https://onivla.com"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "drop-trailing-slash"
+not_found_handling = "404-page"
+# Hanya rute ini yang menjalankan Worker lebih dulu; sisanya disajikan langsung dari aset.
+run_worker_first = ["/api/*", "/media/*", "/sitemap.xml", "/robots.txt", "/companies/*", "/insights/*", "/company.html", "/_tpl/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "onivla-db"
+database_id = "PASTE_YOUR_D1_DATABASE_ID_HERE"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "onivla-media"
+
+# Secret (tidak ditulis di file ini):  npx wrangler secret put ADMIN_TOKEN   (minimal 24 karakter acak)
