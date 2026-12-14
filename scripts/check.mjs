@@ -16,6 +16,8 @@ for (const f of files.filter((f) => /\.(html|tpl)$/.test(f))) {
   for (const m of s.matchAll(/(?:src|href)="(\/assets\/[^"?#]+)"/g)) if (!existsSync(join(ROOT, "public", m[1]))) fail(`aset hilang ${m[1]} di ${f}`);
   for (const m of s.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) { try { JSON.parse(m[1]); } catch { fail("JSON-LD rusak di " + f); } }
 }
+// Brand: selalu "OnivLa" — tidak boleh "ONIVLA" atau "Onivla" di berkas yang di-deploy.
+for (const f of files.filter((f) => /\.(html|tpl|js|css)$/.test(f))) { const m = readFileSync(f, "utf8").match(/\b(ONIVLA|Onivla)\b/); if (m) fail(`penulisan brand "${m[1]}" (harus OnivLa) di ${f}`); }
 for (const f of files.filter((f) => f.endsWith(".css"))) if (/@import|url\(["']?https?:/.test(readFileSync(f, "utf8"))) fail("CSS memuat sumber eksternal: " + f);
 if (readFileSync(join(ROOT, "wrangler.toml"), "utf8").includes("PASTE_YOUR_D1")) console.log("• wrangler.toml: database_id masih placeholder (isi saat deploy).");
 console.log(bad ? `\n${bad} masalah` : "check OK"); process.exit(bad ? 1 : 0);

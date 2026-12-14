@@ -37,6 +37,11 @@ r = await req("/_tpl/company.tpl");
 ok(r.status === 404, "template internal /_tpl tidak bocor", r.status);
 r = await req("/api/companies");
 ok(r.status === 200 && Array.isArray((await r.json()).data), "GET /api/companies");
+r = await req("/api/stats");
+const st = (await r.json().catch(() => ({}))).data || {};
+ok(r.status === 200 && ["companies", "industries", "videos", "insights"].every((k) => Number.isInteger(st[k])), "GET /api/stats (angka nyata)", JSON.stringify(st));
+r = await req("/");
+ok(!/\bONIVLA\b/.test(await r.text()), "beranda memakai penulisan OnivLa");
 
 if (!TOKEN) {
   console.log("\n(ADMIN_TOKEN tidak diisi: pemeriksaan admin/D1-tulis/R2 dilewati)");

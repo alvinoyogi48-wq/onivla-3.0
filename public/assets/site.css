@@ -1,4 +1,4 @@
-/* ONIVLA 3.0 — hitam #101010, merah #E32636, putih. Font sistem (nol unduhan font, cepat di Android). */
+/* OnivLa 4.0 — hitam #101010, merah #E32636, putih. Font sistem (nol unduhan font, cepat di Android). */
 :root{
   --bg:#101010;--bg2:#161616;--card:#1b1b1b;--card2:#232323;--line:#2c2c2c;
   --red:#e32636;--red-hi:#ff4a58;--red-lo:#9d111c;--white:#fff;--ink:#f3f3f3;--mut:#a8a8a8;
@@ -72,7 +72,7 @@ h3{font-size:1.15rem;font-weight:800;line-height:1.25;letter-spacing:-.01em}
 .cta-row{display:flex;flex-wrap:wrap;gap:14px;margin-top:1.8rem}
 .hero-points{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:1.8rem;font-size:.84rem;font-weight:700;color:#cfcfcf}
 .hero-points li::before{content:"■";color:var(--red);margin-right:.5em;font-size:.7em}
-.host-card{justify-self:end;position:relative;width:min(100%,340px);transform:rotate(2.2deg);border-radius:22px;border:3px solid #fff;overflow:hidden;background:#000;box-shadow:10px 10px 0 var(--red),0 30px 60px #000a}
+.host-card{position:relative;width:min(100%,340px);transform:rotate(2.2deg) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .5s var(--ease);will-change:transform;border-radius:22px;border:3px solid #fff;overflow:hidden;background:#000;box-shadow:10px 10px 0 var(--red),0 30px 60px #000a}
 .host-card img{width:100%;height:auto;aspect-ratio:420/753;object-fit:cover}
 .host-card figcaption{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center;padding:34px 16px 14px;background:linear-gradient(180deg,transparent,#000d);font-size:.8rem}
 .host-card figcaption b{font-size:1.15rem;font-weight:900;font-style:italic;text-transform:uppercase}
@@ -222,12 +222,87 @@ dialog.player::backdrop{background:#000d}
 
 /* footer */
 .site-footer{border-top:1px solid var(--line);background:#0b0b0b;padding-block:44px calc(32px + var(--safe))}
-.foot{display:grid;grid-template-columns:1fr auto;gap:24px 40px;align-items:start}
-.foot-brand p{margin-top:12px;font-weight:800;font-style:italic;color:var(--red-hi)}
-.foot-nav{display:flex;flex-wrap:wrap;gap:6px 22px;font-weight:700;color:#d0d0d0}
-.foot-nav a:hover{color:#fff;text-decoration:underline;text-decoration-color:var(--red);text-underline-offset:4px}
-.foot-note{grid-column:1/-1;font-size:.82rem;color:var(--mut);max-width:80ch}
-.foot-copy{grid-column:1/-1;font-size:.82rem;color:#7d7d7d}
+
+/* ===== OnivLa 4.0: brand, homepage, footer ===== */
+.ol{text-transform:none!important;letter-spacing:normal}
+.pill .ol,.eyebrow .ol,.tag .ol{letter-spacing:.04em}
+.progress{position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:var(--red);transform-origin:0 50%;transform:scaleX(var(--p,0));pointer-events:none}
+.nav{align-items:center}
+.nav-search input{width:190px;min-height:40px;padding:0 .9em;border-radius:10px;border:1px solid var(--line);background:#0b0b0b;color:#fff;font:inherit;font-size:.9rem;transition:border-color .2s,width .3s var(--ease)}
+.nav-search input:focus{outline:none;border-color:var(--red);width:240px}
+.sec-lead{max-width:44ch;color:var(--mut)}
+
+/* hero: kedalaman 3D (tilt kartu + chip melayang) */
+.host-stage{position:relative;justify-self:end;perspective:900px;padding:18px}
+.float-chip{position:absolute;z-index:2;padding:.45em .9em;border-radius:10px;background:#101010e6;border:2px solid #fff;font-size:.72rem;font-weight:900;font-style:italic;letter-spacing:.08em;text-transform:uppercase;box-shadow:4px 4px 0 var(--red);animation:bob 6s ease-in-out infinite}
+.float-chip.c1{left:-8px;top:18%}
+.float-chip.c2{right:-14px;top:46%;animation-delay:-2s}
+.float-chip.c3{left:2px;bottom:16%;animation-delay:-4s}
+.scroll-cue{position:absolute;left:50%;bottom:22px;width:26px;height:40px;margin-left:-13px;border:2px solid #ffffffaa;border-radius:14px}
+.scroll-cue span{position:absolute;left:50%;top:8px;width:4px;height:8px;margin-left:-2px;border-radius:2px;background:var(--red);animation:cue 1.8s ease-in-out infinite}
+
+/* perkenalan: tiga pilar */
+.about{background:radial-gradient(1200px 400px at 50% 0,#e326360f,transparent 70%)}
+.pillars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,2.4vw,24px)}
+.pillar{position:relative;display:flex;flex-direction:column;gap:10px;padding:26px 24px 24px;background:linear-gradient(180deg,#1d1d1d,#151515);border:2px solid var(--line);border-radius:20px;overflow:hidden;transition:transform .3s var(--ease),border-color .2s,box-shadow .3s var(--ease)}
+.pillar::after{content:"";position:absolute;inset:auto -30% -60% auto;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,#e3263626,transparent 70%);pointer-events:none}
+.pillar:hover{transform:translateY(-6px);border-color:#fff;box-shadow:8px 8px 0 var(--red)}
+.pillar h3{font-size:1.45rem;font-weight:900;font-style:italic;letter-spacing:-.02em}
+.pillar p{color:var(--mut);font-size:.96rem}
+.pillar-k{font-size:.72rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--red-hi)}
+.pillar-n{font-size:.85rem;font-weight:800;color:#fff}
+.pillar-n:empty{display:none}
+.pillar-n b{font-size:1.6rem;font-style:italic;margin-right:.25em;color:#fff}
+.pillar-go{margin-top:auto;padding-top:10px;font-weight:800;color:#fff;border-top:1px dashed var(--line)}
+.pillar:hover .pillar-go{color:var(--red-hi)}
+/* ikon voxel: kubus isometrik dari CSS (tanpa gambar) */
+.vox{position:relative;width:74px;height:66px;margin-bottom:8px}
+.vox i{position:absolute;width:34px;height:39px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:conic-gradient(from -63deg,var(--t,#ff5e6c) 0 126deg,var(--r2,#cf1c2d) 0 243deg,var(--l,#a2111c) 0);transition:transform .4s var(--ease)}
+.vox i:nth-child(1){left:20px;top:0;z-index:1}
+.vox i:nth-child(2){left:3px;top:27px;--t:#fff;--r2:#dcdee6;--l:#b4b7c2}
+.vox i:nth-child(3){left:37px;top:27px;--t:#4d505b;--r2:#34363f;--l:#25272d}
+.vox.v2 i:nth-child(1){--t:#fff;--r2:#dcdee6;--l:#b4b7c2}.vox.v2 i:nth-child(2){--t:#ff5e6c;--r2:#cf1c2d;--l:#a2111c}
+.vox.v3 i:nth-child(1){--t:#4d505b;--r2:#34363f;--l:#25272d}.vox.v3 i:nth-child(3){--t:#ff5e6c;--r2:#cf1c2d;--l:#a2111c}
+.pillar:hover .vox i:nth-child(1){transform:translateY(-6px)}
+
+/* industri di beranda */
+.section.tight-top{padding-top:clamp(28px,5vw,56px)}
+.industry-row{display:flex;gap:10px;overflow-x:auto;padding:0 2px 18px;margin-top:-8px;scrollbar-width:none}
+.industry-row::-webkit-scrollbar{display:none}
+.industry-row a{flex:none;display:inline-flex;align-items:center;gap:.5em;min-height:42px;padding:0 1em;border-radius:99px;border:2px solid var(--line);background:var(--card);font-weight:800;font-size:.88rem;transition:border-color .2s,background .2s}
+.industry-row a:hover{border-color:#fff}
+.industry-row a small{color:var(--red-hi);font-weight:900}
+
+/* CTA akhir */
+.cta-band{padding-block:clamp(64px,10vw,120px);background:linear-gradient(135deg,#1a0508,#101010 55%);border-top:1px solid var(--line)}
+.cta-inner{text-align:center;display:flex;flex-direction:column;align-items:center}
+.cta-search{display:flex;gap:10px;width:min(100%,620px);margin-top:1.8rem}
+.cta-search input{flex:1;min-width:0;min-height:54px;padding:0 1.1rem;border-radius:13px;border:2px solid var(--line);background:#0b0b0b;color:#fff;font:inherit;font-size:1.02rem}
+.cta-search input:focus{outline:none;border-color:var(--red);box-shadow:0 0 0 4px #e3263633}
+
+/* footer */
+.foot{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr));gap:28px 40px;align-items:start}
+.foot-tag{margin-top:12px;font-weight:800;font-style:italic;color:var(--red-hi)}
+.foot-about{margin-top:8px;color:var(--mut);font-size:.9rem;max-width:42ch}
+.foot-col{display:flex;flex-direction:column;gap:10px;font-weight:700;color:#d0d0d0}
+.foot-col h2{font-size:.75rem;font-style:normal;letter-spacing:.16em;color:#fff;margin-bottom:4px}
+.foot-col a:hover{color:#fff;text-decoration:underline;text-decoration-color:var(--red);text-underline-offset:4px}
+.foot-note{grid-column:1/-1;font-size:.82rem;color:var(--mut);max-width:80ch;padding-top:20px;border-top:1px solid var(--line)}
+.foot-bottom{grid-column:1/-1;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:.82rem}
+.foot-copy{color:#7d7d7d}
+.to-top{font-weight:800;color:#d0d0d0}.to-top:hover{color:#fff}
+
+@keyframes bob{50%{transform:translateY(-8px)}}
+@keyframes cue{0%{transform:translateY(0);opacity:1}70%{transform:translateY(14px);opacity:0}100%{opacity:0}}
+@media (max-width:980px){.pillars{grid-template-columns:1fr}.pillar{display:grid;grid-template-columns:auto 1fr;column-gap:18px}.pillar>*:not(.vox){grid-column:2}.pillar .vox{grid-row:1/span 5}}
+@media (max-width:860px){
+  .nav-search{order:-1;width:100%}.nav-search input,.nav-search input:focus{width:100%;min-height:48px;font-size:1rem}
+  .foot{grid-template-columns:1fr 1fr}.foot-brand{grid-column:1/-1}
+  .scroll-cue{display:none}
+  .float-chip{font-size:.64rem}.float-chip.c1{left:-4px}.float-chip.c2{right:-6px}
+}
+@media (max-width:620px){.pillar{display:flex}.cta-search{flex-direction:column}.cta-search .btn{width:100%}}
+@media (prefers-reduced-motion:reduce){.float-chip,.scroll-cue span{animation:none}.host-card{transition:none}}
 
 /* animasi */
 @keyframes rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
@@ -251,10 +326,10 @@ dialog.player::backdrop{background:#000d}
   .hero{min-height:auto}
   .hero::after{background:linear-gradient(180deg,#101010cc 0%,#10101088 50%,#101010ee 100%)}
   .hero-grid{grid-template-columns:1fr;gap:28px}
-  .host-card{justify-self:center;width:min(62vw,260px);transform:rotate(1.6deg);box-shadow:7px 7px 0 var(--red),0 20px 40px #000a}
+  .host-stage{justify-self:center}
+  .host-card{width:min(62vw,260px);transform:rotate(1.6deg) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));box-shadow:7px 7px 0 var(--red),0 20px 40px #000a}
   .host-grid{grid-template-columns:1fr}
   .host-art{max-width:300px;margin-inline:auto}
-  .foot{grid-template-columns:1fr}
 }
 @media (max-width:620px){
   .cols-3{grid-template-columns:1fr}

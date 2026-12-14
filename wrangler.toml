@@ -1,6 +1,6 @@
-# ONIVLA 3.0 — Cloudflare Workers + Static Assets + D1 + R2
+# OnivLa 3.0 — Cloudflare Workers + Static Assets + D1 + R2
 # Diuji dengan wrangler 4.173 (`wrangler deploy --dry-run` dan `wrangler dev`).
-name = "onivlav3"
+name = "onivla-3-0"
 main = "worker.js"
 compatibility_date = "2025-11-01"
 # Aktifkan URL <name>.<subdomain-akun>.workers.dev (berguna untuk uji sebelum memasang domain).
@@ -14,7 +14,7 @@ enabled = true
 # Bila belum punya domain, isi dengan URL workers.dev Anda (tanpa garis miring di akhir),
 # lalu jalankan `SITE_URL=<nilai yang sama> npm run build:pages` sebelum deploy.
 [vars]
-SITE_URL = "https://onivlav3.alvinoyogi99.workers.dev"
+SITE_URL = "https://onivla-3-0.alvinoyogi99.workers.dev"
 
 [assets]
 directory = "./public"

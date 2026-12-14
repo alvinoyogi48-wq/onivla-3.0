@@ -2,7 +2,7 @@
 import { esc, hostOf } from "./util.js";
 import { mapCompany, mapInsight, allSources } from "./content.js";
 
-const NAME = "ONIVLA — The Business Universe";
+const NAME = "OnivLa — The Business Universe";
 export const STATIC_PAGES = ["/", "/companies", "/originals", "/insights"];
 
 const absUrl = (site, u) => (!u ? "" : u.startsWith("/") ? site + u : u);
@@ -44,7 +44,7 @@ function head({ title, description, canonical, image, type = "website", extra = 
     `<meta name="description" content="${esc(description)}">`,
     noindex ? `<meta name="robots" content="noindex,nofollow">` : `<meta name="robots" content="index,follow,max-image-preview:large">`,
     `<link rel="canonical" href="${esc(canonical)}">`,
-    `<meta property="og:site_name" content="ONIVLA">`,
+    `<meta property="og:site_name" content="OnivLa">`,
     `<meta property="og:locale" content="id_ID">`,
     `<meta property="og:type" content="${type}">`,
     `<meta property="og:title" content="${esc(title)}">`,
@@ -78,7 +78,7 @@ export async function renderCompany(env, tpl, id, site) {
     ["Kota berdiri", c.founded_city], ["Kantor pusat", c.headquarters], ["Negara", c.country], ["Produk & layanan", c.products],
   ].filter(([, v]) => v);
   const keyFacts = c.key_facts.split("\n").map((s) => s.trim()).filter(Boolean);
-  const title = `${c.name} — Profil Perusahaan | ONIVLA`;
+  const title = `${c.name} — Profil Perusahaan | OnivLa`;
   const description = c.description.length > 155 ? c.description.slice(0, 152) + "…" : c.description;
   const image = absUrl(site, c.cover_url || c.logo_url) || `${site}/assets/og-onivla.png`;
   const org = { "@context": "https://schema.org", "@type": "Organization", name: c.name, description: c.description };
@@ -126,7 +126,7 @@ export async function renderInsight(env, tpl, id, site) {
   const date = a.published_at || a.created_at;
   const article = { "@context": "https://schema.org", "@type": "Article", headline: a.title, description, inLanguage: "id-ID",
     datePublished: dateOnly(date), dateModified: dateOnly(a.updated_at || date), mainEntityOfPage: canonical, image: [image],
-    author: { "@type": "Organization", name: "ONIVLA" }, publisher: { "@type": "Organization", name: "ONIVLA", url: site } };
+    author: { "@type": "Organization", name: "OnivLa" }, publisher: { "@type": "Organization", name: "OnivLa", url: site } };
   if (a.sources.length) article.citation = a.sources.map((s) => ({ "@type": "CreativeWork", name: s.title, url: s.url }));
   const crumbs = { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
     { "@type": "ListItem", position: 1, name: "Beranda", item: site + "/" },
@@ -140,10 +140,10 @@ export async function renderInsight(env, tpl, id, site) {
   const html = `<article class="detail article">
 <header class="wrap article-head"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Beranda</a><span aria-hidden="true">/</span><a href="/insights">Insights</a><span aria-hidden="true">/</span><span>Artikel</span></nav>
 <p class="eyebrow">${esc(a.category || "Business Insight")}</p><h1>${esc(a.title)}</h1>${a.summary ? `<p class="lead">${esc(a.summary)}</p>` : ""}
-<p class="byline">${esc(fmtDate(date))}${companyLink ? ` · ${companyLink}` : ""} · Redaksi ONIVLA</p></header>
+<p class="byline">${esc(fmtDate(date))}${companyLink ? ` · ${companyLink}` : ""} · Redaksi OnivLa</p></header>
 ${a.cover_url ? `<div class="wrap"><img class="article-cover" src="${esc(a.cover_url)}" alt="" decoding="async"></div>` : ""}
 <div class="wrap article-body"><div class="prose">${textToHtml(a.body)}${sourcesHtml(a.sources)}</div></div></article>`;
-  return { status: 200, html: fill(tpl, head({ title: `${a.title} | ONIVLA Insights`, description, canonical, image, type: "article", extra: ld(article) + ld(crumbs) }), html) };
+  return { status: 200, html: fill(tpl, head({ title: `${a.title} | OnivLa Insights`, description, canonical, image, type: "article", extra: ld(article) + ld(crumbs) }), html) };
 }
 
 export async function sitemapXml(env, site) {

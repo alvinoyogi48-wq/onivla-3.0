@@ -1,4 +1,4 @@
-/* ONIVLA — kota voxel isometrik bergaya Roblox untuk hero.
+/* OnivLa — kota voxel isometrik bergaya Roblox untuk hero.
  * Canvas 2D murni (tanpa library). Lapisan statis dirender sekali; hanya kendaraan, beacon, dan
  * parallax yang bergerak. Berhenti saat tidak terlihat; statis bila prefers-reduced-motion. */
 (() => {

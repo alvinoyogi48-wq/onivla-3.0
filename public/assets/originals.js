@@ -1,13 +1,13 @@
-/* ONIVLA Originals: grid video, filter kategori, tautan langsung ?v=<id>. */
+/* OnivLa Originals: grid video, filter kategori, tautan langsung ?v=<id>. */
 (() => {
   "use strict";
-  const { api, videoCard, chips, empty, errorBox, openPlayer } = window.ONIVLA;
+  const { api, videoCard, chips, empty, errorBox, openPlayer } = window.OnivLa;
   const grid = document.getElementById("grid"), count = document.getElementById("count"), host = document.getElementById("cats");
   let all = [], cat = "";
   function draw() {
     const rows = all.filter((v) => !cat || v.category === cat);
     count.textContent = all.length ? `${rows.length} video` : "";
-    grid.replaceChildren(...(rows.length ? rows.map(videoCard) : [empty(all.length ? "Tidak ada video di kategori ini" : "Dokumenter segera hadir", all.length ? "Pilih kategori lain." : "Video ONIVLA Originals akan tayang di sini setelah dipublikasikan.")]));
+    grid.replaceChildren(...(rows.length ? rows.map(videoCard) : [empty(all.length ? "Tidak ada video di kategori ini" : "Dokumenter segera hadir", all.length ? "Pilih kategori lain." : "Video OnivLa Originals akan tayang di sini setelah dipublikasikan.")]));
   }
   api("/api/videos").then((list) => {
     all = list;

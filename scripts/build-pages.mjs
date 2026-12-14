@@ -20,7 +20,7 @@ const baseHead = (m) => [
   `<meta name="description" content="${esc(m.description)}">`,
   m.noindex ? `<meta name="robots" content="noindex,nofollow">` : `<meta name="robots" content="index,follow,max-image-preview:large">`,
   m.path !== undefined ? `<link rel="canonical" href="${SITE}${m.path}">` : "",
-  `<meta property="og:site_name" content="ONIVLA">`, `<meta property="og:locale" content="id_ID">`, `<meta property="og:type" content="website">`,
+  `<meta property="og:site_name" content="OnivLa">`, `<meta property="og:locale" content="id_ID">`, `<meta property="og:type" content="website">`,
   `<meta property="og:title" content="${esc(m.title)}">`, `<meta property="og:description" content="${esc(m.description)}">`,
   m.path !== undefined ? `<meta property="og:url" content="${SITE}${m.path}">` : "",
   `<meta property="og:image" content="${IMG}">`, `<meta property="og:image:width" content="1200">`, `<meta property="og:image:height" content="630">`,
@@ -31,12 +31,12 @@ const baseHead = (m) => [
 const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
 
 const PAGES = [
-  { file: "index.html", body: "index", nav: "home", scripts: ["city", "home"], bodyClass: "page-home", title: "ONIVLA — The Business Universe | Dunia Perusahaan Indonesia dalam Semesta Roblox", description: "Profil perusahaan Indonesia, dokumenter ONIVLA Originals, dan analisis bisnis bersumber — dipandu Alvino dalam kota Roblox 3D sinematik.", path: "/",
-    extra: ld({ "@context": "https://schema.org", "@type": "WebSite", name: "ONIVLA — The Business Universe", url: SITE + "/", inLanguage: "id-ID", potentialAction: { "@type": "SearchAction", target: `${SITE}/companies?q={search_term_string}`, "query-input": "required name=search_term_string" } }) + ld({ "@context": "https://schema.org", "@type": "Organization", name: "ONIVLA", url: SITE + "/", logo: SITE + "/assets/apple-touch-icon.png" }) },
-  { file: "companies.html", body: "companies", nav: "companies", scripts: ["companies"], bodyClass: "page-companies", title: "Companies — Direktori Perusahaan Indonesia | ONIVLA", description: "Direktori profil perusahaan Indonesia lengkap dengan pencarian, filter industri, sejarah, dan sumber referensi yang dapat diperiksa.", path: "/companies" },
-  { file: "originals.html", body: "originals", nav: "originals", scripts: ["originals"], bodyClass: "page-originals", title: "ONIVLA Originals — Dokumenter Perusahaan Indonesia", description: "Dokumenter perusahaan Indonesia dari ONIVLA dalam gaya Roblox sinematik. Tonton langsung dengan pemutar YouTube yang menjaga privasi.", path: "/originals" },
-  { file: "insights.html", body: "insights", nav: "insights", scripts: ["insights"], bodyClass: "page-insights", title: "Business Insights — Analisis Bisnis dengan Sumber | ONIVLA", description: "Artikel dan analisis bisnis perusahaan Indonesia. Setiap artikel dilengkapi sumber referensi yang dapat Anda periksa sendiri.", path: "/insights" },
-  { file: "404.html", body: "404", nav: "", scripts: [], bodyClass: "page-404", title: "Halaman tidak ditemukan — ONIVLA", description: "Halaman yang Anda cari tidak ditemukan.", noindex: true },
+  { file: "index.html", body: "index", nav: "home", scripts: ["city", "home"], bodyClass: "page-home", title: "OnivLa — The Business Universe | Dunia Perusahaan Indonesia dalam Semesta Roblox", description: "Profil perusahaan Indonesia, dokumenter OnivLa Originals, dan analisis bisnis bersumber — dipandu Alvino dalam kota Roblox 3D sinematik.", path: "/",
+    extra: ld({ "@context": "https://schema.org", "@type": "WebSite", name: "OnivLa — The Business Universe", url: SITE + "/", inLanguage: "id-ID", potentialAction: { "@type": "SearchAction", target: `${SITE}/companies?q={search_term_string}`, "query-input": "required name=search_term_string" } }) + ld({ "@context": "https://schema.org", "@type": "Organization", name: "OnivLa", url: SITE + "/", logo: SITE + "/assets/apple-touch-icon.png" }) },
+  { file: "companies.html", body: "companies", nav: "companies", scripts: ["companies"], bodyClass: "page-companies", title: "Companies — Direktori Perusahaan Indonesia | OnivLa", description: "Direktori profil perusahaan Indonesia lengkap dengan pencarian, filter industri, sejarah, dan sumber referensi yang dapat diperiksa.", path: "/companies" },
+  { file: "originals.html", body: "originals", nav: "originals", scripts: ["originals"], bodyClass: "page-originals", title: "OnivLa Originals — Dokumenter Perusahaan Indonesia", description: "Dokumenter perusahaan Indonesia dari OnivLa dalam gaya Roblox sinematik. Tonton langsung dengan pemutar YouTube yang menjaga privasi.", path: "/originals" },
+  { file: "insights.html", body: "insights", nav: "insights", scripts: ["insights"], bodyClass: "page-insights", title: "Business Insights — Analisis Bisnis dengan Sumber | OnivLa", description: "Artikel dan analisis bisnis perusahaan Indonesia. Setiap artikel dilengkapi sumber referensi yang dapat Anda periksa sendiri.", path: "/insights" },
+  { file: "404.html", body: "404", nav: "", scripts: [], bodyClass: "page-404", title: "Halaman tidak ditemukan — OnivLa", description: "Halaman yang Anda cari tidak ditemukan.", noindex: true },
   { file: "_tpl/company.tpl", body: null, nav: "companies", scripts: [], bodyClass: "page-detail", tpl: true },
   { file: "_tpl/insight.tpl", body: null, nav: "insights", scripts: [], bodyClass: "page-detail", tpl: true },
 ];

@@ -1,7 +1,7 @@
-/* ONIVLA — inti bersama: DOM aman (tanpa innerHTML), API, kartu, pemutar video, animasi scroll. */
+/* OnivLa — inti bersama: DOM aman (tanpa innerHTML), API, kartu, pemutar video, animasi scroll. */
 (() => {
   "use strict";
-  const O = (window.ONIVLA = window.ONIVLA || {});
+  const O = (window.OnivLa = window.OnivLa || {});
   document.documentElement.classList.add("js");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -59,7 +59,7 @@
       h("span", { class: "play", "aria-hidden": "true", text: "▶" }), v.duration ? h("span", { class: "dur", text: v.duration }) : null);
     btn.addEventListener("click", () => O.openPlayer(v, btn));
     return h("article", { class: "vid-card" }, btn,
-      h("div", { class: "vid-info" }, h("span", { class: "tag", text: [v.category, v.company].filter(Boolean).join(" · ") || "ONIVLA Original" }),
+      h("div", { class: "vid-info" }, ([v.category, v.company].filter(Boolean).length ? h("span", { class: "tag", text: [v.category, v.company].filter(Boolean).join(" · ") }) : h("span", { class: "tag" }, h("span", { class: "ol", text: "OnivLa" }), " Original")),
         h("h3", { text: v.title }), v.description ? h("p", { class: "desc", text: v.description }) : null));
   };
 
@@ -123,6 +123,15 @@
       burger.addEventListener("click", () => set(!nav.classList.contains("open")));
       nav.addEventListener("click", (e) => { if (e.target.closest("a")) set(false); });
       document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+    }
+
+    // indikator progres scroll (garis merah di bawah header)
+    const bar = document.querySelector(".progress");
+    if (bar) {
+      let busy = false;
+      const paint = () => { busy = false; const max = document.documentElement.scrollHeight - innerHeight; bar.style.setProperty("--p", max > 0 ? Math.min(1, scrollY / max).toFixed(4) : "0"); };
+      addEventListener("scroll", () => { if (!busy) { busy = true; requestAnimationFrame(paint); } }, { passive: true });
+      paint();
     }
 
     // reveal saat scroll

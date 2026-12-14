@@ -1,4 +1,4 @@
-/* Admin Studio — tema ONIVLA. Tanpa inline style (CSP). */
+/* Admin Studio — tema OnivLa. Tanpa inline style (CSP). */
 :root{--bg:#101010;--bg2:#161616;--card:#1b1b1b;--line:#2c2c2c;--red:#e32636;--red-hi:#ff4a58;--red-lo:#9d111c;--ink:#f3f3f3;--mut:#a8a8a8;--ok:#2fbf71;--warn:#f0b429;
   --f:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif}
 *,*::before,*::after{box-sizing:border-box}

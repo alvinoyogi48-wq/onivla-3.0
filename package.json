@@ -1,9 +1,9 @@
 {
   "name": "onivla-platform",
-  "version": "3.0.0",
+  "version": "4.0.0-dev",
   "private": true,
   "type": "module",
-  "description": "ONIVLA — The Business Universe (Cloudflare Workers + D1 + R2)",
+  "description": "OnivLa — The Business Universe (Cloudflare Workers + D1 + R2)",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",

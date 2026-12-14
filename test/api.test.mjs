@@ -15,7 +15,18 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "3.0.0"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.0-dev"]);
+});
+
+test("stats: hanya menghitung konten terbit", async () => {
+  const env = createEnv();
+  assert.deepEqual((await j(await call(env, "/api/stats"))).data, { companies: 0, industries: 0, videos: 0, insights: 0 });
+  await post(env, "/api/admin/companies", { name: "A", category: "Bank", description: "d", sources: SRC, status: "published" });
+  await post(env, "/api/admin/companies", { name: "B", category: "Energi", description: "d", sources: SRC, status: "published" });
+  await post(env, "/api/admin/companies", { name: "C", category: "Ritel", description: "d" });
+  await post(env, "/api/admin/videos", { title: "V", url: "https://youtu.be/abcdefghijk", status: "published" });
+  await post(env, "/api/admin/insights", { title: "I", body: "b", sources: SRC });
+  assert.deepEqual((await j(await call(env, "/api/stats"))).data, { companies: 2, industries: 2, videos: 1, insights: 0 });
 });
 
 test("migrasi 0001-0003 menghasilkan kolom baru", () => {

@@ -1,8 +1,8 @@
 /**
- * ONIVLA 3.0 — Cloudflare Worker (API + D1 + R2 + halaman SSR untuk SEO)
+ * OnivLa 4.0 — Cloudflare Worker (API + D1 + R2 + halaman SSR untuk SEO)
  *
  * Publik (GET):
- *   /api/health
+ *   /api/health   /api/stats (jumlah konten terbit)
  *   /api/companies[?q=&category=&featured=1&limit=]   /api/companies/:id
  *   /api/videos[?category=&company=&featured=1&limit=] /api/videos/:id
  *   /api/insights[?category=&company=&limit=]          /api/insights/:id   (detail memuat body penuh)
@@ -20,7 +20,7 @@ import { authenticate, clearFailures, clientIp, isLimited, makeSessionValue, rec
 import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js";
 import { renderCompany, renderInsight, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "3.0.0";
+const VERSION = "4.0.0-dev";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -46,6 +46,18 @@ async function bodyJson(request) {
 async function publicApi(env, url, path) {
   const sp = url.searchParams;
   const limit = clamp(sp.get("limit"), 1, 200, 200);
+
+  // Angka nyata untuk homepage: hanya konten berstatus published.
+  if (path === "/api/stats") {
+    const r = await env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM companies WHERE status='published') AS companies,
+              (SELECT COUNT(DISTINCT category) FROM companies WHERE status='published' AND category<>'') AS industries,
+              (SELECT COUNT(*) FROM videos WHERE status='published') AS videos,
+              (SELECT COUNT(*) FROM insights WHERE status='published') AS insights`
+    ).first();
+    const n = (v) => Number(v) || 0;
+    return json({ ok: true, data: { companies: n(r.companies), industries: n(r.industries), videos: n(r.videos), insights: n(r.insights) } }, 200, { "cache-control": "public, max-age=60" });
+  }
 
   if (path === "/api/companies") {
     let sql = "SELECT * FROM companies WHERE status='published'";

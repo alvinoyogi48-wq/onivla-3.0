@@ -1,7 +1,7 @@
 /* Direktori perusahaan: pencarian + filter industri, disinkronkan ke URL (?q=&c=). */
 (() => {
   "use strict";
-  const { api, companyCard, chips, empty, errorBox } = window.ONIVLA;
+  const { api, companyCard, chips, empty, errorBox } = window.OnivLa;
   const grid = document.getElementById("grid"), count = document.getElementById("count");
   const input = document.getElementById("q"), form = document.getElementById("search-form"), host = document.getElementById("industries");
   const params = new URLSearchParams(location.search);

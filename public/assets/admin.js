@@ -1,4 +1,4 @@
-/* ONIVLA Admin Studio — satu admin, cookie sesi HttpOnly (token tidak disimpan di browser). Semua teks via textContent. */
+/* OnivLa Admin Studio — satu admin, cookie sesi HttpOnly (token tidak disimpan di browser). Semua teks via textContent. */
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);

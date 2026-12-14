@@ -109,7 +109,7 @@ Tanpa `ADMIN_TOKEN` hanya pemeriksaan publik (read-only) yang dijalankan.
 Periksa juga secara manual:
 - `https://<url>/api/health` → `"db":true,"admin_configured":true`
 - `https://<url>/admin` → bisa login dengan token admin
-- Log error: Dashboard → Workers → onivlav3 → Logs, atau `npx wrangler tail`
+- Log error: Dashboard → Workers → onivla-3-0 → Logs, atau `npx wrangler tail`
 
 ## Masalah umum
 | Gejala | Penyebab / solusi |

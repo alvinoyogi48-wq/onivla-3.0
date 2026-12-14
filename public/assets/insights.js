@@ -1,7 +1,7 @@
 /* Business Insights: daftar artikel + filter kategori. */
 (() => {
   "use strict";
-  const { api, insightCard, chips, empty, errorBox } = window.ONIVLA;
+  const { api, insightCard, chips, empty, errorBox } = window.OnivLa;
   const grid = document.getElementById("grid"), count = document.getElementById("count"), host = document.getElementById("cats");
   let all = [], cat = "";
   function draw() {
