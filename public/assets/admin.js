@@ -44,7 +44,7 @@
       ["featured", "Tampilkan di Beranda (unggulan)", "check"],
     ] },
     videos: { label: "video", title: "title", fields: [
-      ["title", "Judul video", "text", { req: 1 }], [["company", "Perusahaan", "text"], ["category", "Kategori", "text", { list: "cats" }]],
+      ["title", "Judul video", "text", { req: 1 }], [["company", "Perusahaan", "text", { list: "co-by-name", hint: "Pilih dari daftar agar terhubung ke profil perusahaan." }], ["category", "Kategori", "text", { list: "cats" }]],
       ["description", "Deskripsi", "textarea"], ["url", "URL video (YouTube https, atau unggah MP4/WebM)", "video"],
       ["thumbnail_url", "Thumbnail (opsional; YouTube otomatis)", "image"], [["duration", "Durasi (mis. 12:40)", "text"], ["published_at", "Tanggal tayang", "date"]],
       ["featured", "Unggulan", "check"],
@@ -52,7 +52,7 @@
     insights: { label: "artikel", title: "title", fields: [
       ["title", "Judul", "text", { req: 1 }], ["summary", "Ringkasan (maks 400)", "textarea"],
       ["body", "Isi artikel", "textarea", { req: 1, tall: 1, hint: "Paragraf dipisah baris kosong. '## Subjudul', '- poin'." }],
-      [["category", "Kategori", "text", { list: "cats" }], ["company", "Perusahaan terkait (nama persis)", "text"]],
+      [["category", "Kategori", "text", { list: "cats" }], ["company", "Perusahaan terkait (nama persis)", "text", { list: "co-by-name" }]],
       ["cover_url", "Gambar sampul", "image"], ["sources", "Sumber referensi (wajib untuk terbit)", "textarea", { hint: "Satu per baris: Judul | https://url" }],
       ["source", "URL sumber utama (opsional)", "url"], ["published_at", "Tanggal terbit", "date"],
     ] },
@@ -223,6 +223,7 @@
     const cats = [...new Set(state.data[type].map((x) => x.category).filter(Boolean))];
     const f = $("fields"); f.replaceChildren();
     f.append(h("datalist", { id: "cats" }, ...cats.map((c) => h("option", { value: c }))));
+    if (type !== "companies") f.append(h("datalist", { id: "co-by-name" }, ...state.data.companies.map((c) => h("option", { value: c.name }))));
     if (type === "companies") f.append(h("datalist", { id: "co-names" }, ...state.data.companies.filter((c) => !item || c.id !== item.id).map((c) => h("option", { value: c.id, label: c.name }))));
     if (!item) f.append(h("label", { class: "field" }, "ID / slug (opsional)", h("input", { name: "id", pattern: "[a-z0-9-]+", placeholder: "otomatis dari judul", autocomplete: "off" }), h("small", { text: "huruf kecil, angka, tanda hubung" })));
     for (const d of T.fields) {

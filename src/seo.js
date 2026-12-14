@@ -1,6 +1,6 @@
 // Render sisi-server untuk halaman detail (SEO, JSON-LD, tanpa JavaScript), sitemap, dan robots.txt.
 import { esc, hostOf } from "./util.js";
-import { mapCompany, mapInsight, allSources } from "./content.js";
+import { mapCompany, mapVideo, mapInsight, allSources } from "./content.js";
 import { SECTORS, SECTOR_BY_SLUG } from "./sectors.js";
 
 const NAME = "OnivLa — The Business Universe";
@@ -126,7 +126,7 @@ export async function renderCompany(env, tpl, id, site, v4 = false) {
     ...(sector ? [[sector.name, `${site}/companies/sector/${sector.slug}`]] : []), [c.name, canonical]]);
 
   const related = [
-    ...vids.map((v) => `<a class="mini-card" href="/originals?v=${encodeURIComponent(v.id)}"><span class="tag">Original</span><strong>${esc(v.title)}</strong></a>`),
+    ...vids.map((v) => `<a class="mini-card" href="/originals/${encodeURIComponent(v.id)}"><span class="tag">Original</span><strong>${esc(v.title)}</strong></a>`),
     ...ins.map((i) => `<a class="mini-card" href="/insights/${encodeURIComponent(i.id)}"><span class="tag">Insight</span><strong>${esc(i.title)}</strong></a>`),
   ].join("");
 
@@ -187,6 +187,87 @@ export async function renderSector(env, tpl, slugIn, site, v4 = false) {
   return { status: 200, html: fill(tpl, h, body) };
 }
 
+// ---------- OnivLa Originals ----------
+const YT = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/;
+export const ytId = (u) => { const m = YT.exec(u || ""); return m ? m[1] : ""; };
+const THUMB_ART = "/assets/art/thumb-video-1280.webp";
+/** Thumbnail absolut untuk OG/JSON-LD: thumbnail khusus → YouTube hqdefault → ilustrasi OnivLa. */
+export const videoThumb = (v, site) => absUrl(site, v.thumbnail_url) || (ytId(v.url) ? `https://i.ytimg.com/vi/${ytId(v.url)}/hqdefault.jpg` : site + THUMB_ART);
+/** "12:40" → "PT12M40S", "1:02:03" → "PT1H2M3S"; selain itu "" (JSON-LD tidak memuat durasi). */
+export function isoDuration(d) {
+  const m = /^\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s*$/.exec(d || "");
+  if (!m) return "";
+  const [h, mi, se] = [Number(m[1] || 0), Number(m[2]), Number(m[3])];
+  if (se > 59 || (m[1] && mi > 59)) return "";
+  return "PT" + (h ? h + "H" : "") + (mi ? mi + "M" : "") + (se || (!h && !mi) ? se + "S" : "");
+}
+const isDirectFile = (u) => /^(https:\/\/|\/media\/)[^\s]+\.(mp4|webm|mov)(\?|$)/i.test(u || "");
+
+/** Kartu video dirender server (tautan ke halaman detail). */
+export function videoCardHtml(v) {
+  const t = v.thumbnail_url ? esc(v.thumbnail_url) : ytId(v.url) ? `https://i.ytimg.com/vi/${ytId(v.url)}/hqdefault.jpg` : "/assets/art/thumb-video-640.webp";
+  const tag = [v.category, v.company].filter(Boolean).join(" · ");
+  return `<a class="vid-card vid-link" href="/originals/${encodeURIComponent(v.id)}"><span class="vid-thumb"><img src="${t}" alt="" loading="lazy" decoding="async" width="640" height="360" data-fallback="/assets/art/thumb-video-640.webp"><span class="play" aria-hidden="true">▶</span>${v.duration ? `<span class="dur">${esc(v.duration)}</span>` : ""}</span><span class="vid-info">${tag ? `<span class="tag">${esc(tag)}</span>` : `<span class="tag"><span class="ol">OnivLa</span> Original</span>`}<h3>${esc(v.title)}</h3></span></a>`;
+}
+
+/** /originals/:id — halaman video (VideoObject JSON-LD). Pemutar YouTube baru dimuat saat tombol putar ditekan. */
+export async function renderVideo(env, tpl, id, site) {
+  const row = id ? await env.DB.prepare("SELECT * FROM videos WHERE id=? AND status='published'").bind(id).first() : null;
+  if (!row) {
+    const h = head({ title: `Video tidak ditemukan — ${NAME}`, description: "Video yang Anda cari tidak tersedia.", canonical: `${site}/originals`, noindex: true });
+    return { status: 404, html: fill(tpl, h, `<div class="wrap empty-page">${DEADEND}<p class="eyebrow">404</p><h1>Video tidak ditemukan</h1><p>Video ini belum dipublikasikan atau sudah dipindahkan.</p><a class="btn" href="/originals">Lihat OnivLa Originals</a></div>`) };
+  }
+  const v = mapVideo(row);
+  const canonical = `${site}/originals/${encodeURIComponent(v.id)}`;
+  const yt = ytId(v.url);
+  const thumb = videoThumb(v, site);
+  const date = dateOnly(v.published_at || v.created_at);
+  const description = (v.description || `Dokumenter OnivLa Originals: ${v.title}.`).replace(/\s+/g, " ").slice(0, 155);
+
+  const [co, more] = await Promise.all([
+    v.company ? env.DB.prepare("SELECT id,name FROM companies WHERE status='published' AND (lower(name)=lower(?) OR id=?) LIMIT 1").bind(v.company, v.company).first() : null,
+    env.DB.prepare("SELECT * FROM videos WHERE status='published' AND id<>? ORDER BY (lower(company)=lower(?) AND company<>'') DESC, (category=? AND category<>'') DESC, COALESCE(NULLIF(published_at,''),created_at) DESC LIMIT 6").bind(v.id, v.company, v.category).all(),
+  ]);
+  const ins = co ? (await env.DB.prepare("SELECT id,title FROM insights WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC LIMIT 3").bind(co.name).all()).results || [] : [];
+  const related = (more.results || []).map(mapVideo);
+
+  const obj = { "@context": "https://schema.org", "@type": "VideoObject", name: v.title, description, thumbnailUrl: [thumb], uploadDate: date, inLanguage: "id-ID",
+    publisher: { "@type": "Organization", name: "OnivLa", url: site } };
+  const dur = isoDuration(v.duration);
+  if (dur) obj.duration = dur;
+  if (yt) obj.embedUrl = `https://www.youtube-nocookie.com/embed/${yt}`;
+  const direct = absUrl(site, v.url);
+  if (isDirectFile(v.url)) obj.contentUrl = direct;
+  else if (yt) obj.contentUrl = `https://www.youtube.com/watch?v=${yt}`;
+  if (co) obj.about = { "@type": "Organization", name: co.name, url: `${site}/companies/${encodeURIComponent(co.id)}` };
+  const crumbs = crumbsLd(site, [["Beranda", site + "/"], ["Originals", site + "/originals"], [v.title, canonical]]);
+
+  // Pemutar: tanpa JavaScript tetap ada tautan ke sumber video. data-* dibaca /assets/video.js.
+  const poster = `<img src="${esc(thumb.startsWith(site) ? thumb.slice(site.length) : thumb)}" alt="" width="1280" height="720" decoding="async" fetchpriority="high" data-fallback="${THUMB_ART}"${yt && !v.thumbnail_url ? ` data-hi="https://i.ytimg.com/vi/${yt}/maxresdefault.jpg"` : ""}>`;
+  const player = yt
+    ? `<div class="vplayer" data-yt="${yt}" data-title="${esc(v.title)}">${poster}<a class="vplay" href="https://www.youtube.com/watch?v=${yt}" target="_blank" rel="noopener noreferrer" aria-label="Putar video: ${esc(v.title)}"><span aria-hidden="true">▶</span></a></div>`
+    : isDirectFile(v.url)
+      ? `<div class="vplayer"><video src="${esc(v.url)}" controls playsinline preload="metadata" poster="${esc(thumb.startsWith(site) ? thumb.slice(site.length) : thumb)}"></video></div>`
+      : `<div class="vplayer">${poster}${v.url ? `<a class="vplay" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka video di situs sumber"><span aria-hidden="true">↗</span></a>` : ""}</div>`;
+  const meta = [v.category, fmtDate(date), v.duration].filter(Boolean).map(esc).join(" · ");
+  const html = `<article class="detail video-page">
+<div class="wrap video-head"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Beranda</a><span aria-hidden="true">/</span><a href="/originals">Originals</a><span aria-hidden="true">/</span><span>Video</span></nav></div>
+<div class="wrap video-main">${player}</div>
+<div class="wrap video-grid"><div class="prose">
+<p class="eyebrow"><span class="ol">OnivLa</span> Originals</p><h1>${esc(v.title)}</h1>
+<p class="byline">${meta}</p>
+${v.description ? textToHtml(v.description) : ""}
+<div class="video-acts"><button class="btn ghost sm" type="button" id="share" hidden>Bagikan</button>${yt ? `<a class="btn ghost sm" href="https://www.youtube.com/watch?v=${yt}" target="_blank" rel="noopener noreferrer">Tonton di YouTube ↗</a>` : ""}</div>
+</div>
+<aside class="snapshot" aria-label="Tentang video"><h2>Tentang video</h2><dl>${[["Perusahaan", co ? `<a href="/companies/${encodeURIComponent(co.id)}">${esc(co.name)}</a>` : esc(v.company)], ["Kategori", esc(v.category)], ["Tayang", esc(fmtDate(date))], ["Durasi", esc(v.duration)]]
+    .filter(([, x]) => x).map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join("")}</dl>${co ? `<a class="btn block" href="/companies/${encodeURIComponent(co.id)}">Profil ${esc(co.name)} →</a>` : ""}</aside></div>
+${ins.length ? `<section class="wrap related"><h2>Baca juga</h2><div class="mini-grid">${ins.map((i) => `<a class="mini-card" href="/insights/${encodeURIComponent(i.id)}"><span class="tag">Insight</span><strong>${esc(i.title)}</strong></a>`).join("")}</div></section>` : ""}
+${related.length ? `<section class="wrap related"><h2>Tonton berikutnya</h2><div class="grid cols-3">${related.map(videoCardHtml).join("")}</div></section>` : ""}
+</article>`;
+  const extra = ld(obj) + ld(crumbs) + `<meta property="og:video:url" content="${esc(canonical)}">`;
+  return { status: 200, html: fill(tpl, head({ title: `${v.title} | OnivLa Originals`, description, canonical, image: thumb, type: "video.other", extra }), html) };
+}
+
 export async function renderInsight(env, tpl, id, site) {
   const row = id ? await env.DB.prepare("SELECT * FROM insights WHERE id=? AND status='published'").bind(id).first() : null;
   if (!row) {
@@ -221,10 +302,11 @@ ${a.cover_url ? `<div class="wrap"><img class="article-cover" src="${esc(a.cover
 }
 
 export async function sitemapXml(env, site, v4 = false) {
-  const [cs, is, ss] = await Promise.all([
+  const [cs, is, ss, vs] = await Promise.all([
     env.DB.prepare("SELECT id, updated_at FROM companies WHERE status='published' ORDER BY name COLLATE NOCASE LIMIT 5000").all(),
     env.DB.prepare("SELECT id, updated_at, published_at, created_at FROM insights WHERE status='published' ORDER BY created_at DESC LIMIT 5000").all(),
     v4 ? env.DB.prepare("SELECT DISTINCT sector FROM companies WHERE status='published' AND sector<>''").all() : { results: [] },
+    env.DB.prepare("SELECT id, updated_at, published_at, created_at FROM videos WHERE status='published' ORDER BY created_at DESC LIMIT 5000").all(),
   ]);
   const url = (loc, lastmod, freq, pri) => `<url><loc>${esc(loc)}</loc>${lastmod ? `<lastmod>${esc(lastmod)}</lastmod>` : ""}<changefreq>${freq}</changefreq><priority>${pri}</priority></url>`;
   const parts = [
@@ -235,6 +317,7 @@ export async function sitemapXml(env, site, v4 = false) {
     url(site + "/companies/sector", "", "weekly", "0.7"),
     ...(ss.results || []).filter((r) => SECTOR_BY_SLUG[r.sector]).map((r) => url(`${site}/companies/sector/${r.sector}`, "", "weekly", "0.7")),
     ...(cs.results || []).map((r) => url(`${site}/companies/${encodeURIComponent(r.id)}`, dateOnly(r.updated_at), "monthly", "0.7")),
+    ...(vs.results || []).map((r) => url(`${site}/originals/${encodeURIComponent(r.id)}`, dateOnly(r.updated_at || r.published_at || r.created_at), "monthly", "0.6")),
     ...(is.results || []).map((r) => url(`${site}/insights/${encodeURIComponent(r.id)}`, dateOnly(r.updated_at || r.published_at || r.created_at), "monthly", "0.6")),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${parts.join("")}</urlset>`;

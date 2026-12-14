@@ -53,6 +53,8 @@ r = await req("/companies/sector");
 ok(r.status === 200 && (await r.text()).includes("sector-card"), "GET /companies/sector (indeks sektor)", r.status);
 r = await req("/companies/sector/keuangan");
 ok(r.status === 200, "GET /companies/sector/keuangan", r.status);
+r = await req("/originals/video-tidak-ada");
+ok(r.status === 404, "video tak dikenal → 404", r.status);
 r = await req("/companies/sector/tidak-ada");
 ok(r.status === 404, "sektor tak dikenal → 404", r.status);
 
@@ -126,6 +128,16 @@ if (!TOKEN) {
   }
 
   // ---------- bersih-bersih ----------
+  // ---------- Originals: halaman video ----------
+  const vid = id + "-video";
+  r = await req("/api/admin/videos", { method: "POST", headers: json, body: JSON.stringify({ id: vid, title: "Smoke Video", company: "Smoke Test " + id, url: "https://youtu.be/abcdefghijk", duration: "1:30", status: "published" }) });
+  ok(r.status === 201, "buat video uji (terbit)", r.status);
+  r = await req(`/originals/${vid}`);
+  const vp = await r.text();
+  ok(r.status === 200 && vp.includes('"@type":"VideoObject"') && vp.includes('"duration":"PT1M30S"'), "halaman SSR /originals/:id + VideoObject", r.status);
+  ok(vp.includes(`href="/companies/${id}"`), "halaman video menautkan profil perusahaan");
+  r = await req(`/api/admin/videos/${vid}`, { method: "DELETE", headers: auth });
+  ok(r.status === 200, "hapus video uji", r.status);
   r = await req(`/api/admin/companies/${id}`, { method: "DELETE", headers: auth });
   ok(r.status === 200, "hapus data uji dari D1", r.status);
   await req("/api/admin/session", { method: "DELETE", headers: { cookie } });

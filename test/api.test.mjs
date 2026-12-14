@@ -379,3 +379,58 @@ test("database belum dimigrasi 0004: situs tetap jalan, kolom baru ditolak jelas
   assert.deepEqual(imp.created, ["imp"]);
   assert.match(imp.skipped[0].reason, /migrasi 0004/);
 });
+
+// ================= Fase 4: Originals =================
+test("durasi ISO 8601 untuk VideoObject", async () => {
+  const { isoDuration } = await import("../src/seo.js");
+  assert.equal(isoDuration("12:40"), "PT12M40S");
+  assert.equal(isoDuration("1:02:03"), "PT1H2M3S");
+  assert.equal(isoDuration("0:45"), "PT45S");
+  assert.equal(isoDuration("10:00"), "PT10M");
+  assert.equal(isoDuration("12 menit"), "");
+  assert.equal(isoDuration("1:75"), "");
+});
+
+test("SSR video: VideoObject, pemutar tertunda, tautan perusahaan, terkait, 404 draft, sitemap", async () => {
+  const env = createEnv();
+  await post(env, "/api/admin/companies", co("Gojek Contoh", { category: "Teknologi" }));
+  await post(env, "/api/admin/videos", { id: "kisah-a", title: "Kisah <A>", company: "gojek contoh", category: "Teknologi", description: "Paragraf satu.\n\nParagraf dua.", url: "https://youtu.be/abcdefghijk", duration: "12:40", published_at: "2026-12-01", status: "published" });
+  await post(env, "/api/admin/videos", { id: "lain-kategori", title: "Lain", category: "Energi", url: "https://youtu.be/bbbbbbbbbbb", published_at: "2026-12-10", status: "published" });
+  await post(env, "/api/admin/videos", { id: "sama-co", title: "Sama perusahaan", company: "Gojek Contoh", url: "https://youtu.be/ccccccccccc", published_at: "2026-11-01", status: "published" });
+  await post(env, "/api/admin/videos", { id: "berkas", title: "Berkas MP4", url: "https://cdn.example.com/a.mp4", thumbnail_url: "https://cdn.example.com/a.jpg", status: "published" });
+  await post(env, "/api/admin/videos", { id: "draf", title: "Draf", url: "https://youtu.be/ddddddddddd" });
+
+  let r = await call(env, "/originals/kisah-a");
+  assert.equal(r.status, 200);
+  const t = await r.text();
+  const vo = JSON.parse(t.match(/<script type="application\/ld\+json">(\{"@context":"https:\/\/schema.org","@type":"VideoObject".*?)<\/script>/)[1]);
+  assert.equal(vo.name, "Kisah <A>");
+  assert.equal(vo.duration, "PT12M40S");
+  assert.equal(vo.uploadDate, "2026-12-01");
+  assert.equal(vo.embedUrl, "https://www.youtube-nocookie.com/embed/abcdefghijk");
+  assert.deepEqual(vo.thumbnailUrl, ["https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"]);
+  assert.equal(vo.about.url, "https://onivla.test/companies/gojek-contoh");
+  assert.match(t, /<h1>Kisah &lt;A&gt;<\/h1>/);
+  assert.match(t, /data-yt="abcdefghijk"/);
+  assert.doesNotMatch(t, /<iframe/, "iframe YouTube tidak dimuat sebelum tombol putar ditekan");
+  assert.match(t, /<a href="\/companies\/gojek-contoh">Gojek Contoh<\/a>/);
+  assert.match(t, /og:type" content="video.other"/);
+  assert.match(t, /<p>Paragraf satu.<\/p><p>Paragraf dua.<\/p>/);
+  const order = [...t.matchAll(/class="vid-card vid-link" href="\/originals\/([a-z0-9-]+)"/g)].map((m) => m[1]);
+  assert.equal(order[0], "sama-co", "video perusahaan yang sama didahulukan");
+  assert.deepEqual([...order].sort(), ["berkas", "lain-kategori", "sama-co"]);
+  assert.ok(!order.includes("draf"));
+
+  const f = await (await call(env, "/originals/berkas")).text();
+  assert.match(f, /<video src="https:\/\/cdn.example.com\/a.mp4"/);
+  assert.match(f, /"contentUrl":"https:\/\/cdn.example.com\/a.mp4"/);
+  assert.equal((await call(env, "/originals/draf")).status, 404);
+  assert.equal((await call(env, "/originals/tidak-ada")).status, 404);
+  assert.equal((await call(env, "/originals/%3Cx%3E")).status, 404);
+  const sm = await (await call(env, "/sitemap.xml")).text();
+  assert.match(sm, /\/originals\/kisah-a</);
+  assert.doesNotMatch(sm, /\/originals\/draf</);
+  const cp = await (await call(env, "/companies/gojek-contoh")).text();
+  assert.match(cp, /href="\/originals\/kisah-a"/, "profil perusahaan menautkan halaman video");
+  assert.equal((await call(env, "/originals")).status, 200, "halaman daftar statis tetap ada");
+});

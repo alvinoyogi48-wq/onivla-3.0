@@ -63,8 +63,8 @@
 
   // Thumbnail cadangan (ilustrasi studio OnivLa) bila video tidak punya thumbnail atau thumbnail gagal dimuat.
   const FALLBACK = { src: "/assets/art/thumb-video-640.webp", srcset: "/assets/art/thumb-video-640.webp 640w, /assets/art/thumb-video-1280.webp 1280w" };
-  O.thumbImg = (src) => {
-    const img = h("img", { src: src || FALLBACK.src, srcset: src ? null : FALLBACK.srcset, sizes: "(max-width: 620px) 92vw, 400px", alt: "", loading: "lazy", decoding: "async", width: 640, height: 360 });
+  O.thumbImg = (src, sizes = "(max-width: 620px) 92vw, 400px") => {
+    const img = h("img", { src: src || FALLBACK.src, srcset: src ? null : FALLBACK.srcset, sizes, alt: "", loading: "lazy", decoding: "async", width: 640, height: 360 });
     if (src) img.addEventListener("error", () => { img.srcset = FALLBACK.srcset; img.src = FALLBACK.src; }, { once: true });
     return img;
   };
@@ -74,9 +74,12 @@
       O.thumbImg(thumb),
       h("span", { class: "play", "aria-hidden": "true", text: "▶" }), v.duration ? h("span", { class: "dur", text: v.duration }) : null);
     btn.addEventListener("click", () => O.openPlayer(v, btn));
+    // Thumbnail = putar cepat (pop-up). Judul = halaman video lengkap (/originals/:id).
+    const page = "/originals/" + encodeURIComponent(v.id);
     return h("article", { class: "vid-card" }, btn,
       h("div", { class: "vid-info" }, ([v.category, v.company].filter(Boolean).length ? h("span", { class: "tag", text: [v.category, v.company].filter(Boolean).join(" · ") }) : h("span", { class: "tag" }, h("span", { class: "ol", text: "OnivLa" }), " Original")),
-        h("h3", { text: v.title }), v.description ? h("p", { class: "desc", text: v.description }) : null));
+        h("h3", {}, h("a", { href: page, text: v.title })), v.description ? h("p", { class: "desc", text: v.description }) : null,
+        h("a", { class: "vid-more", href: page, text: "Halaman video →" })));
   };
 
   O.insightCard = (i) => {
@@ -120,7 +123,7 @@
     ensureDialog();
     lastFocus = from || document.activeElement;
     titleEl.textContent = v.title;
-    foot.textContent = [v.company, v.description].filter(Boolean).join(" — ");
+    foot.replaceChildren([v.company, v.description].filter(Boolean).join(" — "), " ", h("a", { class: "vid-more", href: "/originals/" + encodeURIComponent(v.id), text: "Halaman video →" }));
     stage.replaceChildren();
     const id = O.ytId(v.url);
     const url = O.safeHttps(v.url);
@@ -131,8 +134,13 @@
     const u = new URL(location.href); u.searchParams.set("v", v.id); history.replaceState(null, "", u);
   };
 
+  // Gambar dengan data-fallback (kartu/halaman dari server): ganti ke ilustrasi bila gagal dimuat.
+  const swap = (img) => { const f = img.dataset.fallback; if (f && !img.src.endsWith(f)) { img.removeAttribute("srcset"); img.src = f; } };
+  document.addEventListener("error", (e) => { if (e.target.tagName === "IMG" && e.target.dataset.fallback) swap(e.target); }, true);
+
   // ---------- navigasi mobile ----------
   document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("img[data-fallback]").forEach((img) => { if (img.complete && !img.naturalWidth) swap(img); });
     const burger = document.querySelector(".burger"), nav = document.getElementById("nav");
     if (burger && nav) {
       const set = (open) => { nav.classList.toggle("open", open); burger.setAttribute("aria-expanded", String(open)); burger.setAttribute("aria-label", open ? "Tutup menu" : "Buka menu"); };

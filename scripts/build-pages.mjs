@@ -38,6 +38,7 @@ const PAGES = [
   { file: "insights.html", body: "insights", nav: "insights", scripts: ["insights"], bodyClass: "page-insights", og: "og-insights.jpg", title: "Business Insights — Analisis Bisnis dengan Sumber | OnivLa", description: "Artikel dan analisis bisnis perusahaan Indonesia. Setiap artikel dilengkapi sumber referensi yang dapat Anda periksa sendiri.", path: "/insights" },
   { file: "404.html", body: "404", nav: "", scripts: [], bodyClass: "page-404", title: "Halaman tidak ditemukan — OnivLa", description: "Halaman yang Anda cari tidak ditemukan.", noindex: true },
   { file: "_tpl/company.tpl", body: null, nav: "companies", scripts: [], bodyClass: "page-detail", tpl: true },
+  { file: "_tpl/video.tpl", body: null, nav: "originals", scripts: ["video"], bodyClass: "page-detail page-video", tpl: true },
   { file: "_tpl/insight.tpl", body: null, nav: "insights", scripts: [], bodyClass: "page-detail", tpl: true },
 ];
 

@@ -8,7 +8,7 @@
  *   /api/videos[?category=&company=&featured=1&limit=] /api/videos/:id
  *   /api/insights[?category=&company=&limit=]          /api/insights/:id   (detail memuat body penuh)
  *   /media/(images|videos)/<uuid>.<ext>   (Range + ETag)
- *   /companies/:id  /companies/sector[/:slug]  /insights/:id  /sitemap.xml  /robots.txt   (HTML/XML dirender server)
+ *   /companies/:id  /companies/sector[/:slug]  /originals/:id  /insights/:id  /sitemap.xml  /robots.txt   (HTML/XML dirender server)
  * Admin (cookie sesi HttpOnly ATAU Authorization: Bearer <ADMIN_TOKEN>):
  *   POST/DELETE/GET /api/admin/session
  *   GET/POST /api/admin/{companies|videos|insights}      PUT|PATCH|DELETE /api/admin/{...}/:id
@@ -21,7 +21,7 @@ import { SPECS, V4_FIELDS, buildRecord, insertRecord, updateRecord, mapCompany, 
 import { SECTORS, SECTOR_BY_SLUG, OWNERSHIP } from "./src/sectors.js";
 import { authenticate, clearFailures, clientIp, isLimited, makeSessionValue, recordFailure, secretConfigured, sessionCookie, tokenMatches } from "./src/auth.js";
 import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js";
-import { renderCompany, renderInsight, renderSector, sitemapXml, robotsTxt } from "./src/seo.js";
+import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
 const VERSION = "4.0.0-dev";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
@@ -352,6 +352,8 @@ async function route(request, env) {
   if (m) { const r = await renderSector(env, await template(env, url, "company"), m[1] || "", site, await hasV4(env)); return html(r.status, r.html); }
   m = path.match(/^\/companies\/([^/]+)\/?$/);
   if (m) { const r = await renderCompany(env, await template(env, url, "company"), /^[a-z0-9-]+$/.test(m[1]) ? m[1] : "", site, await hasV4(env)); return html(r.status, r.html); }
+  m = path.match(/^\/originals\/([^/]+)\/?$/);
+  if (m) { const r = await renderVideo(env, await template(env, url, "video"), /^[a-z0-9-]+$/.test(m[1]) ? m[1] : "", site); return html(r.status, r.html); }
   m = path.match(/^\/insights\/([^/]+)\/?$/);
   if (m) { const r = await renderInsight(env, await template(env, url, "insight"), /^[a-z0-9-]+$/.test(m[1]) ? m[1] : "", site); return html(r.status, r.html); }
 
