@@ -104,6 +104,7 @@
     if (state.view === "overview") return renderOverview();
     if (state.view === "media") return renderMedia();
     if (state.view === "categories") return renderCategories();
+    if (state.view === "agents") return renderAgents();
     return renderList(state.view);
   }
 
@@ -386,6 +387,75 @@
   // Saran kategori artikel sesuai rencana konten OnivLa; kategori bebas tetap boleh dipakai.
   const SUGGESTED_CATS = { insights: ["Sejarah perusahaan", "Ekonomi Indonesia", "Industri", "Bisnis", "Saham dan pasar modal", "Analisis perusahaan", "Edukasi investasi"] };
   const CAT_LABEL = { companies: ["Industri perusahaan", "Dipakai filter Industri di halaman Companies. Wajib diisi untuk setiap perusahaan."], videos: ["Kategori video", "Dipakai chip kategori di halaman Originals."], insights: ["Kategori artikel", "Dipakai chip kategori di halaman Insights."] };
+  // ---------- Redaksi AI: agen Periset & Admin sosmed (Workers AI) ----------
+  const copyBtn = (getText) => h("button", { class: "btn ghost sm", type: "button", text: "Salin", onclick: async (e) => {
+    const t = getText();
+    try { await navigator.clipboard.writeText(t); } catch { const ta = h("textarea", {}); ta.value = t; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+    e.target.textContent = "Tersalin ✓"; setTimeout(() => { e.target.textContent = "Salin"; }, 1600);
+  } });
+  const busy = (btn, on, label) => { btn.disabled = on; btn.textContent = on ? "Bekerja… (±20–40 detik)" : label; };
+
+  function renderAgents() {
+    // Periset
+    const rName = h("input", { type: "text", placeholder: "mis. PT Telkom Indonesia (Persero) Tbk", autocomplete: "off" });
+    const rUrls = h("textarea", { rows: 4, placeholder: "https://situs-resmi-perusahaan.co.id/tentang\nhttps://www.idx.co.id/...\nhttps://berita-tepercaya.com/..." });
+    const rOut = h("div", { class: "agent-out", "aria-live": "polite" });
+    const rBtn = h("button", { class: "btn", type: "button", text: "Jalankan Periset" });
+    rBtn.onclick = async () => {
+      busy(rBtn, true); rOut.replaceChildren();
+      try {
+        const d = (await api("/api/admin/agents/research", "POST", { name: rName.value, urls: rUrls.value.split(/\s+/).filter(Boolean) })).data;
+        await loadAll();
+        const item = state.data.companies.find((x) => x.id === d.id);
+        rOut.replaceChildren(...[
+          h("p", {}, h("span", { class: "badge draft", text: "draft" }), ` Profil "${d.name}" dibuat dari ${d.sources.length} sumber. Belum tampil di situs.`),
+          d.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ditemukan di sumber): ${d.unverified.join(", ")}` }) : h("p", { class: "muted small", text: "Semua angka ditemukan di sumber." }),
+          d.empty.length ? h("p", { class: "muted small", text: `Belum terisi (tidak ada di sumber): ${d.empty.join(", ")}` }) : null,
+          d.failed.length ? h("p", { class: "small warn-text", text: `Tidak bisa dibaca: ${d.failed.map((f) => `${f.url} (${f.error})`).join("; ")}` }) : null,
+          item ? h("button", { class: "btn ghost sm", type: "button", text: "Periksa & lengkapi draft", onclick: () => openEditor("companies", item) }) : null].filter(Boolean));
+        rName.value = ""; rUrls.value = "";
+      } catch (e) {
+        rOut.replaceChildren(h("p", { class: "err", text: e.message }));
+      } finally { busy(rBtn, false, "Jalankan Periset"); }
+    };
+
+    // Admin sosmed
+    const sel = h("select", { "aria-label": "Bahan teks unggahan" },
+      h("option", { value: "", text: "— pilih video atau perusahaan —" }),
+      h("optgroup", { label: "Video" }, ...state.data.videos.map((v) => h("option", { value: "video:" + v.id, text: v.title.slice(0, 70) }))),
+      h("optgroup", { label: "Perusahaan" }, ...state.data.companies.map((c) => h("option", { value: "company:" + c.id, text: c.name }))));
+    const sOut = h("div", { class: "agent-out", "aria-live": "polite" });
+    const sBtn = h("button", { class: "btn", type: "button", text: "Buat teks unggahan" });
+    sBtn.onclick = async () => {
+      if (!sel.value) { toast("Pilih video atau perusahaan dulu."); return; }
+      const [kind, id] = sel.value.split(/:(.*)/s);
+      busy(sBtn, true); sOut.replaceChildren();
+      try {
+        const d = (await api("/api/admin/agents/social", "POST", { [kind]: id })).data;
+        const block = (label, text, rows) => { const ta = h("textarea", { rows, readonly: true }); ta.value = text; return h("div", { class: "agent-block" }, h("div", { class: "agent-block-head" }, h("b", { text: label }), copyBtn(() => ta.value)), ta); };
+        sOut.replaceChildren(...[
+          d.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di bahan): ${d.unverified.join(", ")}` }) : null,
+          block("Judul YouTube", d.yt_title, 2), block("Deskripsi YouTube", d.yt_description + (d.hashtags ? "\n\n" + d.hashtags : ""), 9),
+          block("Tag YouTube (tempel di kolom Tag)", d.yt_tags, 3), block("Hashtag", d.hashtags, 2), block("Caption TikTok", d.tiktok_caption + (d.hashtags ? "\n\n" + d.hashtags : ""), 5)].filter(Boolean));
+      } catch (e) {
+        sOut.replaceChildren(h("p", { class: "err", text: e.message }));
+      } finally { busy(sBtn, false, "Buat teks unggahan"); }
+    };
+
+    view().replaceChildren(
+      h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Workers AI" }), h("h2", { text: "Redaksi AI" }))),
+      h("p", { class: "muted", text: "Agen AI membantu menyiapkan bahan. Hasilnya selalu draft atau teks untuk Anda periksa — tidak ada yang terbit sendiri." }),
+      h("div", { class: "panel agent" }, h("h3", { text: "Periset — profil perusahaan dari tautan" }),
+        h("p", { class: "muted small", text: "Agen membaca HANYA tautan yang Anda berikan (maks. 3: situs resmi, IDX, berita tepercaya), lalu membuat draft profil beserta sumbernya. Angka yang tidak ditemukan di sumber ditandai." }),
+        h("label", { class: "field" }, "Nama perusahaan", rName),
+        h("label", { class: "field" }, "Tautan sumber (satu per baris, https)", rUrls),
+        h("div", { class: "toolbar" }, rBtn), rOut),
+      h("div", { class: "panel agent" }, h("h3", { text: "Admin sosmed — teks unggahan YouTube & TikTok" }),
+        h("p", { class: "muted small", text: "Judul, deskripsi, tag YouTube, hashtag, dan caption TikTok dari data video/profil yang sudah ada. Tidak menyimpan apa pun; tinggal salin." }),
+        h("label", { class: "field" }, "Bahan", sel),
+        h("div", { class: "toolbar" }, sBtn), sOut));
+  }
+
   async function renderCategories() {
     view().replaceChildren(h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Taksonomi" }), h("h2", { text: "Kategori" }))), h("p", { class: "muted", text: "Memuat…" }));
     let data;

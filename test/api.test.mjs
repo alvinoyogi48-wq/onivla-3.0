@@ -806,3 +806,66 @@ test("draft artikel otomatis (Workers AI): hanya draft, bersumber, angka karanga
     assert.deepEqual((await j(await call(env3, "/api/admin/youtube/sync", { method: "POST", headers: bearer }))).data.articles, []);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("Redaksi AI: Periset membuat draft profil dari tautan; Admin sosmed menyusun teks unggahan", async () => {
+  const { htmlToText } = await import("../src/agents.js");
+  const page = `<html><head><title>Tentang Telkom &amp; Sejarah</title><style>.x{}</style><script>var a=1</script></head><body><nav>Menu Beranda</nav>
+    <h1>Telkom Indonesia</h1><p>PT Telkom Indonesia (Persero) Tbk adalah BUMN telekomunikasi yang berdiri pada 1965 di Bandung.</p><p>Telkom tercatat di bursa dengan kode TLKM sejak 1995. Merek: IndiHome, Telkomsel.</p>${"<p>Paragraf tambahan tentang layanan digital.</p>".repeat(5)}</body></html>`;
+  assert.deepEqual(Object.keys(htmlToText(page)), ["title", "text"]);
+  assert.equal(htmlToText(page).title, "Tentang Telkom & Sejarah");
+  assert.doesNotMatch(htmlToText(page).text, /var a|Menu Beranda/);
+
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    u = String(u);
+    if (u === "https://telkom.example/tentang") return new Response(page, { headers: { "content-type": "text/html; charset=utf-8" } });
+    if (u === "https://diblokir.example/") return new Response("Forbidden", { status: 403 });
+    throw new Error("fetch tak terduga " + u);
+  };
+  let reply = { name: "PT Telkom Indonesia (Persero) Tbk", category: "Telekomunikasi", description: "BUMN telekomunikasi Indonesia.", year: "1965", founded_city: "Bandung",
+    ticker: "tlkm", sector: "Infrastruktur", website: "http://telkom.example", key_facts: "- Berdiri pada 1965.\n- Tercatat sejak 1995.\n- Pelanggan 2030 juta.", brands: ["IndiHome", "Telkomsel"], founder: "" };
+  const seen = [];
+  const AI = { run: async (m, input) => { seen.push(input.messages[1].content); return { response: JSON.stringify(reply) }; } };
+  try {
+    const env = createEnv({ AI });
+    assert.equal((await call(env, "/api/admin/agents/research", { method: "POST", body: { name: "Telkom", urls: ["https://telkom.example/tentang"] } })).status, 401);
+    assert.equal((await post(env, "/api/admin/agents/research", { name: "Telkom", urls: [] })).status, 400);
+    assert.equal((await post(env, "/api/admin/agents/research", { name: "Telkom", urls: ["http://telkom.example/tentang"] })).status, 422, "http ditolak");
+
+    const r = await post(env, "/api/admin/agents/research", { name: "Telkom", urls: ["https://telkom.example/tentang", "https://diblokir.example/"] });
+    assert.equal(r.status, 201);
+    const d = (await j(r)).data;
+    assert.equal(d.id, "pt-telkom-indonesia-persero-tbk");
+    assert.deepEqual(d.unverified, ["2030"], "angka karangan ditandai");
+    assert.equal(d.failed.length, 1); assert.match(d.failed[0].error, /403/);
+    assert.ok(d.empty.includes("founder"));
+    assert.match(seen[0], /SUMBER 1: Tentang Telkom & Sejarah — https:\/\/telkom\.example\/tentang/);
+    const co = (await j(await call(env, "/api/admin/companies", { headers: bearer }))).data.find((x) => x.id === d.id);
+    assert.equal(co.status, "draft", "tidak pernah terbit sendiri");
+    assert.deepEqual([co.ticker, co.sector, co.website, co.brands], ["TLKM", "infrastruktur", "", "IndiHome, Telkomsel"], "sektor dinormalkan; website http dikosongkan");
+    assert.equal(co.key_facts, "Berdiri pada 1965.\nTercatat sejak 1995.\nPelanggan 2030 juta.");
+    assert.deepEqual(co.sources_list.map((s) => s.url), ["https://telkom.example/tentang"]);
+    assert.equal((await call(env, `/companies/${d.id}`)).status, 404);
+    assert.equal((await post(env, "/api/admin/agents/research", { name: "Telkom", urls: ["https://telkom.example/tentang"] })).status, 409, "profil yang ada tidak ditimpa");
+    const allBad = await post(env, "/api/admin/agents/research", { name: "X", urls: ["https://diblokir.example/"] });
+    assert.equal(allBad.status, 422); assert.match((await j(allBad)).error, /Tidak ada sumber/);
+
+    // Admin sosmed
+    await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Perbankan", ticker: "BBCA", year: "1957", description: "Bank swasta.", sources: SRC, status: "published" });
+    await post(env, "/api/admin/videos", { id: "bca-v", title: "BCA Pernah Hampir Runtuh", company: "PT Bank Central Asia Tbk", description: "Krisis 1998.", url: "https://www.youtube.com/shorts/zDl2uaQHc8k", status: "published" });
+    reply = { yt_title: "Kisah onivla: BCA Bangkit 🏦", yt_description: "BCA berdiri 1957.\n\n\n\nKrisis 1998 hampir meruntuhkannya.", yt_tags: ["BCA", "BBCA", "#krisis 1998", "BCA"],
+      hashtags: ["BCA", "#Kisah Bisnis", "onivla"], tiktok_caption: "BCA pernah hampir runtuh tahun 1999!" };
+    const s = (await j(await post(env, "/api/admin/agents/social", { video: "bca-v" }))).data;
+    assert.equal(s.yt_title, "Kisah OnivLa: BCA Bangkit 🏦");
+    assert.equal(s.yt_tags, "BCA,BBCA,krisis 1998");
+    assert.equal(s.hashtags, "#BCA #KisahBisnis #OnivLa");
+    assert.equal(s.yt_description, "BCA berdiri 1957.\n\nKrisis 1998 hampir meruntuhkannya.");
+    assert.deepEqual(s.unverified, ["1999"]);
+    assert.match(seen.at(-1), /Kode saham:\nBBCA/, "profil tertaut ikut jadi bahan");
+    assert.equal((await post(env, "/api/admin/agents/social", {})).status, 400);
+    assert.equal((await post(env, "/api/admin/agents/social", { video: "tidak-ada" })).status, 404);
+    const noAi = createEnv();
+    await post(noAi, "/api/admin/videos", { id: "v", title: "V", url: "https://www.youtube.com/shorts/zDl2uaQHc8k" });
+    assert.match((await j(await post(noAi, "/api/admin/agents/social", { video: "v" }))).error, /Workers AI belum aktif/);
+  } finally { globalThis.fetch = realFetch; }
+});

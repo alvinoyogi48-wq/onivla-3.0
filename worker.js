@@ -25,6 +25,7 @@ import { SECTORS, SECTOR_BY_SLUG, OWNERSHIP } from "./src/sectors.js";
 import { authenticate, clearFailures, clientIp, isLimited, makeSessionValue, recordFailure, secretConfigured, sessionCookie, tokenMatches } from "./src/auth.js";
 import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js";
 import { recordHit, adminStats, hasStats } from "./src/stats.js";
+import { researchCompany, socialCopy } from "./src/agents.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
@@ -295,6 +296,17 @@ async function adminApi(request, env, url, path, method) {
   if (path === "/api/admin/session" && method === "GET") return json({ ok: true, authenticated: true, via: auth.via });
 
   if (path === "/api/admin/stats" && method === "GET") return adminStats(env, url);
+  if (path === "/api/admin/agents/research" || path === "/api/admin/agents/social") {
+    if (method !== "POST") return fail("Method not allowed", 405);
+    const b = await bodyJson(request);
+    if (!b || b.tooLarge) return fail("Invalid JSON");
+    try {
+      const data = path.endsWith("/research") ? await researchCompany(env, b, writableCols("companies", await hasV4(env))) : await socialCopy(env, b);
+      return json({ ok: true, data }, path.endsWith("/research") ? 201 : 200);
+    } catch (e) {
+      return json({ ok: false, error: String(e && e.message || e).slice(0, 600), failed: e && e.failed }, (e && e.status) || 502);
+    }
+  }
   if (path === "/api/admin/migrate") return method === "POST" ? runMigration(request, env) : fail("Method not allowed", 405);
   if (path === "/api/admin/youtube" || path === "/api/admin/youtube/sync" || path === "/api/admin/youtube/article") return youtubeAdmin(request, env, path);
 
