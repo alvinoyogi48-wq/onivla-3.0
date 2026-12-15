@@ -211,11 +211,33 @@
     }
     const vb = svg.getAttribute("viewBox").split(" ").map(Number);
     for (const c of crew) c.half = Number(c.tag.firstChild.getAttribute("data-w")) / 2 + 6;
-    const place = () => {
+    // Label anti-tumpuk: tiap label dicarikan posisi terdekat (atas/bawah, kelipatan satu baris) yang tidak menabrak
+    // label lain maupun papan; label bertahan di baris lamanya selama masih aman agar tidak berkedip.
+    const ROW = 29, LH = 26;
+    const boardBox = () => { const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(boardTag.getAttribute("transform") || ""), w = Number(boardTag.firstChild && boardTag.firstChild.getAttribute("width")) || 0;
+      return m ? { x: Number(m[1]) + w / 2, y: Number(m[2]) + 11, hw: w / 2, hh: 11 } : null; };
+    const layoutTags = () => {
+      const want = crew.map((c) => { const [sx, sy] = iso(c.st.x, c.st.y); return { c, x: Math.min(Math.max(sx, vb[0] + c.half), vb[0] + vb[2] - c.half), y: sy - 104, hw: c.half - 4 }; })
+        .sort((a, b) => b.y - a.y);
+      const placed = [boardBox()].filter(Boolean).map((b) => ({ x: b.x, y: b.y, hw: b.hw, hh: b.hh }));
+      const hit = (x, y, hw) => placed.some((p) => Math.abs(x - p.x) < hw + p.hw + 4 && Math.abs(y - p.y) < LH / 2 + (p.hh || LH / 2) + 3);
+      for (const w of want) {
+        const ok = (cand) => { const y = w.y + cand; return y - LH / 2 >= vb[1] + 2 && y + LH / 2 <= vb[1] + vb[3] - 2 && !hit(w.x, y, w.hw); };
+        let off = 0;
+        if (w.c.slot && ok(w.c.slot) && !ok(0)) off = w.c.slot; // tetap di baris lama selama aman (tidak berkedip)
+        else for (let i = 1; i < 14; i++) {
+          const cand = i === 1 ? 0 : (i % 2 ? -1 : 1) * Math.floor(i / 2) * ROW;
+          if (ok(cand)) { off = cand; break; }
+        }
+        placed.push({ x: w.x, y: w.y + off, hw: w.hw });
+        w.c.slot = off; w.c.off = off; w.c.tx = w.x;
+      }
+    };
+    const place = (dt = 1) => {
+      layoutTags();
       for (const c of crew) {
         const [sx, sy] = iso(c.st.x, c.st.y), t = `translate(${sx.toFixed(1)},${sy.toFixed(1)})`;
-        const tx = Math.min(Math.max(sx, vb[0] + c.half), vb[0] + vb[2] - c.half);
-        c.el.setAttribute("transform", `${t} scale(1.22)`); c.tag.setAttribute("transform", `translate(${tx.toFixed(1)},${sy.toFixed(1)})`);
+        c.el.setAttribute("transform", `${t} scale(1.22)`); c.tag.setAttribute("transform", `translate(${c.tx.toFixed(1)},${(sy + c.off).toFixed(1)})`);
         const md = mode(c.st, c.key); if (c.el.dataset.mode !== md) { c.el.dataset.mode = md; c.el.setAttribute("class", `mate ${md}`); }
         c.depth = c.st.x + c.st.y + (md === "work" || md === "nap" ? 0.01 : 0);
       }
@@ -244,7 +266,7 @@
     const placeBubble = () => {
       if (!talk) return;
       const [sx, sy] = iso(talk.c.st.x, talk.c.st.y), x = Math.min(Math.max(sx, vb[0] + talk.half), vb[0] + vb[2] - talk.half);
-      talk.g.setAttribute("transform", `translate(${x.toFixed(1)},${(sy - 122).toFixed(1)})`);
+      talk.g.setAttribute("transform", `translate(${x.toFixed(1)},${(sy - 122 + (talk.c.off || 0)).toFixed(1)})`);
     };
     place(); sortScene();
     svg.append(scene, boardTag, tags, bubbles);
@@ -259,12 +281,13 @@
         const dt = last ? Math.min(0.1, (t - last) / 1000) : 0; last = t;
         if (seen && !document.hidden && dt) {
           for (const c of crew) stepCrew(c.st, c.key, dt);
-          place(); acc += dt; if (acc > 0.2) { acc = 0; sortScene(); }
-          talkAt += dt; boardAt += dt;
+          boardAt += dt;
+          if (boardMsgs.length > 1 && boardAt > 6) { boardAt = 0; boardI++; setBoard(boardI % 2 ? 1 + ((boardI - 1) / 2) % (boardMsgs.length - 1) : 0); }
+          place(dt); acc += dt; if (acc > 0.2) { acc = 0; sortScene(); }
+          talkAt += dt;
           if (talk && talkAt > 3.4) { bubbles.replaceChildren(); talk = null; }
           if (!talk && talkAt > 5.5) { talkAt = 0; nextBubble(); }
           placeBubble();
-          if (boardMsgs.length > 1 && boardAt > 6) { boardAt = 0; boardI++; setBoard(boardI % 2 ? 1 + ((boardI - 1) / 2) % (boardMsgs.length - 1) : 0); }
         }
         requestAnimationFrame(frame);
       };
