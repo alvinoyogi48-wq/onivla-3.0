@@ -270,3 +270,10 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 
 .audio-box{margin-top:10px;border-top:1px solid #ffffff14;padding-top:10px}.audio-box audio{width:100%;margin:6px 0}.tts-box{margin:10px 0;padding:10px 12px;border:1px solid #ffffff1f;border-radius:12px}.tts-box summary{cursor:pointer;font-weight:800}
 .install-app{position:fixed;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;box-shadow:0 6px 24px #0008}
+.fold{margin:14px 0;border:1px solid #ffffff1a;border-radius:14px;padding:10px 12px;background:#ffffff05}.fold>summary{cursor:pointer;font-weight:800;padding:4px 0;list-style-position:inside}.fold[open]>summary{margin-bottom:10px}.fold>.panel{margin:10px 0}
+.todo-list{display:grid;gap:8px}.todo-row{display:flex;align-items:center;gap:10px}.todo-row span{flex:1}.todo-n{min-width:30px;height:30px;display:inline-grid;place-items:center;border-radius:99px;background:#e32636;color:#fff;font-size:.9rem}
+.stats-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.script-list{display:grid;gap:8px;margin:8px 0}.script-item{border:1px solid #ffffff1a;border-radius:12px;padding:10px 12px}.script-item>summary{cursor:pointer}.script-item[open]>summary{margin-bottom:8px}
+.compact-4{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.compact-4 .stat{padding:10px 8px}.compact-4 .stat b{font-size:1.35rem}.compact-4 .stat small{font-size:.62rem}.compact-4 .stat span:empty{display:none}
+.stats-panel .cols{height:110px}
+.stats-3 .stat{padding:12px 10px;min-width:0}.stats-3 .stat small{font-size:.62rem;overflow:hidden;text-overflow:ellipsis}

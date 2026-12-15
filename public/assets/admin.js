@@ -117,23 +117,46 @@
     const ytBox = h("div", { class: "panel yt-panel" }, h("h3", { text: "YouTube otomatis" }), h("p", { class: "muted small", text: "Memuat…" }));
     const bakBox = h("div", { class: "panel" }, h("h3", { text: "Cadangan database" }), h("p", { class: "muted small", text: "Memuat…" }));
     const gscBox = h("div", { class: "panel" }, h("h3", { text: "Google Search Console" }), h("p", { class: "muted small", text: "Memuat…" }));
+    const todoBox = h("div", { class: "panel todo-panel" }, h("h3", { text: "Perlu tindakan" }), h("p", { class: "muted small", text: "Memuat…" }));
     view().replaceChildren(
       h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Control room" }), h("h2", { text: "Ringkasan" }))),
-      statsBox, ytBox, bakBox, gscBox,
-      h("div", { class: "stats" }, ...["companies", "videos", "insights"].map((t) => h("div", { class: "stat" },
-        h("small", { text: TYPES[t].label }), h("b", { text: String(state.data[t].length) }), h("span", { text: `${cnt(t, "published")} terbit · ${cnt(t, "draft")} draft · ${cnt(t, "archived")} arsip` }))),
-        h("div", { class: "stat" }, h("small", { text: "API / Database" }), h("b", { text: health && health.ok ? (health.db ? "OK" : "DB ✗") : "✗" }), h("span", { text: health ? `versi ${health.version} · skema ${health.schema || "?"}` : "tidak terjangkau" }))),
-      ...(state.schema >= 4 ? [companyGaps()] : []),
+      todoBox,
+      h("div", { class: "stats stats-3" }, ...["companies", "videos", "insights"].map((t) => h("div", { class: "stat" },
+        h("small", { text: TYPES[t].label }), h("b", { text: String(cnt(t, "published")) }), h("span", { text: `terbit${cnt(t, "draft") ? ` · ${cnt(t, "draft")} draft` : ""}` })))),
+      statsBox, ytBox,
+      h("details", { class: "fold" }, h("summary", { text: "Pengaturan, cadangan & panduan" }),
+        bakBox, gscBox,
+        ...(state.schema >= 4 ? [companyGaps()] : []),
       h("div", { class: "panel" }, h("h3", { text: "Alur kerja konten" }),
         h("ul", {}, h("li", { text: "Simpan sebagai Draft → periksa fakta dan sumber → ubah ke Published." }),
           h("li", { text: "Perusahaan dan artikel tidak bisa terbit tanpa minimal satu sumber (https)." }),
           h("li", { text: "Video tidak bisa terbit tanpa URL. Gambar: unggah di tab Gambar & media atau langsung pada formulir." }),
           h("li", { text: "Jangan menulis angka, pendiri, atau data keuangan yang belum diverifikasi." }))),
-      h("div", { class: "panel" }, h("h3", { text: "Keamanan" }), h("p", { class: "muted small", text: "Sesi berlaku 8 jam lewat cookie HttpOnly. Percobaan token salah dibatasi. Disarankan menambah Cloudflare Access pada /admin dan /api/admin/*." })));
+      h("div", { class: "panel" }, h("h3", { text: "Keamanan" }), h("p", { class: "muted small", text: "Sesi berlaku 8 jam lewat cookie HttpOnly. Percobaan token salah dibatasi. Disarankan menambah Cloudflare Access pada /admin dan /api/admin/*." })),
+        h("p", { class: "muted small", text: health ? `Versi ${health.version} · database ${health.ok && health.db ? "OK" : "bermasalah"} · skema ${health.schema || "?"}` : "API tidak terjangkau" })));
+    renderTodo(todoBox);
     renderStats(statsBox);
     renderYouTube(ytBox);
     renderBackup(bakBox);
     renderSearchConsole(gscBox);
+  }
+
+  // ---------- Perlu tindakan (ringkas, dari Kantor AI) ----------
+  const goView = (v) => { const b = document.querySelector(`#tabs button[data-view="${v}"]`); if (b) b.click(); };
+  async function renderTodo(box) {
+    const title = h("h3", { text: "Perlu tindakan" });
+    let d;
+    try { d = (await api("/api/admin/kantor")).data; } catch (e) { box.replaceChildren(title, h("p", { class: "err", text: e.message })); return; }
+    const rows = [];
+    const row = (n, text, label, view) => rows.push(h("div", { class: "todo-row" }, h("b", { class: "todo-n", text: String(n) }), h("span", { text }), h("button", { class: "btn ghost sm", type: "button", text: label, onclick: () => goView(view) })));
+    if (d.inbox.length) row(d.inbox.length, "draft menunggu persetujuan", "Periksa", "agents");
+    const ideas = ((d.ideas && d.ideas.ideas) || []).filter((x) => x.status === "baru").length;
+    if (ideas) row(ideas, "ide konten baru", "Lihat", "agents");
+    const scripts = d.scripts.filter((x) => x.words >= 100 && !x.used).length;
+    if (scripts) row(scripts, "naskah siap direkam", "Buka", "agents");
+    const failed = (d.queue || []).filter((x) => x.status === "gagal").length;
+    if (failed) row(failed, "riset Pragos gagal", "Lihat", "agents");
+    box.replaceChildren(title, rows.length ? h("div", { class: "todo-list" }, ...rows) : h("p", { class: "ok-text small", text: "✓ Semua beres. Karyawan AI bekerja otomatis sesuai jadwal." }));
   }
 
   // ---------- cadangan database D1 → R2 ----------
@@ -268,11 +291,11 @@
       : h("p", { class: "muted small", text: "Belum ada data halaman." });
     box.replaceChildren(
       h("h3", { text: "Statistik pengunjung" }),
-      h("div", { class: "stats mini-stats" }, tile("Hari ini", d.today, "kunjungan halaman"), tile("7 hari", d.last7, "kunjungan halaman"), tile("30 hari", d.range, "kunjungan halaman"), tile("Sejak aktif", d.total, "kunjungan halaman")),
-      h("div", { class: "chart" }, h("p", { class: "chart-title", text: "Kunjungan per hari, 30 hari terakhir (WIB)" }), h("div", { class: "cols", role: "group", "aria-label": "Grafik kunjungan harian" }, ...cols),
+      h("div", { class: "stats mini-stats compact-4" }, tile("Hari ini", d.today, ""), tile("7 hari", d.last7, ""), tile("30 hari", d.range, ""), tile("Total", d.total, "")),
+      h("div", { class: "chart" }, h("p", { class: "chart-title", text: "Kunjungan per hari (30 hari, WIB)" }), h("div", { class: "cols", role: "group", "aria-label": "Grafik kunjungan harian" }, ...cols),
         h("div", { class: "axis" }, h("span", { text: shortDay(d.daily[0].day) }), h("span", { text: "Hari ini" })), readout, table),
-      h("h3", { class: "sub", text: "Halaman terpopuler (30 hari)" }), pages,
-      h("p", { class: "muted small", text: "Dihitung tanpa cookie dan tanpa menyimpan IP. Bot, browser otomatis, halaman 404, dan Admin Studio tidak dihitung." }));
+      h("details", { class: "chart-table" }, h("summary", { text: "Halaman terpopuler (30 hari)" }), pages,
+        h("p", { class: "muted small", text: "Dihitung tanpa cookie dan tanpa menyimpan IP. Bot, browser otomatis, halaman 404, dan Admin Studio tidak dihitung." })));
   }
 
   // Kelengkapan data Company Universe (hanya menghitung, tidak mengubah apa pun).
@@ -453,7 +476,6 @@
 
   async function renderKantor() {
     const head = h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Karyawan AI" }), h("h2", { text: "Kantor AI" })));
-    const intro = h("p", { class: "muted", text: "Lima karyawan AI bekerja rutin dan menyiapkan bahan. Semua hasil masuk Kotak Persetujuan — tidak ada yang terbit tanpa persetujuan Anda." });
     const roomBox = h("div", { class: "panel kantor-room" }, h("p", { class: "muted small", text: "Memuat ruang kantor…" }));
     const ideaBox = h("div", { class: "panel kantor-ideas", id: "kantor-ideas" }, h("h3", { text: "Ide konten minggu ini" }), h("p", { class: "muted small", text: "Memuat…" }));
     const scriptBox = h("div", { class: "panel kantor-scripts", id: "kantor-scripts" }, h("h3", { text: "Naskah Shorts / TikTok" }), h("p", { class: "muted small", text: "Memuat…" }));
@@ -461,7 +483,10 @@
     const inBox = h("div", { class: "panel kantor-inbox", id: "kantor-inbox" }, h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "muted small", text: "Memuat…" }));
     const logBox = h("div", { class: "panel kantor-log" }, h("h3", { text: "Aktivitas karyawan" }), h("p", { class: "muted small", text: "Memuat…" }));
     const qBox = h("div", { class: "panel kantor-queue", id: "kantor-queue" }, h("h3", { text: "Antrean Periset" }), h("p", { class: "muted small", text: "Memuat…" }));
-    view().replaceChildren(head, intro, roomBox, inBox, ideaBox, scriptBox, repBox, qBox, logBox, ...agentTools());
+    const roomFold = h("details", { class: "fold room-fold", open: localStorage.getItem("onivla-room") === "0" ? null : true,
+      ontoggle: (e) => localStorage.setItem("onivla-room", e.target.open ? "1" : "0") }, h("summary", { text: "Ruang kantor — 5 karyawan" }), roomBox);
+    const tools = h("details", { class: "fold" }, h("summary", { text: "Laporan, aktivitas & alat manual" }), repBox, logBox, ...agentTools());
+    view().replaceChildren(head, inBox, ideaBox, scriptBox, qBox, roomFold, tools);
     let d;
     try { d = (await api("/api/admin/kantor")).data; } catch (e) { inBox.replaceChildren(h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "err", text: e.message })); return; }
 
@@ -523,15 +548,15 @@
     qRun.onclick = async () => { busy(qRun, true); try { const r = (await api("/api/admin/kantor/research-next", "POST")).data; await loadAll(); toast(r.length ? (r[0].ok ? `Draft profil dibuat: ${r[0].name}` : `Gagal: ${r[0].error}`) : "Antrean kosong."); renderKantor(); } catch (e) { toast(e.message); busy(qRun, false, "Riset 1 sekarang"); } };
     const QSTAT = { antre: "draft", selesai: "published", gagal: "archived" };
     qBox.replaceChildren(...[h("h3", { text: "Antrean Periset" }),
-      h("p", { class: "muted small", text: "Pragos mengambil 2 nama tiap Senin pukul 09.17 WIB: mencari artikelnya di Wikipedia bahasa Indonesia dan situs resmi (Wikidata), lalu membuat draft profil bersumber. Hasilnya masuk Kotak Persetujuan dan dicek Tedy." }),
-      autoView(d),
+      h("p", { class: "muted small", text: "Pragos meriset 1 nama tiap hari 09.17 WIB (Senin 2); Tedy langsung mengecek drafnya." }),
       h("div", { class: "toolbar" }, qName, qAdd, d.queue.some((x) => x.status === "antre") ? qRun : null),
       d.suggestions.length ? h("div", {}, h("p", { class: "small", text: "Usulan Perencana (induk usaha yang belum punya profil):" }),
         h("div", { class: "team" }, ...d.suggestions.map((x) => h("button", { class: "chip chip-btn", type: "button", text: "+ " + x.name, title: x.reason, onclick: (e) => addQ(x.name, e.target) })))) : null,
       d.queue.length ? h("div", { class: "cat-list" }, ...d.queue.slice(0, 15).map((x) => h("div", { class: "cat-row" },
         h("div", {}, h("b", { text: x.name }), " ", h("span", { class: "badge " + (QSTAT[x.status] || "draft"), text: x.status }), x.result ? h("p", { class: "muted small", text: x.result }) : null),
         x.status !== "selesai" ? h("button", { class: "btn ghost sm", type: "button", text: "Hapus", onclick: async (e) => { e.target.disabled = true; try { await api("/api/admin/kantor/queue", "POST", { name: x.name, remove: true }); renderKantor(); } catch (er) { toast(er.message); e.target.disabled = false; } } }) : null)))
-        : h("p", { class: "muted small", text: "Antrean kosong. Tambahkan nama perusahaan untuk video berikutnya." })].filter(Boolean));
+        : h("p", { class: "muted small", text: "Antrean kosong." }),
+      h("details", { class: "fold" }, h("summary", { text: "Riset otomatis" }), autoView(d))].filter(Boolean));
 
     // Aktivitas
     logBox.replaceChildren(h("h3", { text: "Aktivitas karyawan" }),
@@ -777,7 +802,7 @@
     });
     showDetail();
     box.replaceChildren(h("div", { class: "office-wrap" }, svg), detail,
-      h("p", { class: "muted small", text: "Status dari catatan kerja nyata: “sedang kerja” bila ada pekerjaan dalam 60 menit terakhir — karyawan itu duduk di mejanya. Yang istirahat jalan-jalan di kantor. Karyawan bekerja otomatis tiap jam (menit ke-17) dan saat Anda menekan tombol. Ketuk karyawan atau mejanya untuk detail." }));
+      h("p", { class: "muted small", text: "Status dari catatan kerja nyata. Ketuk karyawan untuk detail." }));
   }
 
   // ---------- Ide konten (Perencana) ----------
@@ -802,7 +827,7 @@
     };
     const list = (doc.ideas || []).slice().sort((a, b) => (a.status === "baru" ? 0 : 1) - (b.status === "baru" ? 0 : 1));
     box.replaceChildren(...[h("h3", { text: "Ide konten minggu ini" }),
-      h("p", { class: "muted small", text: doc.at ? `Disusun Perencana ${ago(doc.at)} dari Wikipedia${doc.source && doc.source.tracked ? ` (${doc.source.tracked} perusahaan BEI dipantau)` : ""} · ${doc.by === "ai" ? "judul diusulkan AI dari profil bersumber" : "judul bawaan"} · otomatis tiap Senin 08.17 WIB. Perusahaan yang sudah punya video dilewati.` : "Belum ada ide. Perencana menyusunnya tiap Senin 08.17 WIB dari perusahaan BEI yang ramai dibaca dan yang pembacanya melonjak di Wikipedia." }),
+      h("p", { class: "muted small", text: doc.at ? `Disusun Perencana ${ago(doc.at)} dari Wikipedia${doc.source && doc.source.tracked ? ` (${doc.source.tracked} perusahaan BEI dipantau)` : ""} · ${doc.by === "ai" ? "judul diusulkan AI dari profil bersumber" : "judul bawaan"} · otomatis tiap Senin 08.17 WIB. Perusahaan yang sudah punya video dilewati.` : "Belum ada ide. Disusun otomatis tiap Senin dari Wikipedia." }),
       list.length ? h("div", { class: "cat-list" }, ...list.map((it) => h("div", { class: "cat-row idea-row" + (it.status === "baru" ? "" : " done") },
         h("div", {}, it.trend ? h("span", { class: "tag-type trend-" + it.trend, text: it.trend === "melonjak" ? "Melonjak" : "Ramai" }) : null, it.trend ? " " : null, h("span", { class: "tag-type", text: KIND[it.kind] || it.kind }), " ", h("b", { text: it.title }), " ", it.status !== "baru" ? h("span", { class: "badge " + ISTAT[it.status], text: it.status }) : null,
           h("p", { class: "small", text: it.company }),
@@ -892,13 +917,18 @@
       try { const r = (await api("/api/admin/kantor/auto-scripts", "POST", {})).data; const ok = r.filter((x) => !x.error); toast(ok.length ? `Naskah ditulis: ${ok.map((x) => x.company).join(", ")}` : r.length ? `Gagal: ${r[0].error}` : "Tidak ada profil terbit tanpa video/naskah."); renderKantor(); }
       catch (er) { toast(er.message); busy(e.target, false, "Tulis 2 naskah otomatis sekarang"); } } });
     const lastAuto = st.last_scripts ? h("p", { class: "muted small", text: `Terakhir ${ago(st.last_scripts.at)}: ${st.last_scripts.items.length ? st.last_scripts.items.map((x) => x.error ? `${x.company} gagal` : `${x.company} (${x.why})`).join("; ") : "tidak ada yang perlu ditulis"}.` }) : null;
+    const usable = d.scripts.filter((x) => x.words >= 100), short = d.scripts.filter((x) => x.words < 100);
+    const item = (x) => h("details", { class: "script-item" },
+      h("summary", {}, h("b", { text: x.title }), h("span", { class: "muted small", text: ` · ${x.company.replace(/^PT\s+|\s+Tbk\.?$/g, "")} · ±${Math.round(x.words / 2.5)} dtk${x.audio ? " · 🔊" : ""}` })),
+      scriptCard(x));
     box.replaceChildren(...[h("h3", { text: "Naskah Shorts / TikTok" }),
-      h("p", { class: "muted small", text: "Penulis menyusun naskah ±60 detik (hook, 3–4 poin, penutup, teks layar, caption) hanya dari isi profil bersumber. Naskah hanya teks — tidak menambahkan logo atau tulisan OnivLa ke video." }),
-      h("p", { class: "small " + (autoOn ? "ok-text" : "muted"), text: autoOn ? "✓ Naskah otomatis menyala: tiap Senin 08.17 WIB Bagong menulis 2 naskah — untuk ide yang profilnya sudah terbit, lalu profil terbit yang belum punya video." : "Naskah otomatis mati: naskah hanya ditulis lewat tombol." }),
-      lastAuto, h("div", { class: "toolbar" }, autoRun, autoTgl), ttsView(d),
-      h("label", { class: "field" }, "Profil perusahaan", sel), h("label", { class: "field" }, "Sudut cerita", angle),
-      h("div", { class: "toolbar" }, btn), out,
-      d.scripts.length ? h("details", {}, h("summary", { text: `Naskah terakhir (${d.scripts.length})` }), ...d.scripts.map(scriptCard)) : null].filter(Boolean));
+      h("p", { class: "small " + (autoOn ? "ok-text" : "muted"), text: autoOn ? "✓ Otomatis tiap Senin: Bagong menulis 2 naskah + audio." : "Naskah otomatis mati." }),
+      usable.length ? h("div", { class: "script-list" }, ...usable.map(item)) : h("p", { class: "muted small", text: "Belum ada naskah siap pakai." }),
+      lastAuto, h("div", { class: "toolbar" }, autoRun), out,
+      h("details", { class: "fold" }, h("summary", { text: "Tulis manual, audio ElevenLabs & pengaturan" }),
+        h("label", { class: "field" }, "Profil perusahaan", sel), h("label", { class: "field" }, "Sudut cerita", angle),
+        h("div", { class: "toolbar" }, btn, autoTgl), ttsView(d),
+        short.length ? h("details", {}, h("summary", { text: `Naskah terlalu pendek (${short.length})` }), ...short.map(scriptCard)) : null)].filter(Boolean));
   }
 
   // ---------- Riset otomatis (Giman mengisi antrean) ----------
