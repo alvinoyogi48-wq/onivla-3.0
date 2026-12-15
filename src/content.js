@@ -29,7 +29,7 @@ export const SPECS = {
       url: ["url"], thumbnail_url: ["url"], duration: ["text", 30], published_at: ["date"], featured: ["bool"],
     },
     publishRule: (v) => (v.url ? null : "Video yang dipublikasikan wajib punya URL"),
-    orderPublic: "COALESCE(NULLIF(published_at,''), created_at) DESC",
+    orderPublic: "COALESCE(NULLIF(published_at,''), created_at) DESC, created_at DESC",
     orderAdmin: "created_at DESC",
   },
   insights: {
@@ -39,7 +39,7 @@ export const SPECS = {
       company: ["text", 120], cover_url: ["url"], source: ["url"], sources: ["sources"], published_at: ["date"],
     },
     publishRule: (v) => (v.sources || v.source ? null : "Insight yang dipublikasikan wajib punya minimal satu sumber referensi (https)"),
-    orderPublic: "COALESCE(NULLIF(published_at,''), created_at) DESC",
+    orderPublic: "COALESCE(NULLIF(published_at,''), created_at) DESC, created_at DESC",
     orderAdmin: "created_at DESC",
   },
 };

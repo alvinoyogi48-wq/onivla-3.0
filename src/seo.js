@@ -95,8 +95,8 @@ export async function renderCompany(env, tpl, id, site, v4 = false) {
   }
   const c = mapCompany(row);
   const canonical = `${site}/companies/${encodeURIComponent(c.id)}`;
-  const vids = (await env.DB.prepare("SELECT id,title,thumbnail_url,url FROM videos WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC LIMIT 3").bind(c.name).all()).results || [];
-  const ins = (await env.DB.prepare("SELECT id,title,summary,category FROM insights WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC LIMIT 3").bind(c.name).all()).results || [];
+  const vids = (await env.DB.prepare("SELECT id,title,thumbnail_url,url FROM videos WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC, created_at DESC LIMIT 3").bind(c.name).all()).results || [];
+  const ins = (await env.DB.prepare("SELECT id,title,summary,category FROM insights WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC, created_at DESC LIMIT 3").bind(c.name).all()).results || [];
 
   // Induk usaha (tautan bila profilnya terbit) dan anak usaha (profil lain yang menunjuk ke perusahaan ini).
   let parentHtml = "", parentLd = null, subs = [];
@@ -238,9 +238,9 @@ export async function renderVideo(env, tpl, id, site) {
 
   const [co, more] = await Promise.all([
     v.company ? env.DB.prepare("SELECT id,name FROM companies WHERE status='published' AND (lower(name)=lower(?) OR id=?) LIMIT 1").bind(v.company, v.company).first() : null,
-    env.DB.prepare("SELECT * FROM videos WHERE status='published' AND id<>? ORDER BY (lower(company)=lower(?) AND company<>'') DESC, (category=? AND category<>'') DESC, COALESCE(NULLIF(published_at,''),created_at) DESC LIMIT 6").bind(v.id, v.company, v.category).all(),
+    env.DB.prepare("SELECT * FROM videos WHERE status='published' AND id<>? ORDER BY (lower(company)=lower(?) AND company<>'') DESC, (category=? AND category<>'') DESC, COALESCE(NULLIF(published_at,''),created_at) DESC, created_at DESC LIMIT 6").bind(v.id, v.company, v.category).all(),
   ]);
-  const ins = co ? (await env.DB.prepare("SELECT id,title FROM insights WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC LIMIT 3").bind(co.name).all()).results || [] : [];
+  const ins = co ? (await env.DB.prepare("SELECT id,title FROM insights WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC, created_at DESC LIMIT 3").bind(co.name).all()).results || [] : [];
   const related = (more.results || []).map(mapVideo);
 
   const obj = { "@context": "https://schema.org", "@type": "VideoObject", name: v.title, description, thumbnailUrl: [thumb], uploadDate: date, inLanguage: "id-ID",
@@ -307,8 +307,8 @@ export async function renderInsight(env, tpl, id, site) {
   // Artikel terkait: perusahaan sama → kategori sama → terbaru. Video: dokumenter perusahaan yang sama.
   const [co, rel, vids] = await Promise.all([
     a.company ? env.DB.prepare("SELECT id,name FROM companies WHERE status='published' AND lower(name)=lower(?) LIMIT 1").bind(a.company).first() : null,
-    env.DB.prepare("SELECT * FROM insights WHERE status='published' AND id<>? ORDER BY (lower(company)=lower(?) AND company<>'') DESC, (category=? AND category<>'') DESC, COALESCE(NULLIF(published_at,''),created_at) DESC LIMIT 3").bind(a.id, a.company, a.category).all(),
-    a.company ? env.DB.prepare("SELECT * FROM videos WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC LIMIT 3").bind(a.company).all() : null,
+    env.DB.prepare("SELECT * FROM insights WHERE status='published' AND id<>? ORDER BY (lower(company)=lower(?) AND company<>'') DESC, (category=? AND category<>'') DESC, COALESCE(NULLIF(published_at,''),created_at) DESC, created_at DESC LIMIT 3").bind(a.id, a.company, a.category).all(),
+    a.company ? env.DB.prepare("SELECT * FROM videos WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC, created_at DESC LIMIT 3").bind(a.company).all() : null,
   ]);
   const related = (rel.results || []).map((r) => mapInsight(r));
   const videos = vids ? (vids.results || []).map(mapVideo) : [];

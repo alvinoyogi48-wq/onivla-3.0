@@ -687,3 +687,12 @@ test("sinkron YouTube: feed 503 → cadangan halaman channel + oEmbed", async ()
     assert.equal(bad.ok, false); assert.match(bad.error, /feed HTTP 503; feed HTTP 503; videos HTTP 503; shorts HTTP 503/);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("urutan publik: tanggal tayang sama → yang terakhir masuk tampil duluan", async () => {
+  const env = createEnv();
+  for (const id of ["satu", "dua", "tiga", "empat"]) {
+    await post(env, "/api/admin/videos", { id, title: id, url: "https://youtube.com/watch?v=" + "x".repeat(11), published_at: "2026-12-15", status: "published" });
+    await env.DB.prepare("UPDATE videos SET created_at=datetime('2026-12-15 05:00:00', '+' || ? || ' minutes') WHERE id=?").bind(["satu", "dua", "tiga", "empat"].indexOf(id), id).run();
+  }
+  assert.deepEqual((await j(await call(env, "/api/videos?limit=3"))).data.map((v) => v.id), ["empat", "tiga", "dua"]);
+});
