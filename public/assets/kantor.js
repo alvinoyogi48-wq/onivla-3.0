@@ -35,7 +35,10 @@
 
     let sel = (data.desks.find((d) => d.status === "kerja") || data.desks[0] || {}).key;
     const pick = (k) => {
-      sel = k; const d = data.desks.find((x) => x.key === k); if (d) detail(d);
+      sel = k; const d = data.desks.find((x) => x.key === k);
+      if (d) detail(d);
+      else if (k === "alvino") $("kp-detail").replaceChildren(h("div", { class: "kp-detail-head" }, h("span", { class: "kp-dot", "data-k": "alvino" }), h("b", { text: "Alvino · Pemandu OnivLa" })),
+        h("p", { text: "Wajah OnivLa dan pemimpin kantor ini. Alvino meninjau hasil kerja tim dan bisa menahan draft sebelum terbit." }));
       for (const [key, el] of Object.entries(svg._desks || {})) el.querySelector(".desk-hit").setAttribute("fill-opacity", key === k ? 0.16 : 0);
       for (const c of document.querySelectorAll(".kp-card")) c.setAttribute("aria-pressed", String(c.dataset.k === k));
     };

@@ -49,6 +49,7 @@
     line(["A:perencana", "A:periset", "M1", "R1", "coffee"]);
     line(["F:pemeriksa", "F:penulis", "F:sosmed", "M2", "R2"]);
     line(["board", "M0", "window"]);
+    n["chair:alvino"] = [7.65, 2.8]; link("chair:alvino", "R1"); link("chair:alvino", "coffee");
     link("M0", "M1"); link("M1", "M2"); link("R1", "R2"); link("sofa1", "F:pemeriksa"); link("sofa2", "F:pemeriksa"); link("sofa1", "sofa2");
     const adj = {}; for (const [a, b] of e) { (adj[a] = adj[a] || []).push(b); (adj[b] = adj[b] || []).push(a); }
     return { n, adj };
@@ -85,13 +86,36 @@
     st.path = route(st.node, opts[Math.floor(Math.random() * opts.length)]);
     if (!st.path.length) st.wait = rnd(3, 6);
   }
-  const mode = (st, key) => st.path.length ? "walk" : st.node === "chair:" + key ? (st.working ? "work" : "nap") : st.node.startsWith("sofa") ? "rest" : "stand";
+  const mode = (st, key) => st.path.length ? "walk" : st.node === "chair:" + key ? (st.working || key === "alvino" ? "work" : "nap") : st.node.startsWith("sofa") ? "rest" : "stand";
   // Karakter kotak-kotak 3D (gaya blok, gambar buatan sendiri): digambar di titik asal lalu digeser per frame.
   const LOOK = { perencana: { hair: "#3b2416", pants: "#2b2f45" }, periset: { hair: "#111111", pants: "#3a3a3a" }, pemeriksa: { hair: "#6b3d1f", pants: "#1f3b2c" },
     penulis: { hair: "#1b1b1b", pants: "#4a3a24" }, sosmed: { hair: "#8a5a2b", pants: "#2c2346" } };
   const SKIN = ["#f1c27d", "#d8a272", "#f1c27d"];
   const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), c = (v) => Math.max(0, Math.min(255, Math.round(v * f))); return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`; };
   const tri = (c) => [c, shade(c, 0.8), shade(c, 0.62)];
+  // Alvino (karakter tetap OnivLa): topi hitam berbendera Merah Putih, rambut hitam, jaket hitam bergaris merah, kaos putih.
+  const BLACK = ["#2a2a2e", "#1c1c20", "#121215"], JACKET = ["#26262b", "#1a1a1f", "#111114"], WHITE = ["#f4f4f4", "#e2e2e2", "#cfcfcf"],
+    RED = ["#e32636", "#c81e2d", "#a51824"], ALV_SKIN = ["#f6d2ad", "#e9bf96", "#d9aa7f"];
+  function alvinoMate(onTap, label, pending) {
+    const part = (cls, ...kids) => sv("g", { class: cls }, ...kids);
+    const arm = (x, cls) => part(cls, box(x, -0.06, 0.52, 0.12, 0.12, 0.1, tri("#f6d2ad")), box(x - 0.005, -0.065, 0.62, 0.13, 0.13, 0.36, JACKET));
+    const g = sv("g", { class: "mate alvino", onclick: onTap },
+      part("leg leg-l", box(-0.17, -0.07, 0, 0.15, 0.15, 0.48, BLACK)),
+      arm(-0.33, "arm arm-l"),
+      part("leg leg-r", box(0.02, -0.07, 0, 0.15, 0.15, 0.48, BLACK)),
+      part("torso", box(-0.21, -0.1, 0.48, 0.42, 0.2, 0.52, JACKET),
+        box(-0.07, 0.1, 0.5, 0.14, 0.012, 0.47, WHITE), box(-0.11, 0.112, 0.52, 0.03, 0.01, 0.44, RED),
+        box(0.09, 0.112, 0.86, 0.07, 0.01, 0.035, RED), box(0.09, 0.112, 0.825, 0.07, 0.01, 0.035, WHITE)),
+      arm(0.21, "arm arm-r"),
+      part("headg",
+        box(-0.21, -0.21, 1.02, 0.42, 0.06, 0.3, BLACK), box(-0.21, -0.21, 1.02, 0.06, 0.42, 0.3, BLACK),
+        box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, ALV_SKIN),
+        box(-0.19, 0.19, 1.22, 0.38, 0.03, 0.12, BLACK), box(0.19, -0.19, 1.18, 0.03, 0.4, 0.16, BLACK),
+        box(-0.22, -0.22, 1.34, 0.44, 0.44, 0.13, BLACK), box(-0.2, 0.22, 1.34, 0.4, 0.17, 0.035, BLACK),
+        box(-0.07, 0.222, 1.41, 0.14, 0.006, 0.035, RED), box(-0.07, 0.222, 1.375, 0.14, 0.006, 0.035, WHITE)));
+    const tag = sv("g", { class: "tag", onclick: onTap }, pill(0, -104, "Alvino", label, true, "#ffffff", pending));
+    return { g, tag };
+  }
   function mate(desk, pick) {
     const color = DESK_COLOR[desk.key], lk = LOOK[desk.key] || LOOK.perencana;
     const part = (cls, ...kids) => sv("g", { class: cls }, ...kids);
@@ -154,14 +178,13 @@
     svg.append(board,
       sv("polygon", { points: pts([4.2, 0, 1.0], [5.8, 0, 1.0], [5.8, 0, 2.3], [4.2, 0, 2.3]), fill: "#6fa8dc", "fill-opacity": 0.55 }),
       sv("polyline", { points: pts([5.0, 0, 1.0], [5.0, 0, 2.3]), stroke: "#33333f", "stroke-width": 3, fill: "none" }));
-    // meja Alvino (bos): menghadap ke depan; tidak bergerak
-    const [ax, ay] = iso(7.65, 1.0);
-    const boss = sv("g", { class: "desk boss", "aria-label": o.onBoss ? `Meja Alvino: ${pending} draft menunggu persetujuan. Buka Kotak Persetujuan.` : "Meja Alvino, pemandu OnivLa", ...act(o.onBoss) },
-      sv("defs", {}, sv("clipPath", { id: "alv-clip" }, sv("circle", { cx: ax, cy: ay - 52, r: 21 }))),
-      sv("circle", { cx: ax, cy: ay - 52, r: 23, fill: "#e32636" }),
-      sv("image", { href: "/assets/alvino-santai.webp", x: ax - 21, y: ay - 73, width: 42, height: 42, "clip-path": "url(#alv-clip)", preserveAspectRatio: "xMidYMid slice" }),
-      box(6.7, 1.35, 0, 1.9, 0.9, 0.75, ["#4a4a58", "#383844", "#2b2b35"]));
-    const bossTag = pill(ax, ay - 92, "Alvino", o.bossLabel || "Bos", true, "#ffffff", pending);
+    // meja Alvino (bos) + karakter Alvino 3D: duduk meninjau bila ada draft menunggu, selain itu ikut berkeliling.
+    const tapBoss = o.onBoss || (() => pick("alvino"));
+    const boss = sv("g", { class: "desk boss", "aria-label": o.onBoss ? `Meja Alvino: ${pending} draft menunggu persetujuan. Buka Kotak Persetujuan.` : "Meja Alvino, pemandu OnivLa", ...act(tapBoss) },
+      box(6.7, 1.35, 0, 1.9, 0.9, 0.75, ["#4a4a58", "#383844", "#2b2b35"]),
+      box(7.35, 1.5, 0.75, 0.6, 0.08, 0.45, DARK),
+      sv("polygon", { class: "screen", points: pts([7.4, 1.58, 0.8], [7.9, 1.58, 0.8], [7.9, 1.58, 1.15], [7.4, 1.58, 1.15]), fill: pending ? "#ffffff" : "#15151b" }),
+      box(7.4, 2.55, 0, 0.5, 0.5, 0.42, DARK));
     // adegan: benda diam + karyawan bergerak, diurutkan belakang → depan
     const scene = sv("g", { class: "scene" }), tags = sv("g", { class: "tags" });
     const items = [
@@ -178,6 +201,12 @@
       items.push({ el, depth: x + 0.8 + y + 0.95 });
       const st = crewState(desk), m = mate(desk, pick);
       const it = { el: m.g, depth: 0, st, key: desk.key, tag: m.tag, working: desk.status === "kerja" };
+      items.push(it); crew.push(it); tags.append(m.tag);
+    }
+    {
+      const alv = { key: "alvino", status: pending ? "kerja" : "istirahat" };
+      const st = crewState(alv), m = alvinoMate(tapBoss, pending ? "Meninjau" : (o.bossLabel || "Bos"), pending);
+      const it = { el: m.g, depth: 0, st, key: "alvino", tag: m.tag, working: !!pending };
       items.push(it); crew.push(it); tags.append(m.tag);
     }
     const vb = svg.getAttribute("viewBox").split(" ").map(Number);
@@ -218,7 +247,7 @@
       talk.g.setAttribute("transform", `translate(${x.toFixed(1)},${(sy - 122).toFixed(1)})`);
     };
     place(); sortScene();
-    svg.append(scene, boardTag, bossTag, tags, bubbles);
+    svg.append(scene, boardTag, tags, bubbles);
     svg._desks = deskEls;
     // animasi: berhenti saat tab tersembunyi / ruang tidak terlihat / halaman diganti
     if (!REDUCED.matches) {
