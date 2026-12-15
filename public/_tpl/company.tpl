@@ -9,7 +9,7 @@
 <link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="/assets/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-<link rel="stylesheet" href="/assets/site.css?v=c8e12510">
+<link rel="stylesheet" href="/assets/site.css?v=3cea9e84">
 </head>
 <body class="page-detail">
 <a class="skip" href="#main">Lewati ke konten</a>
@@ -47,6 +47,10 @@
     <nav class="foot-col" aria-label="Tentang OnivLa">
       <h2>Tentang</h2>
       <a href="/#tentang">Apa itu <span class="ol">OnivLa</span></a><a href="/#standar">Standar redaksi</a><a href="/admin" rel="nofollow">Admin Studio</a>
+    </nav>
+    <nav class="foot-col" aria-label="Ikuti OnivLa">
+      <h2>Ikuti</h2>
+      <a href="https://www.youtube.com/@OnivLa-f3f" target="_blank" rel="noopener me">YouTube&nbsp;<span aria-hidden="true">↗</span></a><a href="https://www.tiktok.com/@onivla83" target="_blank" rel="noopener me">TikTok&nbsp;<span aria-hidden="true">↗</span></a>
     </nav>
     <p class="foot-note">Informasi bersifat edukatif dan bukan saran investasi. Nama, merek, dan logo perusahaan adalah milik pemiliknya masing-masing; OnivLa tidak berafiliasi dengan perusahaan yang diulas kecuali dinyatakan.</p>
     <div class="foot-bottom"><p class="foot-copy">© 2026 OnivLa. Semua hak dilindungi.</p><a class="to-top" href="#main">Kembali ke atas <span aria-hidden="true">↑</span></a></div>

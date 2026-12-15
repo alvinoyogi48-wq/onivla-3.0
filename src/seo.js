@@ -194,6 +194,8 @@ export async function renderSector(env, tpl, slugIn, site, v4 = false) {
 }
 
 // ---------- OnivLa Originals ----------
+/** Akun resmi OnivLa (tombol TikTok cadangan di halaman video + sameAs). */
+export const OFFICIAL = { youtube: "https://www.youtube.com/@OnivLa-f3f", tiktok: "https://www.tiktok.com/@onivla83" };
 const YT = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/;
 export const ytId = (u) => { const m = YT.exec(u || ""); return m ? m[1] : ""; };
 const THUMB_ART = "/assets/art/thumb-video-1280.webp";
@@ -244,7 +246,7 @@ export async function renderVideo(env, tpl, id, site) {
   const related = (more.results || []).map(mapVideo);
 
   const obj = { "@context": "https://schema.org", "@type": "VideoObject", name: v.title, description, thumbnailUrl: [thumb], uploadDate: date, inLanguage: "id-ID",
-    publisher: { "@type": "Organization", name: "OnivLa", url: site } };
+    publisher: { "@type": "Organization", name: "OnivLa", url: site, sameAs: [OFFICIAL.youtube, OFFICIAL.tiktok] } };
   const dur = isoDuration(v.duration);
   if (dur) obj.duration = dur;
   if (yt) obj.embedUrl = `https://www.youtube-nocookie.com/embed/${yt}`;
@@ -273,7 +275,7 @@ ${v.vertical ? "" : `<div class="wrap video-main">${player}</div>`}
 <p class="eyebrow"><span class="ol">OnivLa</span> Originals</p><h1>${esc(v.title)}</h1>
 <p class="byline">${meta}</p>
 ${v.description ? textToHtml(v.description) : ""}
-<div class="video-acts"><button class="btn ghost sm" type="button" id="share" hidden>Bagikan</button>${yt ? `<a class="btn ghost sm" href="${ytPage}" target="_blank" rel="noopener noreferrer">Tonton di YouTube ↗</a>` : ""}${v.tiktok_url ? `<a class="btn ghost sm" href="${esc(v.tiktok_url)}" target="_blank" rel="noopener noreferrer">Tonton di TikTok ↗</a>` : ""}</div>
+<div class="video-acts"><button class="btn ghost sm" type="button" id="share" hidden>Bagikan</button>${yt ? `<a class="btn ghost sm" href="${ytPage}" target="_blank" rel="noopener noreferrer">Tonton di YouTube ↗</a>` : ""}${v.tiktok_url ? `<a class="btn ghost sm" href="${esc(v.tiktok_url)}" target="_blank" rel="noopener noreferrer">Tonton di TikTok ↗</a>` : `<a class="btn ghost sm" href="${OFFICIAL.tiktok}" target="_blank" rel="noopener">OnivLa di TikTok ↗</a>`}</div>
 </div>
 <aside class="snapshot" aria-label="Tentang video"><h2>Tentang video</h2><dl>${[["Perusahaan", co ? `<a href="/companies/${encodeURIComponent(co.id)}">${esc(co.name)}</a>` : esc(v.company)], ["Kategori", esc(v.category)], ["Tayang", esc(fmtDate(date))], ["Durasi", esc(v.duration)]]
     .filter(([, x]) => x).map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join("")}</dl>${co ? `<a class="btn block" href="/companies/${encodeURIComponent(co.id)}">Profil ${esc(co.name)} →</a>` : ""}</aside></div>

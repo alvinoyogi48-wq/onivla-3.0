@@ -710,7 +710,9 @@ test("tautan TikTok: tombol di halaman video; aman bila migrasi 0006 belum dijal
   await call(env, "/api/admin/videos/bca", { method: "PATCH", headers: { ...bearer, "content-type": "application/json" }, body: JSON.stringify({ company: "BCA" }) });
   assert.equal((await j(await call(env, "/api/videos/bca"))).data.tiktok_url, TT);
   await call(env, "/api/admin/videos/bca", { method: "PATCH", headers: { ...bearer, "content-type": "application/json" }, body: JSON.stringify({ tiktok_url: "" }) });
-  assert.doesNotMatch(await (await call(env, "/originals/bca")).text(), /Tonton di TikTok/);
+  html = await (await call(env, "/originals/bca")).text();
+  assert.doesNotMatch(html, /Tonton di TikTok/);
+  assert.match(html, /href="https:\/\/www\.tiktok\.com\/@onivla83"[^>]*>OnivLa di TikTok/, "tanpa tautan khusus → profil TikTok OnivLa");
   assert.equal((await j(await call(env, "/api/health"))).tiktok, true);
 
   const old = createEnv({}, "0005");
