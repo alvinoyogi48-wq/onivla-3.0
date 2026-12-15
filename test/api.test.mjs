@@ -1385,7 +1385,7 @@ test("Bagong otomatis: 2 naskah tiap Senin (ide berprofil dulu, lalu profil terb
   const written = [];
   const AI = { run: async (m, input) => {
     const sys = input.messages[0].content;
-    if (sys.includes("Penulis naskah")) { const name = /Perusahaan:\n(.+)/.exec(input.messages[1].content)[1]; written.push(name); return { response: { title: `Kisah ${name}`, hook: "Tahu nggak?", points: ["Satu.", "Dua."], closing: "Ikuti.", onscreen: [], caption: "" } }; }
+    if (sys.includes("Penulis naskah")) { const name = /Perusahaan:\n(.+)/.exec(input.messages[1].content)[1]; written.push(name); const long = "kalimat panjang yang enak dibacakan narator dengan tenang ".repeat(5); return { response: { title: `Kisah ${name}`, hook: "Tahu nggak?", points: [long, long, long], closing: "Ikuti.", onscreen: [], caption: "" } }; }
     if (sys.includes("Perencana konten")) return { response: { ideas: [] } };
     return { response: { issues: [] } };
   } };
@@ -1418,4 +1418,22 @@ test("Bagong otomatis: 2 naskah tiap Senin (ide berprofil dulu, lalu profil terb
     assert.equal(written.length, n);
     assert.equal((await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data.settings.auto_scripts, false);
   } finally { globalThis.fetch = realFetch; }
+});
+
+test("Bagong: naskah terlalu pendek / judul bahasa Inggris → ditulis ulang", async () => {
+  const replies = [
+    { title: "Why BCA Sukses?", hook: "Apa rahasianya?", points: ["Didirikan 1957", "Bank swasta"], closing: "Tonton lainnya!" },
+    { title: "Kisah Bank yang Bertahan", hook: "Bank ini berdiri sejak 1957.", points: Array(4).fill("BCA berdiri pada 1957 sebagai bank swasta dan terus tumbuh melayani nasabah di seluruh Indonesia dengan jaringan kantor yang luas serta layanan yang terus berkembang mengikuti zaman."), closing: "Ikuti kisah perusahaan lainnya." }];
+  const prompts = [];
+  const AI = { run: async (m, input) => { prompts.push(input.messages[1].content); return { response: replies[Math.min(prompts.length - 1, 1)] }; } };
+  const env = createEnv({ AI });
+  await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Bank", description: "Bank swasta.", story: "BCA berdiri 1957.", sources: SRC, status: "published" });
+  const sc = (await j(await post(env, "/api/admin/kantor/script", { company: "bca" }))).data;
+  assert.equal(prompts.length, 2); assert.match(prompts[1], /DITOLAK: hanya \d+ kata dan judulnya memakai bahasa Inggris/);
+  assert.equal(sc.title, "Kisah Bank yang Bertahan"); assert.ok(sc.words >= 100); assert.equal(sc.short, false);
+  // AI tetap gagal → judul Inggris diganti, naskah ditandai pendek
+  const env2 = createEnv({ AI: { run: async () => ({ response: replies[0] }) } });
+  await post(env2, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Bank", description: "Bank swasta.", story: "BCA berdiri 1957.", sources: SRC, status: "published" });
+  const s2 = (await j(await post(env2, "/api/admin/kantor/script", { company: "bca" }))).data;
+  assert.deepEqual([s2.title, s2.short], ["Kisah PT Bank Central Asia Tbk", true]);
 });

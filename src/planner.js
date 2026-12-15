@@ -134,13 +134,16 @@ const SCRIPT_SYSTEM = `Kamu Penulis naskah OnivLa (edukasi bisnis Indonesia) unt
 Tulis dalam Bahasa Indonesia yang santai tapi jelas, untuk dibacakan narator.
 ATURAN WAJIB:
 1. Gunakan HANYA fakta di SUMBER. Jangan mengarang angka, tahun, nama orang, atau klaim. Bukan saran investasi.
-2. Total narasi 120-170 kata.
+2. Total narasi (hook + points + closing) 120-170 kata. Naskah di bawah 100 kata DITOLAK.
 3. hook: 1 kalimat pembuka (3 detik pertama) yang memancing rasa ingin tahu.
-4. points: 3-4 poin cerita, masing-masing 1-2 kalimat.
+4. points: 3-4 poin cerita. SETIAP poin berupa 2 kalimat lengkap untuk dibacakan (25-40 kata), bukan judul singkat atau potongan kata.
+8. Semua teks dalam Bahasa Indonesia, termasuk judul. Jangan memakai kata bahasa Inggris seperti "Why", "Secret", atau "Facts".
 5. closing: 1-2 kalimat penutup + ajakan menonton cerita perusahaan lain.
 6. onscreen: 3-5 teks layar pendek (maks. 5 kata), satu per poin. Jangan menyarankan logo atau tulisan OnivLa di dalam video.
 7. title: judul video maks. 70 huruf. caption: 1-2 kalimat untuk TikTok tanpa hashtag.
 Jawab HANYA JSON.`;
+const ENGLISH = /\b(why|how|what|secret|secrets|facts?|story|the|success|journey)\b/i;
+export const MIN_SCRIPT_WORDS = 100;
 const SCHEMA_SCRIPT = { type: "object", properties: { title: { type: "string" }, hook: { type: "string" }, points: { type: "array", items: { type: "string" } }, closing: { type: "string" }, onscreen: { type: "array", items: { type: "string" } }, caption: { type: "string" } }, required: ["title", "hook", "points", "closing"] };
 
 /** Penulis: naskah Shorts/TikTok ±60 detik dari profil perusahaan bersumber. */
@@ -153,14 +156,22 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
     .filter(([, v]) => cleanText(v, 6000));
   const material = rows.map(([k, v]) => `${k}:\n${cleanText(v, 6000)}`).join("\n\n");
   const ang = cleanText(angle, 300);
-  const j = await askJson(env, SCRIPT_SYSTEM, `${ang ? `Sudut cerita yang diminta: ${ang}\n\n` : ""}SUMBER:\n${material}`, { max: 1100, temperature: 0.5, schema: SCHEMA_SCRIPT });
-  const list = (v, n, max) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((x) => cleanText(String(x).replace(/^\s*[-•*\d.]+\s*/, ""), max)).filter(Boolean).slice(0, n);
-  const s = { title: cleanText(String(j.title || ""), 90) || `Kisah ${c.name}`, hook: cleanText(String(j.hook || ""), 300), points: list(j.points, 4, 400),
-    closing: cleanText(String(j.closing || ""), 300), onscreen: list(j.onscreen, 5, 60), caption: cleanText(String(j.caption || ""), 300) };
+  const list = (v, n, max) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((x) => cleanText(String(x).replace(/^\s*[-•*]+\s*|^\s*\d+[.)]\s+/, ""), max)).filter(Boolean).slice(0, n);
+  const shape = (j) => ({ title: cleanText(String(j.title || ""), 90) || `Kisah ${c.name}`, hook: cleanText(String(j.hook || ""), 300), points: list(j.points, 4, 500),
+    closing: cleanText(String(j.closing || ""), 300), onscreen: list(j.onscreen, 5, 60), caption: cleanText(String(j.caption || ""), 300) });
+  const count = (x) => [x.hook, ...x.points, x.closing].join(" ").split(/\s+/).filter(Boolean).length;
+  const ask = `${ang ? `Sudut cerita yang diminta: ${ang}\n\n` : ""}SUMBER:\n${material}`;
+  let s = shape(await askJson(env, SCRIPT_SYSTEM, ask, { max: 1400, temperature: 0.5, schema: SCHEMA_SCRIPT }));
+  for (let tries = 0; tries < 2 && (count(s) < 100 || ENGLISH.test(s.title)); tries++) {
+    // terlalu pendek / judul berbahasa Inggris → minta ditulis ulang
+    const again = shape(await askJson(env, SCRIPT_SYSTEM, `${ask}\n\nNASKAH SEBELUMNYA DITOLAK: hanya ${count(s)} kata${ENGLISH.test(s.title) ? " dan judulnya memakai bahasa Inggris" : ""}. Tulis ulang lengkap 120-170 kata: tiap poin 2 kalimat utuh (25-40 kata) yang enak dibacakan, judul berbahasa Indonesia. Tetap hanya memakai fakta di SUMBER.\nNaskah sebelumnya: ${JSON.stringify(s)}`, { max: 1400, temperature: 0.6, schema: SCHEMA_SCRIPT }));
+    if (again.hook && again.points.length >= 2 && count(again) >= count(s)) s = again;
+  }
   if (!s.hook || s.points.length < 2) throw Object.assign(new Error("Naskah dari AI tidak lengkap; coba lagi."), { status: 502 });
+  if (ENGLISH.test(s.title)) s.title = `Kisah ${c.name}`;
   const narration = [s.hook, ...s.points, s.closing].filter(Boolean).join("\n");
   const doc = { id: `n-${Date.now().toString(36)}`, at: new Date().toISOString(), company: c.name, company_id: c.id, angle: ang, idea: cleanText(idea, 40), ...s,
-    words: narration.split(/\s+/).filter(Boolean).length, unverified: unverifiedNumbers(`${s.title}\n${narration}\n${s.onscreen.join("\n")}\n${s.caption}`, material), source: "profil OnivLa (bersumber)" };
+    words: narration.split(/\s+/).filter(Boolean).length, short: narration.split(/\s+/).filter(Boolean).length < MIN_SCRIPT_WORDS, unverified: unverifiedNumbers(`${s.title}\n${narration}\n${s.onscreen.join("\n")}\n${s.caption}`, material), source: "profil OnivLa (bersumber)" };
   const all = await readJson(env, SCRIPTS_KEY, []);
   await writeJson(env, SCRIPTS_KEY, [...all, doc].slice(-20));
   if (doc.idea) {
@@ -317,7 +328,7 @@ export async function autoScripts(env, { max, now = Date.now(), force = false } 
   const limit = Math.max(1, Math.min(3, Number(max) || 2));
   const ideas = await readJson(env, IDEAS_KEY, { ideas: [] });
   const scripts = await readJson(env, SCRIPTS_KEY, []);
-  const done = new Set(scripts.map((x) => x.company_id));
+  const done = new Set(scripts.filter((x) => (x.words || 0) >= MIN_SCRIPT_WORDS).map((x) => x.company_id)); // naskah terlalu pendek ditulis ulang
   const picks = [];
   for (const it of ideas.ideas || []) {
     if (picks.length >= limit) break;

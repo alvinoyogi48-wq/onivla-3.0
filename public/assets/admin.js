@@ -820,6 +820,7 @@
     return h("div", { class: "script-card" }, ...[
       h("div", { class: "agent-block-head" }, h("b", { text: x.title }), copyBtn(() => scriptText(x))),
       h("p", { class: "muted small", text: `${x.company} · ${x.words} kata (±${Math.round(x.words / 2.5)} detik) · ${ago(x.at)}` }),
+      x.words < 100 ? h("p", { class: "small warn-text", text: `⚠ Terlalu pendek (${x.words} kata, target 120–170). Tulis ulang sebelum dipakai.` }) : null,
       x.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di profil): ${x.unverified.join(", ")}` }) : null,
       h("p", {}, h("b", { text: "Hook: " }), x.hook),
       h("ol", {}, ...x.points.map((p) => h("li", { text: p }))),
