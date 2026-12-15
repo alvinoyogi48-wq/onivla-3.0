@@ -1520,3 +1520,15 @@ test("Audio narasi ElevenLabs: kunci rahasia tidak bocor, kuota bulanan, audio p
     assert.equal(k.tts.auto_audio, false);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("Aplikasi OnivLa Studio (PWA admin): manifest, ikon, service worker tanpa cache data admin", async () => {
+  const env = createEnv();
+  const html = await (await call(env, "/admin")).text();
+  assert.match(html, /<link rel="manifest" href="\/admin.webmanifest">/);
+  const m = JSON.parse(readFileSync(join(PUBLIC, "admin.webmanifest"), "utf8"));
+  assert.deepEqual([m.name, m.start_url, m.scope, m.display], ["OnivLa Studio", "/admin", "/admin", "standalone"]);
+  for (const i of m.icons) assert.ok(readFileSync(join(PUBLIC, i.src)).length > 1000, i.src);
+  const sw = readFileSync(join(PUBLIC, "admin-sw.js"), "utf8");
+  assert.doesNotMatch(sw, /caches\./, "tidak menyimpan data admin di cache");
+  assert.match(readFileSync(join(PUBLIC, "_headers"), "utf8"), /\/admin-sw\.js\n  Cache-Control: no-cache/);
+});

@@ -17,6 +17,15 @@
   X-Robots-Tag: noindex, nofollow, noarchive
   Cache-Control: no-store
 
+# Aplikasi OnivLa Studio (PWA admin): selalu versi terbaru.
+/admin-sw.js
+  Cache-Control: no-cache
+  X-Robots-Tag: noindex
+
+/admin.webmanifest
+  Cache-Control: no-cache
+  X-Robots-Tag: noindex
+
 # "! Cache-Control" melepas header dari aturan /assets/* agar tidak tergabung jadi "max-age=86400, no-store".
 /assets/admin.js
   ! Cache-Control

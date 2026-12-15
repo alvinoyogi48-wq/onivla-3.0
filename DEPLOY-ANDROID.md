@@ -227,3 +227,10 @@ Laporan dikirim otomatis tiap Senin 08.17 WIB. Nomor dan kunci tidak disimpan di
 4. Admin → Kantor AI → Naskah Shorts / TikTok → **Audio narasi ElevenLabs** → tempel Voice ID → Simpan.
 5. Tiap naskah punya tombol **Buat audio narasi**, pemutar, dan **Unduh MP3**. Naskah otomatis Bagong (Senin) langsung dibuatkan audionya.
 - Batas huruf per bulan (bawaan 9.000) menjaga kuota paket ElevenLabs. Audio disimpan pribadi di R2 `_system/audio/`.
+
+## Aplikasi OnivLa Studio (admin di layar utama)
+
+1. Buka `/admin` di **Chrome** Android.
+2. Ketuk tombol **📲 Pasang aplikasi OnivLa Studio** (kanan bawah), atau menu **⋮ → Tambahkan ke layar utama / Instal aplikasi**.
+3. Ikon **OnivLa Studio** muncul di layar utama; terbuka layar penuh tanpa bilah alamat.
+- Data admin tidak disimpan di HP (tanpa cache); tetap perlu internet dan login token (sesi 8 jam).

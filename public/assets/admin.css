@@ -269,3 +269,4 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 .auto-box{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}
 
 .audio-box{margin-top:10px;border-top:1px solid #ffffff14;padding-top:10px}.audio-box audio{width:100%;margin:6px 0}.tts-box{margin:10px 0;padding:10px 12px;border:1px solid #ffffff1f;border-radius:12px}.tts-box summary{cursor:pointer;font-weight:800}
+.install-app{position:fixed;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;box-shadow:0 6px 24px #0008}

@@ -1169,5 +1169,16 @@
     }
   }
 
+  // ---------- Aplikasi OnivLa Studio (PWA) ----------
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/admin-sw.js", { scope: "/admin" }).catch(() => { /* tidak wajib */ });
+  window.addEventListener("beforeinstallprompt", (ev) => {
+    ev.preventDefault();
+    if (document.querySelector(".install-app")) return;
+    const btn = h("button", { class: "btn sm install-app", type: "button", text: "📲 Pasang aplikasi OnivLa Studio" });
+    btn.onclick = async () => { btn.remove(); ev.prompt(); try { const r = await ev.userChoice; if (r.outcome === "accepted") toast("Aplikasi dipasang. Buka dari layar utama."); } catch { /* batal */ } };
+    document.body.append(btn);
+  });
+  window.addEventListener("appinstalled", () => { const b = document.querySelector(".install-app"); if (b) b.remove(); });
+
   boot();
 })();
