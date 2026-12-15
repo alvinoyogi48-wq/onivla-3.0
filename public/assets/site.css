@@ -139,7 +139,11 @@ h3{font-size:1.15rem;font-weight:800;line-height:1.25;letter-spacing:-.01em}
 .host{background-color:var(--bg2);border-block:1px solid var(--line)}
 .host-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(24px,6vw,80px);align-items:center}
 .host-art{max-width:380px;border-radius:24px;border:3px solid #fff;overflow:hidden;box-shadow:-10px 10px 0 var(--red)}
-.host-art img{width:100%;height:auto;aspect-ratio:840/1506;object-fit:cover}
+.host-art img{width:100%;height:auto;aspect-ratio:3/4;object-fit:cover}
+.host-faces{list-style:none;display:flex;flex-wrap:wrap;gap:14px;margin:1.4rem 0 1.6rem;padding:0}
+.host-faces li{display:grid;justify-items:center;gap:6px;font-size:.72rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.host-faces img{width:clamp(60px,15vw,84px);height:auto;aspect-ratio:1;object-fit:cover;border-radius:16px;border:2px solid #fff;box-shadow:4px 4px 0 var(--red);transition:transform .3s var(--ease)}
+.host-faces li:hover img{transform:translateY(-4px) rotate(-2deg)}
 .host-copy p{margin-top:1.1rem;color:#d4d4d4;max-width:56ch}
 .chips{display:flex;flex-wrap:wrap;gap:10px;margin:1.4rem 0 1.8rem}
 .chips li{padding:.5em 1em;border-radius:99px;background:#ffffff12;border:1px solid #ffffff2a;font-weight:700;font-size:.88rem}

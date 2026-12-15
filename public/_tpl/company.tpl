@@ -8,7 +8,7 @@
 <!--SEO-->
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-<link rel="stylesheet" href="/assets/site.css?v=081f825c">
+<link rel="stylesheet" href="/assets/site.css?v=335f8a57">
 </head>
 <body class="page-detail">
 <a class="skip" href="#main">Lewati ke konten</a>
