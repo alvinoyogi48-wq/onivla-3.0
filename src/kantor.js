@@ -165,9 +165,9 @@ export function deskStatus(log, now = Date.now(), tasks = {}) {
   });
 }
 
-/** Usulan Perencana: induk usaha yang disebut di profil tetapi belum punya profil sendiri. */
+/** Usulan Perencana: induk usaha yang disebut di profil (yang tidak diarsipkan) tetapi belum punya profil sendiri. */
 export async function suggestions(env, queued) {
-  const rows = (await env.DB.prepare("SELECT DISTINCT parent FROM companies WHERE COALESCE(parent,'') <> ''").all().catch(() => ({ results: [] }))).results || [];
+  const rows = (await env.DB.prepare("SELECT DISTINCT parent FROM companies WHERE status <> 'archived' AND COALESCE(parent,'') <> ''").all().catch(() => ({ results: [] }))).results || [];
   const out = [];
   for (const { parent } of rows) {
     const p = cleanText(parent, 120);

@@ -1061,6 +1061,7 @@ test("Kantor tahap 3: 5 meja, ide konten Perencana, naskah Shorts Penulis", asyn
     await post(env, "/api/admin/companies", { id: "gojek", name: "Gojek", category: "Teknologi", description: "Aplikasi.", sources: SRC, status: "published" });
     await post(env, "/api/admin/videos", { id: "gojek-v", title: "Gojek", company: "Gojek", url: "https://www.youtube.com/watch?v=BBBBBBBBBBB", status: "published" });
     assert.equal((await call(env, "/api/admin/kantor/ideas", { method: "POST" })).status, 401);
+    await post(env, "/api/admin/companies", { id: "lama", name: "Draft Ditolak", category: "X", description: "d", parent: "Induk Dari Arsip", status: "archived" });
 
     const doc = (await j(await post(env, "/api/admin/kantor/ideas", {}))).data;
     const by = Object.fromEntries(doc.ideas.map((x) => [x.company, x]));
@@ -1069,6 +1070,7 @@ test("Kantor tahap 3: 5 meja, ide konten Perencana, naskah Shorts Penulis", asyn
     assert.equal(by["PT Bank Central Asia Tbk"].title, "Bank yang bangkit setelah krisis", "judul AI tanpa angka karangan dipakai");
     assert.deepEqual([by.Gojek.kind, by.Gojek.video], ["artikel", "gojek-v"]);
     assert.equal(by["Grup Djarum"].kind, "profil");
+    assert.equal(by["Induk Dari Arsip"], undefined, "induk usaha dari profil yang diarsipkan tidak diusulkan");
     assert.equal(doc.ideas[0].company, "PT Bank Central Asia Tbk", "skor tertinggi dulu");
 
     // angka karangan di judul AI → judul bawaan
