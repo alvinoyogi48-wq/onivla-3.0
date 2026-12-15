@@ -28,7 +28,7 @@ import { recordHit, adminStats, hasStats } from "./src/stats.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.0-dev";
+const VERSION = "4.0.1";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
