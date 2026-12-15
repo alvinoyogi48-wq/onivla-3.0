@@ -720,3 +720,18 @@ test("tautan TikTok: tombol di halaman video; aman bila migrasi 0006 belum dijal
   assert.equal((await call(old, "/originals/v1")).status, 200);
   assert.equal((await j(await call(old, "/api/health"))).tiktok, false);
 });
+
+test("migrasi 0006 dari Admin: wajib login, menambah kolom sekali, data lama utuh", async () => {
+  const env = createEnv({}, "0005");
+  await post(env, "/api/admin/videos", { id: "lama", title: "Lama", url: "https://www.youtube.com/shorts/zDl2uaQHc8k", status: "published" });
+  assert.equal((await call(env, "/api/admin/migrate", { method: "POST", body: { name: "0006_video_tiktok.sql" } })).status, 401);
+  assert.equal((await post(env, "/api/admin/migrate", { name: "0099_x.sql" })).status, 422);
+  const r1 = await j(await post(env, "/api/admin/migrate", { name: "0006_video_tiktok.sql" }));
+  assert.deepEqual([r1.ok, r1.applied], [true, true]);
+  const r2 = await j(await post(env, "/api/admin/migrate", { name: "0006_video_tiktok.sql" }));
+  assert.deepEqual([r2.ok, r2.applied], [true, false], "dipanggil ulang aman");
+  assert.equal((await j(await call(env, "/api/health"))).tiktok, true);
+  assert.equal((await j(await call(env, "/api/videos/lama"))).data.title, "Lama");
+  assert.equal((await post(env, "/api/admin/videos/lama", { tiktok_url: "https://vt.tiktok.com/ZSabc123/" }, "PATCH")).status, 200);
+  assert.equal((await j(await call(env, "/api/videos/lama"))).data.tiktok_url, "https://vt.tiktok.com/ZSabc123/");
+});

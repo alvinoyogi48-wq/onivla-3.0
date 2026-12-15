@@ -69,6 +69,21 @@ export async function hasTikTok(env) {
 const writableCols = (type, v4, tt = true) => Object.keys(SPECS[type].fields)
   .filter((n) => v4 || type !== "companies" || !V4_FIELDS.has(n))
   .filter((n) => tt || type !== "videos" || !TIKTOK_FIELDS.has(n));
+/** POST /api/admin/migrate {name:"0006_video_tiktok.sql"} — migrasi aman (hanya menambah kolom) dari Admin, tanpa D1 Console. */
+const SAFE_MIGRATIONS = {
+  "0006_video_tiktok.sql": { done: hasTikTok, sql: "ALTER TABLE videos ADD COLUMN tiktok_url TEXT NOT NULL DEFAULT ''", cache: tiktokCache },
+};
+async function runMigration(request, env) {
+  const b = await bodyJson(request);
+  const m = b && SAFE_MIGRATIONS[b.name];
+  if (!m) return fail("Migrasi tidak dikenal. Yang tersedia: " + Object.keys(SAFE_MIGRATIONS).join(", "), 422);
+  m.cache.delete(env.DB);
+  if (await m.done(env)) return json({ ok: true, name: b.name, applied: false, note: "sudah dijalankan sebelumnya" });
+  await env.DB.prepare(m.sql).run();
+  m.cache.delete(env.DB);
+  try { await env.DB.prepare("INSERT INTO d1_migrations (name) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM d1_migrations WHERE name=?)").bind(b.name, b.name).run(); } catch { /* tabel d1_migrations tidak ada: lewati */ }
+  return json({ ok: await m.done(env), name: b.name, applied: true });
+}
 const TIKTOK_MIGRATION = "Kolom Tautan TikTok belum tersedia: jalankan migrasi database 0006 terlebih dahulu.";
 const sendsTikTok = (b) => [...TIKTOK_FIELDS].some((k) => b[k] !== undefined && b[k] !== null && String(b[k]).trim() !== "");
 const MIGRATION_NEEDED = "Kolom baru (kode saham, sektor, kepemilikan, induk, merek) belum tersedia: jalankan migrasi database 0004 terlebih dahulu.";
@@ -280,6 +295,7 @@ async function adminApi(request, env, url, path, method) {
   if (path === "/api/admin/session" && method === "GET") return json({ ok: true, authenticated: true, via: auth.via });
 
   if (path === "/api/admin/stats" && method === "GET") return adminStats(env, url);
+  if (path === "/api/admin/migrate") return method === "POST" ? runMigration(request, env) : fail("Method not allowed", 405);
   if (path === "/api/admin/youtube" || path === "/api/admin/youtube/sync") return youtubeAdmin(request, env, path);
 
   // Kategori: daftar per jenis konten + ganti nama / gabungkan / kosongkan (massal).
