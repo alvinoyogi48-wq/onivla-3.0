@@ -191,7 +191,7 @@ export async function queueEdit(env, { name, remove = false }) {
   return q;
 }
 
-const tokens = (s) => String(s).toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !LEGAL.has(w));
+export const tokens = (s) => String(s).toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !LEGAL.has(w));
 
 /** Cari sumber untuk sebuah nama: artikel Wikipedia Indonesia (teks bersih) + situs resmi dari Wikidata. */
 export async function findSources(name) {

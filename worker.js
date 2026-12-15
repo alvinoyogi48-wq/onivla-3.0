@@ -27,7 +27,7 @@ import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js"
 import { recordHit, adminStats, hasStats } from "./src/stats.js";
 import { researchCompany, socialCopy } from "./src/agents.js";
 import { kantorAdmin, buildReport, isWeeklySlot } from "./src/kantor.js";
-import { plannerAdmin, buildIdeas } from "./src/planner.js";
+import { plannerAdmin, buildIdeas, autoQueue } from "./src/planner.js";
 import { whatsappAdmin, sendWeeklyWhatsApp, waConfigured } from "./src/notify.js";
 import { factCheck, factCheckPending } from "./src/factcheck.js";
 import { queueEdit, runResearchQueue } from "./src/agents.js";
@@ -303,7 +303,7 @@ async function adminApi(request, env, url, path, method) {
   if (path === "/api/admin/stats" && method === "GET") return adminStats(env, url);
   if (path === "/api/admin/kantor" || path === "/api/admin/kantor/report") return kantorAdmin(request, env, path);
   if (path === "/api/admin/kantor/whatsapp") return whatsappAdmin(request, env);
-  if (["/api/admin/kantor/ideas", "/api/admin/kantor/idea", "/api/admin/kantor/script", "/api/admin/kantor/check-next"].includes(path)) return plannerAdmin(request, env, path);
+  if (["/api/admin/kantor/ideas", "/api/admin/kantor/idea", "/api/admin/kantor/script", "/api/admin/kantor/check-next", "/api/admin/kantor/settings", "/api/admin/kantor/auto-queue"].includes(path)) return plannerAdmin(request, env, path);
   if (path === "/api/admin/kantor/check" || path === "/api/admin/kantor/queue" || path === "/api/admin/kantor/research-next") {
     if (method !== "POST") return fail("Method not allowed", 405);
     const b = (await bodyJson(request)) || {};
@@ -511,11 +511,12 @@ export default {
       const r = await syncYouTube(env, { trigger: "cron" });
       // Pemeriksa fakta: 1 draft per jam (yang belum dicek / berubah sejak dicek).
       try { await factCheckPending(env, { max: 1 }); } catch (e) { console.error("cek fakta", e); }
-      // Perencana: laporan mingguan + ide konten, Senin 08.17 WIB. Periset: Senin 09.17 WIB (2 nama dari antrean).
+      // Perencana: laporan mingguan + ide konten + isi antrean Periset, Senin 08.17 WIB. Periset: Senin 09.17 WIB (2 nama dari antrean).
       if (isWeeklySlot(at)) {
         try { await buildReport(env, { trigger: "cron" }); } catch (e) { console.error("laporan mingguan", e); }
         try { await buildIdeas(env, { trigger: "cron", now: at }); } catch (e) { console.error("ide konten", e); }
-        if (waConfigured(env)) { try { await sendWeeklyWhatsApp(env, { trigger: "cron" }); } catch (e) { console.error("whatsapp", e && e.message); } }
+        try { await autoQueue(env, { now: at }); } catch (e) { console.error("antrean otomatis", e); }
+        if (waConfigured(env)) { try { await sendWeeklyWhatsApp(env, { trigger: "cron", now: at }); } catch (e) { console.error("whatsapp", e && e.message); } }
       }
       if (isWeeklySlot(at - 3600e3)) { try { await runResearchQueue(env, { max: 2, cols: writableCols("companies", await hasV4(env)) }); } catch (e) { console.error("periset", e); } }
       return r;

@@ -181,14 +181,15 @@ export async function suggestions(env, queued) {
 /** Rute /api/admin/kantor… */
 export async function kantorAdmin(request, env, path) {
   if (path === "/api/admin/kantor" && request.method === "GET") {
-    const [log, yt, rep, queue, checks, ideas, scripts, waLast] = await Promise.all([readJson(env, LOG_KEY, []), readJson(env, YT_KEY, {}), readJson(env, REPORT_KEY, { latest: null, history: [] }),
-      readJson(env, QUEUE_KEY, { items: [] }), readJson(env, CHECK_KEY, {}), readJson(env, IDEAS_KEY, { at: null, ideas: [] }), readJson(env, SCRIPTS_KEY, []), readJson(env, "_system/kantor-wa.json", null)]);
+    const [log, yt, rep, queue, checks, ideas, scripts, waLast, settings] = await Promise.all([readJson(env, LOG_KEY, []), readJson(env, YT_KEY, {}), readJson(env, REPORT_KEY, { latest: null, history: [] }),
+      readJson(env, QUEUE_KEY, { items: [] }), readJson(env, CHECK_KEY, {}), readJson(env, IDEAS_KEY, { at: null, ideas: [] }), readJson(env, SCRIPTS_KEY, []), readJson(env, "_system/kantor-wa.json", null), readJson(env, "_system/kantor-settings.json", {})]);
     const items = await inbox(env, log, yt, checks);
     const unchecked = items.filter((x) => x.type !== "videos" && (!x.check || x.check.stale)).length;
     const freshIdeas = (ideas.ideas || []).filter((x) => x.status === "baru");
     const tasks = { perencana: freshIdeas.length, periset: (queue.items || []).filter((x) => x.status === "antre").length, pemeriksa: unchecked };
     return json({ ok: true, data: { inbox: items, log: log.slice(-40).reverse(), report: rep.latest, history: rep.history || [], agents: AGENTS, ai: !!env.AI,
       desks: deskStatus(log, Date.now(), tasks), ideas, scripts: scripts.slice(-10).reverse(), wa: { configured: !!(env.WA_PHONE && env.WA_APIKEY), last: waLast },
+      settings: { auto_research: true, auto_max: 2, ...settings },
       queue: (queue.items || []).slice().reverse(), suggestions: await suggestions(env, queue.items || []) } });
   }
   if (path === "/api/admin/kantor/report" && request.method === "POST") {

@@ -470,7 +470,8 @@
     qRun.onclick = async () => { busy(qRun, true); try { const r = (await api("/api/admin/kantor/research-next", "POST")).data; await loadAll(); toast(r.length ? (r[0].ok ? `Draft profil dibuat: ${r[0].name}` : `Gagal: ${r[0].error}`) : "Antrean kosong."); renderKantor(); } catch (e) { toast(e.message); busy(qRun, false, "Riset 1 sekarang"); } };
     const QSTAT = { antre: "draft", selesai: "published", gagal: "archived" };
     qBox.replaceChildren(...[h("h3", { text: "Antrean Periset" }),
-      h("p", { class: "muted small", text: "Periset mengambil 2 nama tiap Senin pukul 09.17 WIB: mencari artikelnya di Wikipedia bahasa Indonesia dan situs resmi (Wikidata), lalu membuat draft profil bersumber. Hasilnya masuk Kotak Persetujuan dan dicek Pemeriksa fakta." }),
+      h("p", { class: "muted small", text: "Pragos mengambil 2 nama tiap Senin pukul 09.17 WIB: mencari artikelnya di Wikipedia bahasa Indonesia dan situs resmi (Wikidata), lalu membuat draft profil bersumber. Hasilnya masuk Kotak Persetujuan dan dicek Tedy." }),
+      autoView(d),
       h("div", { class: "toolbar" }, qName, qAdd, d.queue.some((x) => x.status === "antre") ? qRun : null),
       d.suggestions.length ? h("div", {}, h("p", { class: "small", text: "Usulan Perencana (induk usaha yang belum punya profil):" }),
         h("div", { class: "team" }, ...d.suggestions.map((x) => h("button", { class: "chip chip-btn", type: "button", text: "+ " + x.name, title: x.reason, onclick: (e) => addQ(x.name, e.target) })))) : null,
@@ -792,6 +793,22 @@
       h("label", { class: "field" }, "Profil perusahaan", sel), h("label", { class: "field" }, "Sudut cerita", angle),
       h("div", { class: "toolbar" }, btn), out,
       d.scripts.length ? h("details", {}, h("summary", { text: `Naskah terakhir (${d.scripts.length})` }), ...d.scripts.map(scriptCard)) : null].filter(Boolean));
+  }
+
+  // ---------- Riset otomatis (Giman mengisi antrean) ----------
+  function autoView(d) {
+    const st = d.settings || { auto_research: true, auto_max: 2 }, on = st.auto_research !== false;
+    const toggle = h("button", { class: on ? "btn ghost sm" : "btn sm", type: "button", text: on ? "Matikan riset otomatis" : "Nyalakan riset otomatis", onclick: async (e) => {
+      e.target.disabled = true;
+      try { await api("/api/admin/kantor/settings", "POST", { auto_research: !on }); toast(on ? "Riset otomatis dimatikan." : "Riset otomatis dinyalakan."); renderKantor(); } catch (er) { toast(er.message); e.target.disabled = false; } } });
+    const now = h("button", { class: "btn ghost sm", type: "button", text: "Isi antrean sekarang", onclick: async (e) => {
+      busy(e.target, true);
+      try { const r = (await api("/api/admin/kantor/auto-queue", "POST", {})).data; toast(r.length ? `Ditambahkan: ${r.map((x) => x.name).join(", ")}` : "Tidak ada perusahaan baru yang cocok."); renderKantor(); }
+      catch (er) { toast(er.message); busy(e.target, false, "Isi antrean sekarang"); } } });
+    const last = st.last_auto ? h("p", { class: "muted small", text: `Terakhir ${ago(st.last_auto.at)}: ${st.last_auto.added.length ? st.last_auto.added.map((x) => `${x.name} (${x.reason})`).join("; ") : "tidak ada yang baru"}.` }) : null;
+    return h("div", { class: "auto-box" }, ...[
+      h("p", { class: "small " + (on ? "ok-text" : "muted"), text: on ? `✓ Riset otomatis menyala: tiap Senin 08.17 WIB Giman memasukkan ${st.auto_max || 2} perusahaan (induk usaha tanpa profil dan perusahaan BEI yang ramai dibaca di Wikipedia), lalu Pragos merisetnya pukul 09.17.` : "Riset otomatis mati: antrean hanya diisi manual." }),
+      last, h("div", { class: "toolbar" }, toggle, now)].filter(Boolean));
   }
 
   // ---------- WhatsApp (CallMeBot) ----------

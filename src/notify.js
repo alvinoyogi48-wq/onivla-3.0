@@ -10,7 +10,7 @@ const fmt = (n) => Number(n || 0).toLocaleString("id-ID");
 export const waConfigured = (env) => !!(env.WA_PHONE && env.WA_APIKEY);
 
 /** Teks WhatsApp dari laporan terakhir (format *tebal* WhatsApp, ringkas untuk HP). */
-export function reportMessage(report, ideas, siteUrl) {
+export function reportMessage(report, ideas, siteUrl, auto = null) {
   const n = report.numbers, lines = [`*Laporan mingguan OnivLa*`, `${n.period.from} s.d. ${n.period.to}`, ""];
   if (n.site) lines.push(`• Pengunjung situs: ${fmt(n.site.views7)} (minggu lalu ${fmt(n.site.prev7)})`);
   if (n.youtube) lines.push(`• Views YouTube: ${fmt(n.youtube.total_views)} (${n.youtube.videos} video terbaru, ${n.youtube.new_this_week} baru minggu ini)`);
@@ -19,6 +19,7 @@ export function reportMessage(report, ideas, siteUrl) {
   lines.push(`• Menunggu persetujuan: ${report.pending} draft`);
   const fresh = ((ideas && ideas.ideas) || []).filter((x) => x.status === "baru");
   if (fresh.length) lines.push(`• Ide konten baru: ${fresh.length} (${fresh.slice(0, 3).map((x) => x.company).join(", ")})`);
+  if (auto && auto.added && auto.added.length) lines.push(`• Riset otomatis hari ini: ${auto.added.map((x) => x.name).join(", ")} (dikerjakan Pragos 09.17 WIB)`);
   const tips = (report.advice && report.advice.tips) || [];
   if (tips.length) lines.push("", "*Saran Giman*", ...tips.map((t, i) => `${i + 1}. ${t}`));
   const base = String(siteUrl || "").replace(/\/+$/, "");
@@ -47,10 +48,12 @@ export async function sendWhatsApp(env, text) {
 }
 
 /** Kirim laporan terakhir (dipanggil cron Senin setelah laporan + ide disusun, atau dari tombol admin). */
-export async function sendWeeklyWhatsApp(env, { trigger = "cron" } = {}) {
+export async function sendWeeklyWhatsApp(env, { trigger = "cron", now = Date.now() } = {}) {
   const rep = (await readJson(env, REPORT_KEY, { latest: null })).latest;
   if (!rep) throw Object.assign(new Error("Belum ada laporan; susun laporan dulu"), { status: 409 });
-  const text = reportMessage(rep, await readJson(env, IDEAS_KEY, { ideas: [] }), env.SITE_URL);
+  const st = await readJson(env, "_system/kantor-settings.json", {});
+  const auto = st.last_auto && Math.abs(now - Date.parse(st.last_auto.at)) < 12 * 3600e3 ? st.last_auto : null;
+  const text = reportMessage(rep, await readJson(env, IDEAS_KEY, { ideas: [] }), env.SITE_URL, auto);
   const r = await sendWhatsApp(env, text);
   await logActivity(env, "perencana", `Laporan mingguan dikirim ke WhatsApp${trigger === "admin" ? " (diminta admin)" : ""}.`);
   return { ...r, text };

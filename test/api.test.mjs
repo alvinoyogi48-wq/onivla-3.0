@@ -1160,3 +1160,60 @@ test("Kantor: laporan mingguan ke WhatsApp lewat CallMeBot (secret tidak bocor)"
     assert.equal(sent.length, n);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("Riset otomatis: Giman mengisi antrean Periset tiap Senin (induk usaha + BEI ramai dibaca), bisa dimatikan", async () => {
+  const worker = (await import("../worker.js")).default;
+  const realFetch = globalThis.fetch;
+  const wikiCalls = [];
+  globalThis.fetch = async (u) => {
+    u = String(u);
+    if (u.startsWith("https://id.wikipedia.org/w/api.php") && u.includes("generator=categorymembers")) {
+      const url = new URL(u); wikiCalls.push(url);
+      assert.equal(url.searchParams.get("gcmtitle"), "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia");
+      if (!url.searchParams.get("gcmcontinue")) return Response.json({ continue: { gcmcontinue: "page|X", continue: "gcmcontinue||" }, query: { pages: [
+        { title: "Bank Central Asia", pageviews: { "2026-12-01": 900, "2026-12-02": null } },
+        { title: "Bank Mandiri", pageviews: { "2026-12-01": 500, "2026-12-02": 300 } },
+        { title: "Ditolak Lama", pageviews: { "2026-12-01": 5000 } }] } });
+      return Response.json({ query: { pages: [{ title: "Telkom Indonesia", pageviews: { "2026-12-01": 600 } }, { title: "Sepi", pageviews: {} }] } });
+    }
+    if (u.startsWith("https://www.youtube.com/")) return new Response("<feed></feed>");
+    throw new Error("fetch tak terduga " + u);
+  };
+  try {
+    const env = createEnv({ WA_PHONE: "+62811", WA_APIKEY: "k" });
+    const wiki = JSON.stringify([{ title: "Wikipedia", url: "https://id.wikipedia.org/wiki/Bank_Central_Asia" }]);
+    await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Perbankan", description: "d", sources: wiki, parent: "PT Dwimuria Investama Andalan", status: "published" });
+    await post(env, "/api/admin/companies", { id: "dl", name: "PT Ditolak Lama Tbk", category: "X", description: "d", parent: "Grup Arsip", status: "archived" });
+    let k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.equal(k.settings.auto_research, true, "menyala bawaan");
+
+    // Senin 08.17 WIB: 1 induk usaha + 1 perusahaan BEI teramai yang belum punya profil
+    const sent = [];
+    const f0 = globalThis.fetch;
+    globalThis.fetch = async (u) => { if (String(u).startsWith("https://api.callmebot.com/")) { sent.push(new URL(String(u))); return new Response("Message queued"); } return f0(u); };
+    const jobs = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-14T01:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs[0];
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.deepEqual(k.queue.map((x) => [x.name, x.status]).reverse(), [["PT Dwimuria Investama Andalan", "antre"], ["Bank Mandiri", "antre"]],
+      "BCA (sudah ada via Wikipedia) dan Ditolak Lama (diarsipkan) dilewati; Grup Arsip dari profil arsip tidak diusulkan");
+    assert.match(k.settings.last_auto.added[1].reason, /dibaca 800 kali di Wikipedia/);
+    assert.ok(k.log.some((e) => e.agent === "perencana" && /Menambahkan ke antrean Periset: PT Dwimuria/.test(e.text)));
+    assert.equal(wikiCalls.length, 2, "mengikuti continue");
+    assert.match(sent.at(-1).searchParams.get("text"), /Riset otomatis hari ini: PT Dwimuria Investama Andalan, Bank Mandiri/);
+
+    // pratinjau: calon saja, antrean tidak berubah
+    const pv = (await j(await post(env, "/api/admin/kantor/auto-queue", { preview: true }))).data;
+    assert.deepEqual(pv.map((x) => x.name), ["Telkom Indonesia"]);
+    assert.equal((await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data.queue.length, 2);
+    // tombol "Isi antrean sekarang": berikutnya Telkom (Mandiri sudah di antrean)
+    const now = (await j(await post(env, "/api/admin/kantor/auto-queue", {}))).data;
+    assert.deepEqual(now.map((x) => x.name), ["Telkom Indonesia"]);
+
+    // dimatikan → cron tidak menambah
+    assert.equal((await j(await post(env, "/api/admin/kantor/settings", { auto_research: false }))).data.auto_research, false);
+    const before = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data.queue.length;
+    const jobs2 = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-21T01:17:00Z") }, env, { waitUntil: (p) => jobs2.push(p) }); await jobs2[0];
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.equal(k.queue.length, before); assert.equal(k.settings.auto_research, false);
+    assert.equal((await call(env, "/api/admin/kantor/settings", { method: "POST", body: { auto_research: true } })).status, 401);
+  } finally { globalThis.fetch = realFetch; }
+});

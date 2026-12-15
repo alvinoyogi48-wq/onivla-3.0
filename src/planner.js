@@ -7,7 +7,7 @@ import { json, fail, cleanText } from "./util.js";
 import { hasStats, wibDay } from "./stats.js";
 import { askJson, unverifiedNumbers } from "./article.js";
 import { logActivity, readJson, writeJson, suggestions, IDEAS_KEY, SCRIPTS_KEY } from "./kantor.js";
-import { queueEdit } from "./agents.js";
+import { queueEdit, readQueue, tokens } from "./agents.js";
 import { factCheckPending } from "./factcheck.js";
 
 const YT_KEY = "_system/youtube-sync.json";
@@ -173,7 +173,68 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
   return doc;
 }
 
-/** Rute /api/admin/kantor/ideas|idea|script|check-next (POST). */
+// ---------- Riset otomatis: Perencana mengisi antrean Periset tiap Senin ----------
+export const SETTINGS_KEY = "_system/kantor-settings.json";
+export const readSettings = async (env) => ({ auto_research: true, auto_max: 2, ...(await readJson(env, SETTINGS_KEY, {})) });
+const LISTED_CAT = "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia";
+
+/** Perusahaan tercatat BEI di Wikipedia Indonesia + jumlah pembaca 30 hari. Tiap minggu mulai dari huruf berbeda (bergilir). */
+export async function trendingCompanies(now = Date.now(), { pages = 3 } = {}) {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", start = letters[(Math.floor(now / (7 * 86400e3)) * 5) % 26];
+  const views = new Map();
+  let cont = {};
+  for (let i = 0; i < pages; i++) {
+    const qs = new URLSearchParams({ action: "query", format: "json", formatversion: "2", origin: "*", generator: "categorymembers", gcmtitle: LISTED_CAT, gcmtype: "page",
+      gcmlimit: "50", gcmstartsortkeyprefix: start, prop: "pageviews", pvipdays: "30", ...cont });
+    let j;
+    try {
+      const r = await fetch(`https://id.wikipedia.org/w/api.php?${qs}`, { headers: { "user-agent": WIKI_UA, accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+      if (!r.ok) break;
+      j = await r.json();
+    } catch { break; }
+    for (const p of j?.query?.pages || []) {
+      if (!p || !p.title) continue;
+      const v = Object.values(p.pageviews || {}).reduce((n, x) => n + (Number(x) || 0), 0);
+      views.set(p.title, Math.max(views.get(p.title) || 0, v));
+    }
+    if (!j || !j.continue) break;
+    cont = j.continue;
+  }
+  return [...views].map(([title, v]) => ({ title, views: v })).filter((x) => x.views > 0).sort((a, b) => b.views - a.views);
+}
+
+/** Isi antrean Periset otomatis (maks. `max`): induk usaha tanpa profil dan perusahaan BEI yang ramai dibaca, bergantian. */
+export async function autoQueue(env, { max, now = Date.now(), force = false, dry = false } = {}) {
+  const st = await readSettings(env);
+  if (!st.auto_research && !force) return [];
+  const limit = Math.max(1, Math.min(5, Number(max || st.auto_max) || 2));
+  const q = await readQueue(env);
+  const seen = new Set((q.items || []).map((x) => low(x.name)));
+  const cos = (await env.DB.prepare("SELECT name, sources FROM companies").all()).results || []; // termasuk yang diarsipkan (sudah ditolak)
+  const wikiKnown = new Set(cos.map((c) => wikiTitle(c.sources)).filter(Boolean).map((t) => t.replace(/_/g, " ").toLowerCase()));
+  const known = (name) => {
+    if (seen.has(low(name)) || wikiKnown.has(low(name))) return true;
+    const t = tokens(name);
+    return !t.length || cos.some((c) => { const ct = tokens(c.name); return t.every((w) => ct.includes(w)); });
+  };
+  const parents = (await suggestions(env, q.items || [])).map((s) => ({ name: s.name, reason: "induk usaha yang disebut di profil OnivLa" }));
+  const trend = (await trendingCompanies(now)).map((x) => ({ name: x.title, reason: `dibaca ${fmt(x.views)} kali di Wikipedia dalam 30 hari` }));
+  const mixed = [];
+  for (let i = 0; i < Math.max(parents.length, trend.length); i++) { if (parents[i]) mixed.push(parents[i]); if (trend[i]) mixed.push(trend[i]); }
+  const added = [];
+  for (const c of mixed) {
+    if (added.length >= limit) break;
+    if (known(c.name)) continue;
+    if (dry) { added.push(c); seen.add(low(c.name)); continue; }
+    try { await queueEdit(env, { name: c.name }); added.push(c); seen.add(low(c.name)); } catch { /* sudah ada / penuh: lewati */ }
+  }
+  if (dry) return added;
+  await writeJson(env, SETTINGS_KEY, { ...st, last_auto: { at: new Date(now).toISOString(), added } });
+  await logActivity(env, "perencana", added.length ? `Menambahkan ke antrean Periset: ${added.map((x) => `${x.name} (${x.reason})`).join("; ")}.` : "Tidak ada perusahaan baru untuk antrean Periset minggu ini.");
+  return added;
+}
+
+/** Rute /api/admin/kantor/ideas|idea|script|check-next|settings|auto-queue (POST). */
 export async function plannerAdmin(request, env, path) {
   if (request.method !== "POST") return fail("Method not allowed", 405);
   let b; try { b = await request.json(); } catch { b = {}; }
@@ -183,6 +244,13 @@ export async function plannerAdmin(request, env, path) {
     if (path.endsWith("/idea")) return json({ ok: true, data: await ideaAction(env, { id: String(b.id || ""), action: String(b.action || "") }) });
     if (path.endsWith("/script")) return json({ ok: true, data: await writeScript(env, { company: b.company, angle: b.angle, idea: b.idea }) }, 201);
     if (path.endsWith("/check-next")) return json({ ok: true, data: await factCheckPending(env, { max: 1 }) });
+    if (path.endsWith("/settings")) {
+      const st = await readSettings(env);
+      if (typeof b.auto_research === "boolean") st.auto_research = b.auto_research;
+      await writeJson(env, SETTINGS_KEY, st);
+      return json({ ok: true, data: st });
+    }
+    if (path.endsWith("/auto-queue")) return json({ ok: true, data: await autoQueue(env, { force: true, dry: b.preview === true, max: b.preview === true ? 5 : undefined }) });
   } catch (e) { return json({ ok: false, error: String(e && e.message || e).slice(0, 400) }, (e && e.status) || 502); }
   return fail("Not found", 404);
 }
