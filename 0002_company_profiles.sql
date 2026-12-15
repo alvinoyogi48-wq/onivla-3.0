@@ -1,6 +1,0 @@
-ALTER TABLE companies ADD COLUMN country TEXT DEFAULT '';
-ALTER TABLE companies ADD COLUMN founded_city TEXT DEFAULT '';
-ALTER TABLE companies ADD COLUMN website TEXT DEFAULT '';
-ALTER TABLE companies ADD COLUMN story TEXT DEFAULT '';
-ALTER TABLE companies ADD COLUMN key_facts TEXT DEFAULT '';
-ALTER TABLE companies ADD COLUMN cover_url TEXT DEFAULT '';
