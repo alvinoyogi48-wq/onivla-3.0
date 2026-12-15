@@ -22,6 +22,7 @@
       <a href="/companies">Companies</a>
       <a href="/originals" aria-current="page">Originals</a>
       <a href="/insights">Insights</a>
+      <a href="/kantor">Kantor AI</a>
       <form class="nav-search" action="/companies" method="get" role="search">
         <label class="sr" for="nav-q">Cari perusahaan</label>
         <input id="nav-q" name="q" type="search" placeholder="Cari perusahaan…" autocomplete="off" enterkeyhint="search">
@@ -42,7 +43,7 @@
     </div>
     <nav class="foot-col" aria-label="Jelajahi">
       <h2>Jelajahi</h2>
-      <a href="/companies">Company Universe</a><a href="/originals"><span class="ol">OnivLa</span> Originals</a><a href="/insights">Business Insights</a>
+      <a href="/companies">Company Universe</a><a href="/originals"><span class="ol">OnivLa</span> Originals</a><a href="/insights">Business Insights</a><a href="/kantor">Kantor AI</a>
     </nav>
     <nav class="foot-col" aria-label="Tentang OnivLa">
       <h2>Tentang</h2>

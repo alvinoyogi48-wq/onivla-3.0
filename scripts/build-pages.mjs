@@ -15,7 +15,7 @@ const asset = (f) => `/assets/${f}?v=${ver(f)}`;
 const layout = read("site-src/layout.html").replace('href="/assets/site.css"', () => `href="${asset("site.css")}"`).replace('src="/assets/core.js"', () => `src="${asset("core.js")}"`);
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
-const NAV = [["home", "/", "Home"], ["companies", "/companies", "Companies"], ["originals", "/originals", "Originals"], ["insights", "/insights", "Insights"]];
+const NAV = [["home", "/", "Home"], ["companies", "/companies", "Companies"], ["originals", "/originals", "Originals"], ["insights", "/insights", "Insights"], ["kantor", "/kantor", "Kantor AI"]];
 const nav = (active) => NAV.map(([k, href, label]) => `      <a href="${href}"${k === active ? ' aria-current="page"' : ""}>${label}</a>`).join("\n");
 
 const ogImg = (m) => `${SITE}${asset(m.og || "og-onivla.jpg")}`; // ?v= agar aplikasi chat mengambil gambar baru
@@ -40,6 +40,8 @@ const PAGES = [
   { file: "companies.html", body: "companies", nav: "companies", scripts: ["companies"], bodyClass: "page-companies", og: "og-companies.jpg", title: "Companies — Direktori Perusahaan Indonesia | OnivLa", description: "Direktori profil perusahaan Indonesia lengkap dengan pencarian, filter industri, sejarah, dan sumber referensi yang dapat diperiksa.", path: "/companies" },
   { file: "originals.html", body: "originals", nav: "originals", scripts: ["originals"], bodyClass: "page-originals", og: "og-originals.jpg", title: "OnivLa Originals — Dokumenter Perusahaan Indonesia", description: "Dokumenter perusahaan Indonesia dari OnivLa dalam gaya Roblox sinematik. Tonton langsung dengan pemutar YouTube yang menjaga privasi.", path: "/originals" },
   { file: "insights.html", body: "insights", nav: "insights", scripts: ["insights"], bodyClass: "page-insights", og: "og-insights.jpg", title: "Business Insights — Analisis Bisnis dengan Sumber | OnivLa", description: "Artikel dan analisis bisnis perusahaan Indonesia. Setiap artikel dilengkapi sumber referensi yang dapat Anda periksa sendiri.", path: "/insights" },
+  { file: "kantor.html", body: "kantor", nav: "kantor", scripts: ["office", "kantor"], bodyClass: "page-kantor", title: "Kantor AI OnivLa — Tim di Balik Layar", description: "Lihat lima karyawan AI OnivLa bekerja: mencari ide, meriset profil perusahaan, mengecek fakta, dan menulis — semuanya diperiksa sebelum terbit.", path: "/kantor",
+    extra: `<link rel="stylesheet" href="${asset("office.css")}">` },
   { file: "404.html", body: "404", nav: "", scripts: [], bodyClass: "page-404", title: "Halaman tidak ditemukan — OnivLa", description: "Halaman yang Anda cari tidak ditemukan.", noindex: true },
   { file: "_tpl/company.tpl", body: null, nav: "companies", scripts: [], bodyClass: "page-detail", tpl: true },
   { file: "_tpl/video.tpl", body: null, nav: "originals", scripts: ["video"], bodyClass: "page-detail page-video", tpl: true },
@@ -63,7 +65,9 @@ for (const p of PAGES) {
   const dest = join(ROOT, "public/admin.html");
   const html = readFileSync(dest, "utf8")
     .replace(/href="\/assets\/admin\.css(?:\?v=[0-9a-f]+)?"/, () => `href="${asset("admin.css")}"`)
-    .replace(/src="\/assets\/admin\.js(?:\?v=[0-9a-f]+)?"/, () => `src="${asset("admin.js")}"`);
+    .replace(/src="\/assets\/admin\.js(?:\?v=[0-9a-f]+)?"/, () => `src="${asset("admin.js")}"`)
+    .replace(/href="\/assets\/office\.css(?:\?v=[0-9a-f]+)?"/, () => `href="${asset("office.css")}"`)
+    .replace(/src="\/assets\/office\.js(?:\?v=[0-9a-f]+)?"/, () => `src="${asset("office.js")}"`);
   writeFileSync(dest, html);
   console.log("stamped admin.html");
 }

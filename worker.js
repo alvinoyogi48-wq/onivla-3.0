@@ -26,7 +26,7 @@ import { authenticate, clearFailures, clientIp, isLimited, makeSessionValue, rec
 import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js";
 import { recordHit, adminStats, hasStats } from "./src/stats.js";
 import { researchCompany, socialCopy } from "./src/agents.js";
-import { kantorAdmin, buildReport, isWeeklySlot } from "./src/kantor.js";
+import { kantorAdmin, kantorPublic, buildReport, isWeeklySlot } from "./src/kantor.js";
 import { plannerAdmin, buildIdeas, autoQueue, autoScripts, refreshWikiSnapshot } from "./src/planner.js";
 import { whatsappAdmin, sendWeeklyWhatsApp, waConfigured } from "./src/notify.js";
 import { ttsAdmin } from "./src/tts.js";
@@ -36,7 +36,7 @@ import { queueEdit, runResearchQueue } from "./src/agents.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.6";
+const VERSION = "4.0.7";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -174,6 +174,9 @@ async function publicApi(env, url, path) {
     return json({ ok: true, data: { companies: n(r.companies), industries: n(r.industries), videos: n(r.videos), insights: n(r.insights) } }, 200, { "cache-control": "public, max-age=60" });
   }
 
+  if (path === "/api/kantor") {
+    return json({ ok: true, data: await kantorPublic(env) }, 200, { "cache-control": "public, max-age=60" });
+  }
   if (path === "/api/companies") {
     const v4 = await hasV4(env);
     const { where, args } = companyWhere(sp, v4);

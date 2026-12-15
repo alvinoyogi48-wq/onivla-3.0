@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.6"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.7"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1531,4 +1531,42 @@ test("Aplikasi OnivLa Studio (PWA admin): manifest, ikon, service worker tanpa c
   const sw = readFileSync(join(PUBLIC, "admin-sw.js"), "utf8");
   assert.doesNotMatch(sw, /caches\./, "tidak menyimpan data admin di cache");
   assert.match(readFileSync(join(PUBLIC, "_headers"), "utf8"), /\/admin-sw\.js\n  Cache-Control: no-cache/);
+});
+
+test("Kantor AI publik: /api/kantor hanya data aman (tanpa draft, log mentah, naskah); halaman /kantor + nav + sitemap", async () => {
+  const env = createEnv();
+  const pub = await j(await post(env, "/api/admin/companies", { name: "Terbit Jaya", category: "Ritel", description: "d", sources: SRC, status: "published" }));
+  const dr = await j(await post(env, "/api/admin/companies", { name: "Rahasia Draft", category: "Ritel", description: "d", sources: SRC }));
+  const now = new Date().toISOString();
+  await env.MEDIA.put("_system/kantor-log.json", JSON.stringify([
+    { at: now, agent: "periset", text: "Draft profil Terbit Jaya dari 3 sumber. CATATAN-INTERNAL", ref: { type: "companies", id: pub.id } },
+    { at: now, agent: "periset", text: "Draft profil Rahasia Draft", ref: { type: "companies", id: dr.id } },
+    { at: now, agent: "pemeriksa", text: "Cek fakta \"Terbit Jaya\": perlu dicek", ref: { type: "companies", id: pub.id } },
+    { at: now, agent: "penulis", text: "Naskah Shorts \"Judul Rahasia\" (120 kata)" },
+  ]));
+  await env.MEDIA.put("_system/kantor-ideas.json", JSON.stringify({ ideas: [{ status: "baru", title: "Ide Rahasia" }, { status: "dipakai" }] }));
+  const r = await call(env, "/api/kantor");
+  assert.equal(r.headers.get("cache-control"), "public, max-age=60");
+  const raw = await r.text(), d = JSON.parse(raw).data;
+  for (const bad of ["Rahasia", "CATATAN-INTERNAL", "perlu dicek", "Naskah"]) assert.ok(!raw.includes(bad), bad);
+  assert.equal(d.desks.length, 5);
+  assert.deepEqual(d.desks.map((x) => x.name), ["Giman", "Pragos", "Tedy", "Bagong", "Petrok"]);
+  const pr = d.desks.find((x) => x.key === "periset");
+  assert.deepEqual([pr.status, pr.week, "recent" in pr, "tasks" in pr], ["kerja", 2, false, false]);
+  assert.equal(d.fresh, 1);
+  assert.deepEqual(d.activity.map((a) => [a.name, a.verb, a.title, a.url]).sort(),
+    [["Pragos", "meriset profil", "Terbit Jaya", `/companies/${pub.id}`], ["Tedy", "mengecek fakta", "Terbit Jaya", `/companies/${pub.id}`]]);
+  assert.deepEqual(d.published, { companies: 1, videos: 0, insights: 0 });
+  // kosong: tidak error
+  const e2 = createEnv();
+  const d2 = (await j(await call(e2, "/api/kantor"))).data;
+  assert.deepEqual([d2.activity.length, d2.week, d2.desks.every((x) => x.status === "istirahat")], [0, 0, true]);
+  // halaman statis, nav, sitemap
+  const html = readFileSync(join(ROOT, "public/kantor.html"), "utf8");
+  assert.match(html, /\/assets\/office\.js\?v=[0-9a-f]{8}/); assert.match(html, /\/assets\/kantor\.js\?v=/); assert.match(html, /office\.css\?v=/);
+  assert.match(html, /<a href="\/kantor" aria-current="page">Kantor AI<\/a>/);
+  assert.match(readFileSync(join(ROOT, "public/index.html"), "utf8"), /<a href="\/kantor">Kantor AI<\/a>/);
+  const admin = readFileSync(join(ROOT, "public/admin.html"), "utf8");
+  assert.ok(admin.indexOf("office.js?v=") > 0 && admin.indexOf("office.js?v=") < admin.indexOf("admin.js?v="));
+  assert.match(await (await call(env, "/sitemap.xml")).text(), /\/kantor<\/loc>/);
 });

@@ -1,0 +1,73 @@
+/* OnivLa — ruang kantor AI (dipakai Admin Studio dan halaman publik /kantor). */
+.office-wrap{background:radial-gradient(ellipse at 50% 35%,#1d1d2b,#111116 70%);border-radius:12px;overflow:hidden}
+.office{display:block;width:100%;height:auto;max-height:560px}
+.office .desk{cursor:pointer;outline:none}
+.office .desk:focus-visible .desk-hit{fill-opacity:.3;fill:#fff}
+.office .board.tap{cursor:pointer}
+.office .pill-name{font:700 15px var(--f);fill:#fff}
+.office .pill-stat{font:700 13px var(--f)}
+.office .pill-badge{font:800 11px var(--f);fill:#fff}
+.office .wall-label{font:800 12px var(--f);fill:#fff}
+.office text.wall-label{letter-spacing:.06em}
+.office .zz{font:800 14px var(--f);fill:#a8a8a8;animation:of-zz 2.4s ease-in-out infinite}
+.office .zz2{animation-delay:1.2s;font-size:11px}
+.office .wk .person{animation:of-bob 1.1s ease-in-out infinite}
+.office .wk .screen{animation:of-glow 1.6s ease-in-out infinite}
+.office .idle .person{opacity:.82}
+@keyframes of-bob{50%{transform:translateY(-2px)}}
+@keyframes of-glow{50%{opacity:.55}}
+@keyframes of-zz{0%{opacity:0;transform:translateY(4px)}40%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
+@media (prefers-reduced-motion:reduce){.office *{animation:none!important}}
+/* Karakter bergerak */
+.office .mate{cursor:pointer}
+.office .mate .leg{display:none}
+.office .mate.walk .leg,.office .mate.stand .leg{display:inline}
+.office .mate .leg{transform-box:fill-box;transform-origin:50% 0}
+.office .mate.walk .leg-l{animation:of-leg .42s ease-in-out infinite alternate}
+.office .mate.walk .leg-r{animation:of-leg .42s ease-in-out infinite alternate-reverse}
+.office .mate.walk .torso{animation:of-bob .42s ease-in-out infinite}
+.office .mate.work .torso{animation:of-type .55s ease-in-out infinite}
+.office .mate .zz{display:none}
+.office .mate.nap .zz{display:inline}
+.office .tag{cursor:pointer}
+@keyframes of-leg{from{transform:rotate(24deg)}to{transform:rotate(-24deg)}}
+@keyframes of-type{50%{transform:translateY(-1.5px) rotate(-1deg)}}
+/* Karakter kotak 3D */
+.office .mate polygon{stroke:rgba(0,0,0,.28);stroke-width:.6;stroke-linejoin:round}
+.office .mate .arm{transform-box:fill-box;transform-origin:50% 0}
+.office .mate.walk .arm-l{animation:of-leg .42s ease-in-out infinite alternate-reverse}
+.office .mate.walk .arm-r{animation:of-leg .42s ease-in-out infinite alternate}
+.office .mate.work .arm{animation:of-type .3s ease-in-out infinite alternate}
+.office .mate.rest .leg{display:none}
+/* Halaman publik /kantor */
+.kp-stats{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.kp-stats li{border:2px solid #ffffff1f;border-radius:14px;padding:12px 10px;background:#ffffff08;display:grid;gap:2px;min-width:0}
+.kp-stats b{font-size:1.5rem;line-height:1.1}.kp-stats span{font-size:.75rem;color:#bdbdbd;overflow:hidden;text-overflow:ellipsis}
+.kp-room{display:grid;gap:12px}
+.kp-skel{aspect-ratio:16/10;border-radius:12px}
+.kp-detail{border:2px solid #ffffff1f;border-radius:14px;padding:12px 14px;background:#ffffff08;min-height:96px}
+.kp-detail p{margin:.35em 0 0}
+.kp-detail-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kp-note{font-size:.8rem;margin-top:10px}
+.kp-dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none;background:#e32636}
+[data-k=periset].kp-dot,[data-k=periset].kp-avatar{background:#3b82f6}[data-k=pemeriksa].kp-dot,[data-k=pemeriksa].kp-avatar{background:#2fbf71}
+[data-k=penulis].kp-dot,[data-k=penulis].kp-avatar{background:#f0b429}[data-k=sosmed].kp-dot,[data-k=sosmed].kp-avatar{background:#a855f7}
+.kp-status{font-size:.72rem;font-weight:800;padding:.2em .7em;border-radius:99px;background:#3b3b45;color:#ddd;white-space:nowrap}
+.kp-status.on{background:#2fbf71;color:#0b0b0b}
+.kp-crew{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.kp-card{display:flex;align-items:flex-start;gap:12px;text-align:left;font:inherit;color:inherit;cursor:pointer;border:2px solid #ffffff1f;border-radius:14px;padding:12px;background:#ffffff08;min-height:44px}
+.kp-card[aria-pressed=true]{border-color:#fff}
+.kp-card:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.kp-avatar{width:40px;height:40px;flex:none;border-radius:10px;display:grid;place-items:center;font-weight:900;color:#111;background:#e32636}
+.kp-card-body{display:grid;gap:2px;flex:1;min-width:0}.kp-card-body small{color:#bdbdbd}.kp-card-desc{font-size:.85rem;color:#d6d6d6;margin-top:4px}
+.kp-activity{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.kp-activity li{display:flex;align-items:center;gap:10px;border-bottom:1px solid #ffffff14;padding:8px 0}
+.kp-activity li>span:nth-child(2){flex:1;min-width:0}.kp-activity a{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.kp-activity .kp-empty{display:block;border:0}
+.kp-steps{margin:0 0 12px 20px;display:grid;gap:8px}
+@media (min-width:900px){.kp-room{grid-template-columns:2fr 1fr;align-items:start}}
+@media (max-width:520px){.kp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Lepaskan gaya .pill/.tag situs dari label SVG ruang kantor */
+.office .pill,.office .tag{display:inline;padding:0;border:0;border-radius:0;background:none;backdrop-filter:none;font-size:inherit;letter-spacing:normal;text-transform:none;color:inherit}
+.office text{letter-spacing:normal;text-transform:none;font-style:normal}
+.kp-steps{list-style:decimal;padding-left:0}

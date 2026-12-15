@@ -5,7 +5,7 @@ import { SECTORS, SECTOR_BY_SLUG } from "./sectors.js";
 
 const NAME = "OnivLa — The Business Universe";
 const DEADEND = `<img class="empty-art" src="/assets/art/deadend-500.webp" srcset="/assets/art/deadend-500.webp 500w, /assets/art/deadend-1000.webp 1000w" sizes="(max-width: 620px) 80vw, 420px" width="500" height="300" alt="" decoding="async">`;
-export const STATIC_PAGES = ["/", "/companies", "/originals", "/insights"];
+export const STATIC_PAGES = ["/", "/companies", "/originals", "/insights", "/kantor"];
 
 const absUrl = (site, u) => (!u ? "" : u.startsWith("/") ? site + u : u);
 const ld = (obj) => `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, "\\u003c")}</script>`;
@@ -355,6 +355,7 @@ export async function sitemapXml(env, site, v4 = false) {
     url(site + "/companies", "", "weekly", "0.9"),
     url(site + "/originals", "", "weekly", "0.8"),
     url(site + "/insights", "", "weekly", "0.8"),
+    url(site + "/kantor", "", "daily", "0.5"),
     url(site + "/companies/sector", "", "weekly", "0.7"),
     ...(ss.results || []).filter((r) => SECTOR_BY_SLUG[r.sector]).map((r) => url(`${site}/companies/sector/${r.sector}`, "", "weekly", "0.7")),
     ...(cs.results || []).map((r) => url(`${site}/companies/${encodeURIComponent(r.id)}`, dateOnly(r.updated_at), "monthly", "0.7")),

@@ -205,3 +205,33 @@ export async function kantorAdmin(request, env, path) {
   }
   return fail("Method not allowed", 405);
 }
+
+/** Halaman publik /kantor: hanya data aman — status meja, jumlah kerja, dan hasil yang SUDAH TERBIT.
+ *  Tidak ada teks log mentah, draft, antrean, naskah, atau laporan internal. */
+const PUBLIC_VERB = { periset: "meriset profil", pemeriksa: "mengecek fakta", penulis: "menulis artikel", sosmed: "memasang video", perencana: "menyiapkan" };
+const PUBLIC_PATH = { companies: "/companies/", videos: "/originals/", insights: "/insights/" };
+export async function kantorPublic(env, now = Date.now()) {
+  const [log, ideas] = await Promise.all([readJson(env, LOG_KEY, []), readJson(env, IDEAS_KEY, { ideas: [] })]);
+  const desks = deskStatus(log, now).map((d) => ({ key: d.key, name: d.name, role: d.role, job: d.job, status: d.status, label: d.label, week: d.week, last_at: d.last ? d.last.at : null }));
+  const refs = new Map();
+  for (const e of log.slice().reverse()) {
+    if (!e.ref || !PUBLIC_PATH[e.ref.type] || !PUBLIC_VERB[deskOf(e.agent)]) continue;
+    const k = `${deskOf(e.agent)}:${e.ref.type}:${e.ref.id}`;
+    if (!refs.has(k)) refs.set(k, e);
+    if (refs.size >= 40) break;
+  }
+  const activity = [];
+  for (const e of refs.values()) {
+    const col = e.ref.type === "companies" ? "name" : "title";
+    const row = await env.DB.prepare(`SELECT ${col} AS title FROM ${e.ref.type} WHERE id=? AND status='published'`).bind(e.ref.id).first().catch(() => null);
+    if (!row) continue;
+    const key = deskOf(e.agent);
+    activity.push({ at: e.at, desk: key, name: DESKS[key].name, verb: PUBLIC_VERB[key], title: cleanText(row.title, 140), url: PUBLIC_PATH[e.ref.type] + encodeURIComponent(e.ref.id) });
+    if (activity.length >= 8) break;
+  }
+  const n = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM companies WHERE status='published') AS companies,
+    (SELECT COUNT(*) FROM videos WHERE status='published') AS videos, (SELECT COUNT(*) FROM insights WHERE status='published') AS insights`).first().catch(() => null);
+  return { at: new Date(now).toISOString(), desks, fresh: (ideas.ideas || []).filter((x) => x.status === "baru").length, activity,
+    published: { companies: Number(n?.companies) || 0, videos: Number(n?.videos) || 0, insights: Number(n?.insights) || 0 },
+    week: desks.reduce((s, d) => s + d.week, 0) };
+}
