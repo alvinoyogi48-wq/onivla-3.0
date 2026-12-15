@@ -57,3 +57,13 @@ for (const p of PAGES) {
   writeFileSync(dest, out);
   console.log("built", p.file);
 }
+
+// admin.html ditulis tangan (bukan dari layout); hanya stempel versi CSS/JS-nya agar HP langsung memakai Admin Studio terbaru.
+{
+  const dest = join(ROOT, "public/admin.html");
+  const html = readFileSync(dest, "utf8")
+    .replace(/href="\/assets\/admin\.css(?:\?v=[0-9a-f]+)?"/, () => `href="${asset("admin.css")}"`)
+    .replace(/src="\/assets\/admin\.js(?:\?v=[0-9a-f]+)?"/, () => `src="${asset("admin.js")}"`);
+  writeFileSync(dest, html);
+  console.log("stamped admin.html");
+}

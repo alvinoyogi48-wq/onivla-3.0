@@ -497,3 +497,79 @@ test("Business Insights: pencarian, kategori, perusahaan, urutan, halaman, facet
 
   assert.equal((await post(env, "/api/admin/insights", { id: "facets", title: "X", body: "b" })).status, 422, "ID sistem ditolak");
 });
+
+test("statistik kunjungan: /api/hit aman, tanpa cookie, bot & lintas situs diabaikan", async () => {
+  const env = createEnv();
+  const hit = (p, headers = {}, raw) => call(env, "/api/hit", { method: "POST", body: raw ?? { p }, headers: { "content-type": "text/plain;charset=UTF-8", "user-agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131", ...headers } });
+  const views = () => env.DB.raw.prepare("SELECT path, views FROM page_views ORDER BY path").all().map((r) => ({ ...r }));
+  for (const p of ["/", "/insights/", "/insights", "/companies/astra", "/companies/sector/energi"]) {
+    const r = await hit(p);
+    assert.equal(r.status, 204); assert.equal(r.headers.get("set-cookie"), null);
+  }
+  for (const [p, h, raw] of [["/admin"], ["/api/health"], ["/x/../admin"], ["/insights/A B"], ["/companies/a/b"], ["/", { "user-agent": "Googlebot/2.1" }], ["/", { origin: "https://jahat.example" }], ["/", { "sec-fetch-site": "cross-site" }], [null, {}, "bukan json"], [null, {}, JSON.stringify({ p: "/" + "a".repeat(600) })]]) {
+    assert.equal((await hit(p, h, raw)).status, 204, `selalu 204: ${p ?? raw}`);
+  }
+  assert.deepEqual(views(), [{ path: "/", views: 1 }, { path: "/companies/astra", views: 1 }, { path: "/companies/sector/energi", views: 1 }, { path: "/insights", views: 2 }]);
+  assert.equal((await call(env, "/api/hit")).status, 405);
+  assert.equal((await j(await call(env, "/api/health"))).stats, true);
+
+  // Tanpa migrasi 0005: tetap 204, dasbor memberi tahu.
+  const old = createEnv({}, "0004");
+  assert.equal((await call(old, "/api/hit", { method: "POST", body: { p: "/" } })).status, 204);
+  assert.equal((await j(await call(old, "/api/health"))).stats, false);
+  assert.deepEqual(await j(await call(old, "/api/admin/stats", { headers: bearer })), { ok: true, enabled: false });
+});
+
+test("statistik kunjungan: dasbor admin (wajib login), judul halaman, deret harian lengkap", async () => {
+  const env = createEnv();
+  assert.equal((await call(env, "/api/admin/stats")).status, 401);
+  await post(env, "/api/admin/companies", { id: "astra", name: "PT Astra", category: "Otomotif", description: "d", sources: SRC, status: "published" });
+  await post(env, "/api/admin/insights", { id: "a1", title: "Perjalanan Astra", body: "isi", sources: SRC, status: "published" });
+  const db = env.DB.raw;
+  const { wibDay } = await import("../src/stats.js");
+  const add = (back, path, v) => db.prepare("INSERT INTO page_views (day, path, views) VALUES (?, ?, ?)").run(wibDay(back), path, v);
+  add(0, "/", 5); add(0, "/companies/astra", 3); add(3, "/insights/a1", 7); add(10, "/", 2); add(60, "/", 100);
+  const r = await j(await call(env, "/api/admin/stats?days=30", { headers: bearer }));
+  assert.equal(r.enabled, true);
+  const d = r.data;
+  assert.deepEqual([d.days, d.today, d.last7, d.range, d.total], [30, 8, 15, 17, 117]);
+  assert.equal(d.daily.length, 30); assert.equal(d.daily.at(-1).day, wibDay(0)); assert.equal(d.daily.at(-1).views, 8);
+  assert.deepEqual(d.pages.map((p) => [p.path, p.views, p.title]), [["/", 7, "Beranda"], ["/insights/a1", 7, "Perjalanan Astra"], ["/companies/astra", 3, "PT Astra"]]);
+  assert.equal((await j(await call(env, "/api/admin/stats?days=999", { headers: bearer }))).data.days, 90);
+});
+
+test("kategori: daftar dengan jumlah, ganti nama/gabung, kosongkan, validasi & login", async () => {
+  const env = createEnv();
+  assert.equal((await call(env, "/api/admin/categories")).status, 401);
+  await post(env, "/api/admin/companies", { id: "c1", name: "A", category: "Otomotf", description: "d", sources: SRC, status: "published" });
+  await post(env, "/api/admin/companies", { id: "c2", name: "B", category: "Otomotif", description: "d", sources: SRC });
+  await post(env, "/api/admin/insights", { id: "i1", title: "X", body: "isi", category: "Sejarah", sources: SRC, status: "published" });
+  await post(env, "/api/admin/insights", { id: "i2", title: "Y", body: "isi", category: "Bisnis" });
+  let d = (await j(await call(env, "/api/admin/categories", { headers: bearer }))).data;
+  assert.deepEqual(d.companies, [{ name: "Otomotf", count: 1, published: 1 }, { name: "Otomotif", count: 1, published: 0 }]);
+  assert.deepEqual(d.videos, []);
+
+  const cat = (body) => post(env, "/api/admin/categories", body);
+  assert.deepEqual(await j(await cat({ type: "companies", from: "Otomotf", to: "Otomotif" })), { ok: true, changes: 1 });
+  d = (await j(await call(env, "/api/admin/categories", { headers: bearer }))).data;
+  assert.deepEqual(d.companies, [{ name: "Otomotif", count: 2, published: 1 }]);
+  assert.equal((await j(await call(env, "/api/companies/c1"))).data.category, "Otomotif", "tampil di situs publik");
+
+  assert.equal((await cat({ type: "insights", from: "Sejarah", to: "Sejarah perusahaan" })).status, 200);
+  assert.equal((await j(await call(env, "/api/insights/i1"))).data.category, "Sejarah perusahaan");
+  assert.deepEqual(await j(await cat({ type: "insights", from: "Bisnis", to: "" })), { ok: true, changes: 1 });
+
+  for (const [body, code] of [[{ type: "companies", from: "Otomotif", to: "" }, 422], [{ type: "users", from: "a", to: "b" }, 422], [{ type: "videos", from: "", to: "b" }, 422], [{ type: "videos", from: "a", to: "a" }, 422]]) {
+    assert.equal((await cat(body)).status, code, JSON.stringify(body));
+  }
+  assert.equal((await call(env, "/api/admin/categories", { method: "POST", body: "{", headers: bearer })).status, 400);
+  assert.equal((await call(env, "/api/admin/categories", { method: "DELETE", headers: bearer })).status, 405);
+});
+
+test("Admin Studio: aset berversi, tab Kategori, beacon tidak menghitung admin", async () => {
+  const html = readFileSync(join(PUBLIC, "admin.html"), "utf8");
+  assert.match(html, /href="\/assets\/admin\.css\?v=[0-9a-f]{8}"/);
+  assert.match(html, /src="\/assets\/admin\.js\?v=[0-9a-f]{8}"/);
+  assert.match(html, /data-view="categories"/);
+  assert.doesNotMatch(html, /core\.js/, "admin tidak memuat beacon");
+});

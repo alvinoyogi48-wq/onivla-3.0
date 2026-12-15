@@ -192,6 +192,15 @@
   const swap = (img) => { const f = img.dataset.fallback; if (f && !img.src.endsWith(f)) { img.removeAttribute("srcset"); img.src = f; } };
   document.addEventListener("error", (e) => { if (e.target.tagName === "IMG" && e.target.dataset.fallback) swap(e.target); }, true);
 
+  // ---------- statistik kunjungan ----------
+  // Hanya alamat halaman yang dikirim (tanpa cookie/ID). Halaman 404 dan browser otomatis tidak dihitung.
+  document.addEventListener("DOMContentLoaded", () => {
+    try {
+      if (!navigator.sendBeacon || navigator.webdriver || document.body.classList.contains("page-404") || document.querySelector(".empty-page")) return;
+      navigator.sendBeacon("/api/hit", JSON.stringify({ p: location.pathname }));
+    } catch { /* statistik bersifat opsional */ }
+  });
+
   // ---------- navigasi mobile ----------
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll("img[data-fallback]").forEach((img) => { if (img.complete && !img.naturalWidth) swap(img); });

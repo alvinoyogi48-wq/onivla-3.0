@@ -102,6 +102,7 @@
     banner(state.schema < 4 ? MIGRATE_MSG : "", state.schema < 4 ? "bad" : "");
     if (state.view === "overview") return renderOverview();
     if (state.view === "media") return renderMedia();
+    if (state.view === "categories") return renderCategories();
     return renderList(state.view);
   }
 
@@ -110,8 +111,10 @@
     const cnt = (t, s) => state.data[t].filter((x) => x.status === s).length;
     let health = null;
     try { health = await (await fetch("/api/health")).json(); } catch { /* offline */ }
+    const statsBox = h("div", { class: "panel stats-panel" }, h("h3", { text: "Statistik pengunjung" }), h("p", { class: "muted small", text: "Memuat…" }));
     view().replaceChildren(
       h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Control room" }), h("h2", { text: "Ringkasan" }))),
+      statsBox,
       h("div", { class: "stats" }, ...["companies", "videos", "insights"].map((t) => h("div", { class: "stat" },
         h("small", { text: TYPES[t].label }), h("b", { text: String(state.data[t].length) }), h("span", { text: `${cnt(t, "published")} terbit · ${cnt(t, "draft")} draft · ${cnt(t, "archived")} arsip` }))),
         h("div", { class: "stat" }, h("small", { text: "API / Database" }), h("b", { text: health && health.ok ? (health.db ? "OK" : "DB ✗") : "✗" }), h("span", { text: health ? `versi ${health.version} · skema ${health.schema || "?"}` : "tidak terjangkau" }))),
@@ -122,6 +125,49 @@
           h("li", { text: "Video tidak bisa terbit tanpa URL. Gambar: unggah di tab Gambar & media atau langsung pada formulir." }),
           h("li", { text: "Jangan menulis angka, pendiri, atau data keuangan yang belum diverifikasi." }))),
       h("div", { class: "panel" }, h("h3", { text: "Keamanan" }), h("p", { class: "muted small", text: "Sesi berlaku 8 jam lewat cookie HttpOnly. Percobaan token salah dibatasi. Disarankan menambah Cloudflare Access pada /admin dan /api/admin/*." })));
+    renderStats(statsBox);
+  }
+
+  // ---------- statistik pengunjung ----------
+  const STATS_SQL = "CREATE TABLE IF NOT EXISTS page_views (day TEXT NOT NULL, path TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, path));";
+  const num = (n) => Number(n).toLocaleString("id-ID");
+  const shortDay = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
+  async function renderStats(box) {
+    let j;
+    try { j = await api("/api/admin/stats?days=30"); } catch (e) { box.replaceChildren(h("h3", { text: "Statistik pengunjung" }), h("p", { class: "err", text: e.message })); return; }
+    if (!j.enabled) {
+      const code = h("code", { class: "sql", text: STATS_SQL });
+      box.replaceChildren(h("h3", { text: "Statistik pengunjung belum aktif" }),
+        h("p", { class: "small", text: "Satu langkah sekali saja: buka Cloudflare → D1 → onivla-db → Console, tempel perintah di bawah, lalu tekan Execute. Perintah ini hanya membuat tabel baru (migrasi 0005), data lama tidak disentuh." }),
+        code, h("div", { class: "toolbar" }, h("button", { class: "btn sm", type: "button", text: "Salin perintah", onclick: async () => { try { await navigator.clipboard.writeText(STATS_SQL); toast("Perintah disalin."); } catch { prompt("Salin perintah:", STATS_SQL); } } })));
+      return;
+    }
+    const d = j.data;
+    const tile = (label, v, sub) => h("div", { class: "stat" }, h("small", { text: label }), h("b", { text: num(v) }), h("span", { text: sub }));
+    const max = Math.max(1, ...d.daily.map((x) => x.views));
+    const peak = d.daily.reduce((a, x) => (x.views > a.views ? x : a), d.daily[0]);
+    const readout = h("p", { class: "chart-readout", "aria-live": "polite", text: d.range ? `Puncak: ${shortDay(peak.day)} · ${num(peak.views)} kunjungan` : "Belum ada kunjungan tercatat. Angka mulai bertambah saat situs dibuka pengunjung." });
+    const show = (x) => { readout.textContent = `${shortDay(x.day)} · ${num(x.views)} kunjungan`; };
+    const cols = d.daily.map((x) => {
+      const c = h("button", { class: "col" + (x === peak && x.views ? " peak" : ""), type: "button", "aria-label": `${shortDay(x.day)}: ${num(x.views)} kunjungan` },
+        h("span", { class: "bar" + (x.views ? "" : " zero") }));
+      c.firstChild.style.setProperty("--h", (x.views / max * 100).toFixed(1) + "%");
+      c.addEventListener("mouseenter", () => show(x)); c.addEventListener("focus", () => show(x)); c.addEventListener("click", () => show(x));
+      return c;
+    });
+    const table = h("details", { class: "chart-table" }, h("summary", { text: "Lihat sebagai tabel" }),
+      h("div", { class: "table-wrap" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, h("th", { text: "Tanggal" }), h("th", { text: "Kunjungan" }))),
+        h("tbody", {}, ...d.daily.slice().reverse().map((x) => h("tr", {}, h("td", { text: shortDay(x.day) }), h("td", { text: num(x.views) })))))));
+    const pages = d.pages.length ? h("ol", { class: "top-pages" }, ...d.pages.map((x) => h("li", {},
+      h("a", { href: x.path, target: "_blank", rel: "noopener" }, h("span", { class: "kind", text: x.kind }), h("span", { class: "t", text: x.title })), h("b", { text: num(x.views) }))))
+      : h("p", { class: "muted small", text: "Belum ada data halaman." });
+    box.replaceChildren(
+      h("h3", { text: "Statistik pengunjung" }),
+      h("div", { class: "stats mini-stats" }, tile("Hari ini", d.today, "kunjungan halaman"), tile("7 hari", d.last7, "kunjungan halaman"), tile("30 hari", d.range, "kunjungan halaman"), tile("Sejak aktif", d.total, "kunjungan halaman")),
+      h("div", { class: "chart" }, h("p", { class: "chart-title", text: "Kunjungan per hari, 30 hari terakhir (WIB)" }), h("div", { class: "cols", role: "group", "aria-label": "Grafik kunjungan harian" }, ...cols),
+        h("div", { class: "axis" }, h("span", { text: shortDay(d.daily[0].day) }), h("span", { text: "Hari ini" })), readout, table),
+      h("h3", { class: "sub", text: "Halaman terpopuler (30 hari)" }), pages,
+      h("p", { class: "muted small", text: "Dihitung tanpa cookie dan tanpa menyimpan IP. Bot, browser otomatis, halaman 404, dan Admin Studio tidak dihitung." }));
   }
 
   // Kelengkapan data Company Universe (hanya menghitung, tidak mengubah apa pun).
@@ -151,17 +197,33 @@
       h("div", { class: "toolbar" }, search, seg),
       h("div", { class: "list" }, ...(rows.length ? rows.map((x) => rowFor(type, x)) : [h("p", { class: "muted", text: "Belum ada data pada filter ini." })])));
   }
+  const YTID = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/;
+  const PUBLIC_PATH = { companies: "/companies/", videos: "/originals/", insights: "/insights/" };
+  function thumbOf(type, x) {
+    if (type === "companies") return x.logo_url || x.cover_url || "";
+    if (type === "videos") { const m = YTID.exec(x.url || ""); return x.thumbnail_url || (m ? `https://i.ytimg.com/vi/${m[1]}/mqdefault.jpg` : ""); }
+    return x.cover_url || "";
+  }
   function rowFor(type, x) {
     const T = TYPES[type];
     const next = x.status === "published" ? ["draft", "Jadikan draft"] : ["published", "Terbitkan"];
     const meta = [x.ticker, x.category, x.company, x.id].filter(Boolean);
     const act = (label, fn, cls = "btn ghost sm") => h("button", { class: cls, type: "button", text: label, onclick: fn });
+    const src = thumbOf(type, x);
+    const thumb = h("div", { class: "thumb" + (type === "companies" ? " logo" : "") }, src ? h("img", { src, alt: "", loading: "lazy", decoding: "async" }) : h("span", { text: String(x[T.title] || "?").replace(/^(PT|CV)\s+/i, "").slice(0, 2).toUpperCase() }));
+    const img = thumb.querySelector("img"); if (img) img.addEventListener("error", () => { img.remove(); thumb.append(h("span", { text: "—" })); }, { once: true });
     return h("div", { class: "row" },
-      h("div", {}, h("h3", {}, x[T.title], x.featured ? h("span", { class: "star", text: " ★" }) : null),
-        h("div", { class: "meta" }, h("span", { class: "badge " + x.status, text: x.status === "published" ? "terbit" : x.status }), ...meta.map((m) => h("span", { text: m })))),
+      h("div", { class: "row-main" }, thumb, h("div", {}, h("h3", {}, x[T.title], x.featured ? h("span", { class: "star", title: "Unggulan", text: " ★" }) : null),
+        h("div", { class: "meta" }, h("span", { class: "badge " + x.status, text: x.status === "published" ? "terbit" : x.status }), ...meta.map((m) => h("span", { text: m }))))),
       h("div", { class: "acts" }, act("Edit", () => openEditor(type, x)), act(next[1], () => setStatus(type, x, next[0]), "btn sm"),
+        x.status === "published" ? h("a", { class: "btn ghost sm", href: PUBLIC_PATH[type] + encodeURIComponent(x.id), target: "_blank", rel: "noopener", text: "Lihat ↗" }) : null,
+        type !== "insights" ? act(x.featured ? "★ Lepas unggulan" : "☆ Unggulan", () => setFeatured(type, x)) : null,
         x.status !== "archived" ? act("Arsipkan", () => setStatus(type, x, "archived")) : null,
         act("Hapus", () => remove(type, x), "btn danger sm")));
+  }
+  async function setFeatured(type, x) {
+    try { await api(`/api/admin/${type}/${encodeURIComponent(x.id)}`, "PATCH", { featured: !x.featured }); await loadAll(); render(); toast(x.featured ? "Dilepas dari unggulan." : "Ditandai unggulan."); }
+    catch (e) { toast(e.message); }
   }
   async function setStatus(type, x, status) {
     try { await api(`/api/admin/${type}/${encodeURIComponent(x.id)}`, "PATCH", { status }); await loadAll(); render(); toast("Status diubah: " + status); }
@@ -226,7 +288,7 @@
     $("editor-kind").textContent = item ? "Edit " + T.label : "Tambah " + T.label;
     $("editor-h").textContent = item ? item[T.title] : "Entri baru";
     $("editor-err").textContent = "";
-    const cats = [...new Set(state.data[type].map((x) => x.category).filter(Boolean))];
+    const cats = [...new Set([...state.data[type].map((x) => x.category).filter(Boolean), ...(SUGGESTED_CATS[type] || [])])].sort((a, b) => a.localeCompare(b, "id"));
     const f = $("fields"); f.replaceChildren();
     f.append(h("datalist", { id: "cats" }, ...cats.map((c) => h("option", { value: c }))));
     if (type !== "companies") f.append(h("datalist", { id: "co-by-name" }, ...state.data.companies.map((c) => h("option", { value: c.name }))));
@@ -239,8 +301,14 @@
     const st = h("select", { name: "status" }, ...[["draft", "Draft (belum tampil)"], ["published", "Published (tampil di situs)"], ["archived", "Archived"]].map(([v, l]) => h("option", { value: v, text: l, selected: (item ? item.status : "draft") === v ? true : null })));
     f.prepend(h("label", { class: "field" }, "Status", st));
     $("editor").showModal();
+    editorSnap = snapshot();
   }
-  $("editor-close").onclick = $("editor-cancel").onclick = () => $("editor").close();
+  // Cegah perubahan hilang saat formulir ditutup tanpa disimpan.
+  let editorSnap = "";
+  const snapshot = () => JSON.stringify([...new FormData($("editor-form")).entries()].filter(([, v]) => typeof v === "string"));
+  const closeEditor = () => { if (snapshot() !== editorSnap && !confirm("Perubahan belum disimpan. Tutup tanpa menyimpan?")) return; $("editor").close(); };
+  $("editor-close").onclick = $("editor-cancel").onclick = closeEditor;
+  $("editor").addEventListener("cancel", (e) => { if (snapshot() !== editorSnap) { e.preventDefault(); closeEditor(); } });
   $("editor-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget), body = {};
@@ -255,6 +323,49 @@
     } catch (err) { $("editor-err").textContent = (err.data && err.data.errors ? err.data.errors.join(" • ") : err.message); }
     finally { btn.disabled = false; }
   });
+
+  // ---------- kategori ----------
+  // Saran kategori artikel sesuai rencana konten OnivLa; kategori bebas tetap boleh dipakai.
+  const SUGGESTED_CATS = { insights: ["Sejarah perusahaan", "Ekonomi Indonesia", "Industri", "Bisnis", "Saham dan pasar modal", "Analisis perusahaan", "Edukasi investasi"] };
+  const CAT_LABEL = { companies: ["Industri perusahaan", "Dipakai filter Industri di halaman Companies. Wajib diisi untuk setiap perusahaan."], videos: ["Kategori video", "Dipakai chip kategori di halaman Originals."], insights: ["Kategori artikel", "Dipakai chip kategori di halaman Insights."] };
+  async function renderCategories() {
+    view().replaceChildren(h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Taksonomi" }), h("h2", { text: "Kategori" }))), h("p", { class: "muted", text: "Memuat…" }));
+    let data;
+    try { data = (await api("/api/admin/categories")).data; } catch (e) { banner(e.message, "bad"); return; }
+    const panel = (type) => {
+      const [title, hint] = CAT_LABEL[type];
+      const list = data[type];
+      const rows = list.map((c) => h("div", { class: "cat-row" },
+        h("div", {}, h("b", { text: c.name }), h("span", { class: "muted small", text: ` · ${c.count} konten (${c.published} terbit)` })),
+        h("div", { class: "acts" },
+          h("button", { class: "btn ghost sm", type: "button", text: "Ganti nama / gabung", onclick: () => renameCat(type, c, list) }),
+          type !== "companies" ? h("button", { class: "btn danger sm", type: "button", text: "Kosongkan", onclick: () => clearCat(type, c) }) : null)));
+      const sug = (SUGGESTED_CATS[type] || []).filter((x) => !list.some((c) => c.name === x));
+      return h("div", { class: "panel" }, h("h3", { text: title }), h("p", { class: "muted small", text: hint }),
+        h("div", { class: "cat-list" }, ...(rows.length ? rows : [h("p", { class: "muted small", text: "Belum ada kategori dipakai." })])),
+        sug.length ? h("p", { class: "small sug" }, h("b", { text: "Saran yang belum dipakai: " }), sug.join(" · "), h("span", { class: "muted", text: " — muncul sebagai pilihan saat menulis artikel." })) : null);
+    };
+    const f = state.facets;
+    const sectors = f ? h("div", { class: "panel" }, h("h3", { text: "Sektor IDX-IC (baku)" }),
+      h("p", { class: "muted small", text: "11 sektor resmi Bursa Efek Indonesia. Tetap, tidak dapat diubah; pilih di formulir perusahaan." }),
+      h("div", { class: "chip-list" }, ...f.sectors.map((x) => h("span", { class: "chip-s", text: `${x.name} · ${x.count}` })))) : null;
+    view().replaceChildren(h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Taksonomi" }), h("h2", { text: "Kategori" }))),
+      h("p", { class: "muted small intro", text: "Ganti nama untuk memperbaiki ejaan, atau ketik nama kategori lain yang sudah ada untuk menggabungkan keduanya. Perubahan berlaku untuk semua konten dengan kategori tersebut dan langsung tampil di situs." }),
+      panel("insights"), panel("videos"), panel("companies"), sectors);
+  }
+  async function renameCat(type, c, list) {
+    const to = (prompt(`Nama baru untuk "${c.name}" (${c.count} konten).\nKetik nama kategori lain yang sudah ada untuk menggabungkan.`, c.name) || "").trim();
+    if (!to || to === c.name) return;
+    const merge = list.some((x) => x.name === to);
+    if (merge && !confirm(`"${c.name}" akan digabung ke "${to}". Lanjutkan?`)) return;
+    try { const j = await api("/api/admin/categories", "POST", { type, from: c.name, to }); await loadAll(); renderCategories(); toast(`${j.changes} konten diperbarui.`); }
+    catch (e) { toast(e.message); }
+  }
+  async function clearCat(type, c) {
+    if (!confirm(`Kosongkan kategori "${c.name}" dari ${c.count} konten? Kontennya tidak dihapus.`)) return;
+    try { const j = await api("/api/admin/categories", "POST", { type, from: c.name, to: "" }); await loadAll(); renderCategories(); toast(`${j.changes} konten diperbarui.`); }
+    catch (e) { toast(e.message); }
+  }
 
   // ---------- impor CSV (perusahaan) ----------
   const CSV_COLS = ["id", "name", "category", "description", "sector", "ticker", "ownership", "parent", "brands", "year", "founder", "founded_city", "headquarters", "country", "website", "products", "business_model", "key_facts", "story", "sources"];

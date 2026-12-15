@@ -65,6 +65,9 @@ r = await req("/originals/video-tidak-ada");
 ok(r.status === 404, "video tak dikenal → 404", r.status);
 r = await req("/companies/sector/tidak-ada");
 ok(r.status === 404, "sektor tak dikenal → 404", r.status);
+r = await req("/api/hit");
+ok(r.status === 405, "GET /api/hit → 405 (hanya POST lewat beacon)", r.status);
+ok(typeof health.stats === "boolean", `health.stats = ${health.stats}${health.stats ? "" : " (jalankan migrasi 0005 untuk statistik)"}`);
 
 if (!TOKEN) {
   console.log("\n(ADMIN_TOKEN tidak diisi: pemeriksaan admin/D1-tulis/R2 dilewati)");
@@ -78,6 +81,15 @@ if (!TOKEN) {
   ok(r.status === 200 && cookie.includes("onivla_session="), "login → cookie sesi", r.status);
   r = await req("/api/admin/session", { headers: { cookie } });
   ok(r.status === 200, "cookie sesi diterima");
+  // ---------- statistik & kategori (read-only) ----------
+  r = await req("/api/admin/stats", { headers: auth });
+  const sj = await r.json().catch(() => ({}));
+  ok(r.status === 200 && (sj.enabled === false || (Array.isArray(sj.data?.daily) && sj.data.daily.length === 30)), `GET /api/admin/stats (aktif: ${sj.enabled})`);
+  r = await req("/api/admin/categories", { headers: auth });
+  const cj = (await r.json().catch(() => ({}))).data || {};
+  ok(r.status === 200 && ["companies", "videos", "insights"].every((t) => Array.isArray(cj[t])), "GET /api/admin/categories");
+  r = await req("/api/admin/categories", { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ type: "companies", from: "x", to: "" }) });
+  ok(r.status === 422, "kategori: industri perusahaan tidak boleh dikosongkan → 422", r.status);
   r = await req("/api/admin/companies", { method: "POST", headers: { cookie, origin: "https://evil.example", "content-type": "application/json" }, body: "{}" });
   ok(r.status === 403, "CSRF: origin asing ditolak", r.status);
 

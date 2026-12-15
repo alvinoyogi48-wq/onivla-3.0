@@ -46,6 +46,26 @@ hanya fitur sektor, kode saham, kepemilikan, induk usaha, dan merek yang belum a
 
 ---
 
+## Migrasi database 0005 — Statistik pengunjung (OnivLa 4.0, Fase 6)
+
+Migrasi ini **hanya membuat satu tabel baru** `page_views` (jumlah kunjungan per halaman per hari, WIB).
+Tidak ada tabel lama yang diubah. Tanpa cookie dan tanpa menyimpan IP; bot dan Admin Studio tidak dihitung.
+Sebelum dijalankan, situs tetap normal; Ringkasan di Admin Studio menampilkan perintah yang perlu dijalankan.
+
+**Dari HP:** Workers & Pages → **D1** → `onivla-db` → **Console**, jalankan:
+```sql
+CREATE TABLE IF NOT EXISTS page_views (day TEXT NOT NULL, path TEXT NOT NULL, views INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, path));
+```
+Lalu (hanya bila tabel `d1_migrations` ada):
+```sql
+INSERT INTO d1_migrations (name) VALUES ('0005_page_views.sql');
+```
+Periksa `/api/health` → harus berisi `"stats":true` (bisa perlu ±30 detik).
+
+**Dari Termux/komputer:** `npx wrangler d1 migrations apply onivla-db --remote`.
+
+---
+
 ## Persiapan sekali (keduanya)
 
 1. Akun Cloudflare. **R2 harus diaktifkan dulu** di Dashboard → R2 (Cloudflare bisa meminta data

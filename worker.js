@@ -13,6 +13,7 @@
  * Admin (cookie sesi HttpOnly ATAU Authorization: Bearer <ADMIN_TOKEN>):
  *   POST/DELETE/GET /api/admin/session
  *   GET/POST /api/admin/{companies|videos|insights}      PUT|PATCH|DELETE /api/admin/{...}/:id
+ *   GET /api/admin/stats   GET|POST /api/admin/categories   POST /api/hit (statistik kunjungan, tanpa cookie)
  *   POST /api/admin/companies/import  {rows:[...]}  (impor massal, selalu draft)
  *   GET/POST /api/admin/media                             DELETE /api/admin/media/<key>[?force=1]
  */
@@ -22,6 +23,7 @@ import { SPECS, V4_FIELDS, buildRecord, insertRecord, updateRecord, mapCompany, 
 import { SECTORS, SECTOR_BY_SLUG, OWNERSHIP } from "./src/sectors.js";
 import { authenticate, clearFailures, clientIp, isLimited, makeSessionValue, recordFailure, secretConfigured, sessionCookie, tokenMatches } from "./src/auth.js";
 import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js";
+import { recordHit, adminStats, hasStats } from "./src/stats.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
 const VERSION = "4.0.0-dev";
@@ -260,6 +262,32 @@ async function adminApi(request, env, url, path, method) {
 
   if (path === "/api/admin/session" && method === "GET") return json({ ok: true, authenticated: true, via: auth.via });
 
+  if (path === "/api/admin/stats" && method === "GET") return adminStats(env, url);
+
+  // Kategori: daftar per jenis konten + ganti nama / gabungkan / kosongkan (massal).
+  if (path === "/api/admin/categories") {
+    if (method === "GET") {
+      const out = {};
+      for (const t of ["companies", "videos", "insights"]) {
+        const r = await env.DB.prepare(`SELECT category AS name, COUNT(*) AS count, SUM(status='published') AS published FROM ${t} WHERE category <> '' GROUP BY category ORDER BY category COLLATE NOCASE`).all();
+        out[t] = (r.results || []).map((x) => ({ name: x.name, count: Number(x.count) || 0, published: Number(x.published) || 0 }));
+      }
+      return json({ ok: true, data: out });
+    }
+    if (method === "POST") {
+      const b = await bodyJson(request);
+      if (!b || b.tooLarge) return fail("Invalid JSON");
+      const type = b.type, from = cleanText(b.from, 80), to = cleanText(b.to, 80);
+      if (!["companies", "videos", "insights"].includes(type)) return fail("Jenis konten tidak dikenal", 422);
+      if (!from) return fail("Kategori asal wajib diisi", 422);
+      if (!to && type === "companies") return fail("Industri perusahaan wajib diisi; gunakan ganti nama atau gabungkan", 422);
+      if (from === to) return fail("Nama baru sama dengan nama lama", 422);
+      const r = await env.DB.prepare(`UPDATE ${type} SET category = ?, updated_at = CURRENT_TIMESTAMP WHERE category = ?`).bind(to, from).run();
+      return json({ ok: true, changes: (r.meta && r.meta.changes) || 0 });
+    }
+    return fail("Method not allowed", 405);
+  }
+
   if (path === "/api/admin/media") {
     if (method === "GET") return listMedia(env, url);
     if (method === "POST") return uploadMedia(request, env, url);
@@ -363,8 +391,9 @@ async function route(request, env) {
       let db = false;
       try { await env.DB.prepare("SELECT 1").first(); db = true; } catch (e) { console.error("health: db", e); }
       const schema = db ? ((await hasV4(env)) ? 4 : 3) : 0;
-      return json({ ok: true, service: "onivla-api", version: VERSION, db, schema, admin_configured: secretConfigured(env) });
+      return json({ ok: true, service: "onivla-api", version: VERSION, db, schema, stats: db ? await hasStats(env) : false, admin_configured: secretConfigured(env) });
     }
+    if (path === "/api/hit") return method === "POST" ? recordHit(request, env, url) : fail("Method not allowed", 405);
     if (path.startsWith("/api/admin/") || path === "/api/admin") return adminApi(request, env, url, path, method);
     if (method === "GET" || method === "HEAD") {
       const r = await publicApi(env, url, path);

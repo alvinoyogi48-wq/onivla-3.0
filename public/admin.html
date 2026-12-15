@@ -8,18 +8,19 @@
 <meta name="color-scheme" content="dark">
 <title>Admin Studio — OnivLa</title>
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/admin.css">
+<link rel="stylesheet" href="/assets/admin.css?v=4c29b100">
 </head>
 <body>
 <div class="shell">
   <aside class="side" aria-label="Navigasi Admin Studio">
     <a class="brand" href="/" target="_blank" rel="noopener"><span class="brand-mark" aria-hidden="true">O</span><span class="brand-word">OnivLa Studio</span></a>
     <nav id="tabs" class="tabs" role="tablist" aria-label="Bagian">
-      <button role="tab" data-view="overview" aria-selected="true">Ringkasan</button>
-      <button role="tab" data-view="companies" aria-selected="false">Perusahaan</button>
-      <button role="tab" data-view="videos" aria-selected="false">Video</button>
-      <button role="tab" data-view="insights" aria-selected="false">Artikel</button>
-      <button role="tab" data-view="media" aria-selected="false">Gambar &amp; media</button>
+      <button role="tab" data-view="overview" aria-selected="true"><span class="ico" aria-hidden="true">◉</span><span class="lbl">Ringkasan</span></button>
+      <button role="tab" data-view="companies" aria-selected="false"><span class="ico" aria-hidden="true">▦</span><span class="lbl">Perusahaan</span></button>
+      <button role="tab" data-view="videos" aria-selected="false"><span class="ico" aria-hidden="true">▶</span><span class="lbl">Video</span></button>
+      <button role="tab" data-view="insights" aria-selected="false"><span class="ico" aria-hidden="true">✎</span><span class="lbl">Artikel</span></button>
+      <button role="tab" data-view="categories" aria-selected="false"><span class="ico" aria-hidden="true">#</span><span class="lbl">Kategori</span></button>
+      <button role="tab" data-view="media" aria-selected="false"><span class="ico" aria-hidden="true">▣</span><span class="lbl">Media<span class="lg"> &amp; gambar</span></span></button>
     </nav>
     <div class="side-foot"><a class="btn ghost sm" href="/" target="_blank" rel="noopener">Lihat situs ↗</a><button class="btn ghost sm" id="logout" type="button" hidden>Keluar</button></div>
   </aside>
@@ -50,6 +51,6 @@
 </dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="/assets/admin.js" defer></script>
+<script src="/assets/admin.js?v=999f8862" defer></script>
 </body>
 </html>
