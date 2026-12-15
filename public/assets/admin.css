@@ -238,3 +238,4 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 .compact-4{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.compact-4 .stat{padding:10px 8px}.compact-4 .stat b{font-size:1.35rem}.compact-4 .stat small{font-size:.62rem}.compact-4 .stat span:empty{display:none}
 .stats-panel .cols{height:110px}
 .stats-3 .stat{padding:12px 10px;min-width:0}.stats-3 .stat small{font-size:.62rem;overflow:hidden;text-overflow:ellipsis}
+.auto-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}.auto-line span{flex:1 1 200px}

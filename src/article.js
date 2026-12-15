@@ -1,5 +1,5 @@
 // Draft artikel otomatis dari video YouTube (Workers AI, binding "AI" di wrangler.toml).
-// Prinsip: SELALU draft (tidak pernah terbit sendiri), bahan HANYA deskripsi video + profil perusahaan
+// Prinsip: artikel SELALU dibuat sebagai draft; hanya terbit sendiri lewat growth.js bila lolos semua cek Tedy. Bahan HANYA deskripsi video + profil perusahaan
 // yang bersumber, dan setiap angka yang tidak ada di bahan ditandai untuk diperiksa admin.
 import { cleanText, slug, readSources } from "./util.js";
 
@@ -134,4 +134,28 @@ export async function draftArticle(env, videoId) {
   await env.DB.prepare("INSERT INTO insights (id, title, summary, body, category, company, cover_url, source, sources, published_at, status) VALUES (?,?,?,?,?,?,?,?,?,?, 'draft')")
     .bind(id, title, summary, body, cleanText(company.category || video.category, 80), company.name, "", "", JSON.stringify(allSources), "").run();
   return { id, title, video: video.id, unverified: unverifiedNumbers(`${title}\n${summary}\n${body}`, material) };
+}
+
+/** Draft artikel dari profil perusahaan yang SUDAH TERBIT (Bagong, otomatis harian). Bahan hanya profil bersumber. */
+export async function draftCompanyArticle(env, companyId) {
+  if (!env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI belum aktif (binding AI di wrangler.toml)");
+  const company = await env.DB.prepare("SELECT * FROM companies WHERE id=? AND status='published'").bind(companyId).first();
+  if (!company) throw new Error("Profil terbit tidak ditemukan");
+  const sources = readSources(company.sources).filter((s) => /^https:\/\//.test(s.url || ""));
+  if (!sources.length) throw new Error(`Profil ${company.name} belum punya sumber`);
+  const material = buildMaterial({}, company);
+  if (material.length < 400) throw new Error(`Profil ${company.name} terlalu tipis untuk artikel`);
+  const j = await askJson(env, SYSTEM + "\nSudut artikel: jelaskan bagaimana perusahaan ini menghasilkan uang dan apa yang bisa dipelajari pelajar dari perjalanannya. Judul dalam Bahasa Indonesia.",
+    `BAHAN:\n\n${material}`, { max: 2200, temperature: 0.4, schema: SCHEMA_ARTICLE });
+  if (!j.title || !j.body) throw new Error("Jawaban AI tidak lengkap (judul/isi kosong)");
+  const title = cleanText(fixBrand(j.title).replace(/[\p{Extended_Pictographic}️]/gu, "").replace(/\s+/g, " "), 180);
+  const body = cleanText(tidyBody(j.body), 20000);
+  const summary = cleanText(fixBrand(j.summary || ""), 400);
+  if (body.length < 300) throw new Error("Draft AI terlalu pendek");
+  const base = slug(title) || slug(company.name) || "artikel";
+  let id = RESERVED.has(base) ? base + "-artikel" : base;
+  for (let n = 2; await env.DB.prepare("SELECT 1 FROM insights WHERE id=?").bind(id).first(); n++) id = `${base}-${n}`;
+  await env.DB.prepare("INSERT INTO insights (id, title, summary, body, category, company, cover_url, source, sources, published_at, status) VALUES (?,?,?,?,?,?,?,?,?,?, 'draft')")
+    .bind(id, title, summary, body, cleanText(company.category, 80), company.name, "", "", JSON.stringify(sources), "").run();
+  return { id, title, company: company.name, unverified: unverifiedNumbers(`${title}\n${summary}\n${body}`, material) };
 }

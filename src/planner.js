@@ -188,7 +188,7 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
 
 // ---------- Riset otomatis: Perencana mengisi antrean Periset tiap Senin ----------
 export const SETTINGS_KEY = "_system/kantor-settings.json";
-export const readSettings = async (env) => ({ auto_research: true, auto_max: 2, auto_scripts: true, ...(await readJson(env, SETTINGS_KEY, {})) });
+export const readSettings = async (env) => ({ auto_research: true, auto_max: 2, auto_scripts: true, auto_publish: true, auto_articles: true, research_daily: 2, ...(await readJson(env, SETTINGS_KEY, {})) });
 const LISTED_CAT = "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia";
 
 /** Perusahaan tercatat BEI di Wikipedia Indonesia + jumlah pembaca 30 hari. Tiap minggu mulai dari huruf berbeda (bergilir).
@@ -291,7 +291,7 @@ export async function refreshWikiSnapshot(env, { now = Date.now(), pages = 2 } =
 }
 
 /** Isi antrean Periset otomatis (maks. `max`): induk usaha tanpa profil dan perusahaan BEI yang ramai dibaca, bergantian. */
-export async function autoQueue(env, { max, now = Date.now(), force = false, dry = false, diag = {} } = {}) {
+export async function autoQueue(env, { max, now = Date.now(), force = false, dry = false, quiet = false, diag = {} } = {}) {
   const st = await readSettings(env);
   if (!st.auto_research && !force) return [];
   const limit = Math.max(1, Math.min(5, Number(max || st.auto_max) || 2));
@@ -318,6 +318,7 @@ export async function autoQueue(env, { max, now = Date.now(), force = false, dry
   }
   if (dry) return added;
   await writeJson(env, SETTINGS_KEY, { ...st, last_auto: { at: new Date(now).toISOString(), added } });
+  if (quiet && !added.length) return added;
   await logActivity(env, "perencana", added.length ? `Menambahkan ke antrean Periset: ${added.map((x) => `${x.name} (${x.reason})`).join("; ")}.` : "Tidak ada perusahaan baru untuk antrean Periset minggu ini.");
   return added;
 }
@@ -378,6 +379,9 @@ export async function plannerAdmin(request, env, path) {
       const st = await readSettings(env);
       if (typeof b.auto_research === "boolean") st.auto_research = b.auto_research;
       if (typeof b.auto_scripts === "boolean") st.auto_scripts = b.auto_scripts;
+      if (typeof b.auto_publish === "boolean") st.auto_publish = b.auto_publish;
+      if (typeof b.auto_articles === "boolean") st.auto_articles = b.auto_articles;
+      if ([1, 2, 3].includes(Number(b.research_daily))) st.research_daily = Number(b.research_daily);
       await writeJson(env, SETTINGS_KEY, st);
       return json({ ok: true, data: st });
     }

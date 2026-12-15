@@ -487,11 +487,13 @@
     const roomFold = h("details", { class: "fold room-fold", open: localStorage.getItem("onivla-room") === "0" ? null : true,
       ontoggle: (e) => localStorage.setItem("onivla-room", e.target.open ? "1" : "0") }, h("summary", { text: "Ruang kantor — 5 karyawan" }), roomBox);
     const tools = h("details", { class: "fold" }, h("summary", { text: "Laporan, aktivitas & alat manual" }), repBox, logBox, ...agentTools());
-    view().replaceChildren(head, inBox, ideaBox, scriptBox, qBox, roomFold, tools);
+    const growBox = h("details", { class: "fold grow-fold" }, h("summary", { text: "Pertumbuhan otomatis" }));
+    view().replaceChildren(head, inBox, growBox, ideaBox, scriptBox, qBox, roomFold, tools);
     let d;
     try { d = (await api("/api/admin/kantor")).data; } catch (e) { inBox.replaceChildren(h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "err", text: e.message })); return; }
 
     officeView(roomBox, d);
+    growthView(growBox, d);
     ideasView(ideaBox, d);
     scriptsView(scriptBox, d);
 
@@ -532,7 +534,7 @@
         h("div", {}, h("span", { class: "tag-type", text: TYPE_LABEL[it.type] }), " ", h("b", { text: it.title }),
           h("p", { class: "muted small", text: `oleh ${it.by}${it.created_at ? " · " + ago(it.created_at) : ""}` }),
           it.unverified && it.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di sumber): ${it.unverified.join(", ")}` }) : null,
-          checkView(it)),
+          checkView(it), autoLine(it)),
         h("div", { class: "acts" },
           h("button", { class: "btn ghost sm", type: "button", text: "Periksa", onclick: () => openItem(it) }),
           it.type !== "videos" ? h("button", { class: "btn ghost sm", type: "button", text: it.check ? "Cek fakta ulang" : "Cek fakta", onclick: (e) => runCheck(it, e.target) }) : null,
@@ -549,7 +551,7 @@
     qRun.onclick = async () => { busy(qRun, true); try { const r = (await api("/api/admin/kantor/research-next", "POST")).data; await loadAll(); toast(r.length ? (r[0].ok ? `Draft profil dibuat: ${r[0].name}` : `Gagal: ${r[0].error}`) : "Antrean kosong."); renderKantor(); } catch (e) { toast(e.message); busy(qRun, false, "Riset 1 sekarang"); } };
     const QSTAT = { antre: "draft", selesai: "published", gagal: "archived" };
     qBox.replaceChildren(...[h("h3", { text: "Antrean Periset" }),
-      h("p", { class: "muted small", text: "Pragos meriset 1 nama tiap hari 09.17 WIB (Senin 2); Tedy langsung mengecek drafnya." }),
+      h("p", { class: "muted small", text: `Pragos meriset ${(d.settings && d.settings.research_daily) || 2} nama tiap hari 09.17 WIB; antrean kurang diisi Giman otomatis; Tedy langsung mengecek drafnya.` }),
       h("div", { class: "toolbar" }, qName, qAdd, d.queue.some((x) => x.status === "antre") ? qRun : null),
       d.suggestions.length ? h("div", {}, h("p", { class: "small", text: "Usulan Perencana (induk usaha yang belum punya profil):" }),
         h("div", { class: "team" }, ...d.suggestions.map((x) => h("button", { class: "chip chip-btn", type: "button", text: "+ " + x.name, title: x.reason, onclick: (e) => addQ(x.name, e.target) })))) : null,
@@ -733,6 +735,37 @@
   }
 
   // ---------- Riset otomatis (Giman mengisi antrean) ----------
+  // ---------- Pertumbuhan otomatis ----------
+  const left = (iso) => { const m = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 60000)); return m >= 90 ? `±${Math.round(m / 60)} jam` : `${m} menit`; };
+  function autoLine(it) {
+    const a = it.auto; if (!a) return null;
+    const hold = (on, label) => h("button", { class: "btn ghost sm", type: "button", text: label, onclick: async (e) => {
+      e.target.disabled = true;
+      try { await api("/api/admin/kantor/hold", "POST", { type: it.type, id: it.id, hold: on }); toast(on ? "Ditahan: tidak akan terbit otomatis." : "Tahanan dilepas."); renderKantor(); } catch (er) { toast(er.message); e.target.disabled = false; } } });
+    if (a.state === "tunggu") return h("div", { class: "auto-line" }, h("span", { class: "small ok-text", text: `⏱ Terbit otomatis ${Date.parse(a.at) <= Date.now() ? "pada putaran jam berikutnya" : left(a.at) + " lagi"} (lolos semua cek Tedy).` }), hold(true, "Tahan"));
+    if (a.state === "ditahan") return h("div", { class: "auto-line" }, h("span", { class: "small warn-text", text: "⏸ Ditahan: tidak terbit otomatis." }), hold(false, "Lepas tahan"));
+    return h("p", { class: "muted small", text: `Tidak terbit otomatis: ${a.reason}.` });
+  }
+  function growthView(box, d) {
+    const st = d.settings || {};
+    const set = (body, msg) => async (e) => { e.target.disabled = true; try { await api("/api/admin/kantor/settings", "POST", body); toast(msg); renderKantor(); } catch (er) { toast(er.message); e.target.disabled = false; } };
+    const row = (on, title, desc, key) => h("div", { class: "cat-row" }, h("div", {}, h("b", { text: title }), " ", h("span", { class: "badge " + (on ? "published" : "archived"), text: on ? "aktif" : "mati" }), h("p", { class: "muted small", text: desc })),
+      h("button", { class: "btn ghost sm", type: "button", text: on ? "Matikan" : "Nyalakan", onclick: set({ [key]: !on }, on ? `${title} dimatikan.` : `${title} dinyalakan.`) }));
+    const daily = Number(st.research_daily) || 2;
+    const perDay = h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Riset Pragos per hari" }), h("p", { class: "muted small", text: "Nama perusahaan yang diriset tiap pagi 09.17 WIB. Antrean kurang diisi Giman dari Wikipedia." })),
+      h("div", { class: "acts" }, ...[1, 2, 3].map((n) => h("button", { class: n === daily ? "btn sm" : "btn ghost sm", type: "button", text: String(n), "aria-pressed": String(n === daily), onclick: set({ research_daily: n }, `Pragos meriset ${n} nama per hari.`) }))));
+    const art = h("button", { class: "btn ghost sm", type: "button", text: "Tulis 1 artikel sekarang", onclick: async (e) => {
+      busy(e.target, true);
+      try { const r = (await api("/api/admin/kantor/auto-articles", "POST", {})).data; toast(r.length ? (r[0].error ? `Gagal: ${r[0].error}` : `Draft artikel: ${r[0].title}`) : "Semua profil terbit sudah punya artikel."); await loadAll(); renderKantor(); }
+      catch (er) { toast(er.message); busy(e.target, false, "Tulis 1 artikel sekarang"); } } });
+    const on = st.auto_publish !== false;
+    box.querySelector("summary").textContent = `Pertumbuhan otomatis — ${on ? "terbit otomatis aktif" : "terbit otomatis mati"}, riset ${daily}/hari`;
+    box.append(h("div", { class: "cat-list" },
+      row(on, "Terbit otomatis 24 jam", "Draft buatan Pragos/Bagong yang lolos semua cek Tedy (fakta dan format) terbit sendiri 24 jam setelah lolos. Tekan Tahan di Kotak Persetujuan untuk mencegah. Draft manual dan yang bermasalah tidak pernah terbit sendiri.", "auto_publish"),
+      row(st.auto_articles !== false, "Artikel dari profil", "Bagong menulis 1 draft artikel tiap hari 10.17 WIB dari profil terbit yang belum punya artikel; Tedy langsung mengecek.", "auto_articles"),
+      perDay), h("div", { class: "toolbar" }, art));
+  }
+
   function autoView(d) {
     const st = d.settings || { auto_research: true, auto_max: 2 }, on = st.auto_research !== false;
     const toggle = h("button", { class: on ? "btn ghost sm" : "btn sm", type: "button", text: on ? "Matikan riset otomatis" : "Nyalakan riset otomatis", onclick: async (e) => {
@@ -744,7 +777,7 @@
       catch (er) { toast(er.message); busy(e.target, false, "Isi antrean sekarang"); } } });
     const last = st.last_auto ? h("p", { class: "muted small", text: `Terakhir ${ago(st.last_auto.at)}: ${st.last_auto.added.length ? st.last_auto.added.map((x) => `${x.name} (${x.reason})`).join("; ") : "tidak ada yang baru"}.` }) : null;
     return h("div", { class: "auto-box" }, ...[
-      h("p", { class: "small " + (on ? "ok-text" : "muted"), text: on ? `✓ Riset otomatis menyala: tiap Senin 08.17 WIB Giman memasukkan ${st.auto_max || 2} perusahaan (induk usaha tanpa profil dan perusahaan BEI yang ramai dibaca di Wikipedia), lalu Pragos meriset tiap hari pukul 09.17 WIB (1 nama per hari, Senin 2) dan Tedy langsung mengecek draftnya.` : "Riset otomatis mati: antrean hanya diisi manual. Pragos tetap mengerjakan antrean tiap hari pukul 09.17 WIB." }),
+      h("p", { class: "small " + (on ? "ok-text" : "muted"), text: on ? `✓ Riset otomatis menyala: tiap Senin 08.17 WIB Giman memasukkan ${st.auto_max || 2} perusahaan (induk usaha tanpa profil dan perusahaan BEI yang ramai dibaca di Wikipedia), lalu Pragos meriset tiap hari pukul 09.17 WIB (${st.research_daily || 2} nama per hari; antrean kurang diisi ulang otomatis) dan Tedy langsung mengecek draftnya.` : "Riset otomatis mati: antrean hanya diisi manual. Pragos tetap mengerjakan antrean tiap hari pukul 09.17 WIB." }),
       last, h("div", { class: "toolbar" }, toggle, now)].filter(Boolean));
   }
 

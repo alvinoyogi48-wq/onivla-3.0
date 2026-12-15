@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.7"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.8"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -995,7 +995,9 @@ test("Kantor tahap 2: antrean Periset (Wikipedia + Wikidata) dan Pemeriksa fakta
     k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
     assert.deepEqual(k.queue.map((x) => x.status), ["antre", "antre"]); assert.deepEqual(k.suggestions, [], "usulan hilang setelah diantrekan");
 
-    // Periset harian 09.17 WIB: Selasa hanya 1 nama
+    // Periset harian 09.17 WIB: diatur 1 nama per hari (bawaan 2)
+    assert.equal((await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data.settings.research_daily, 2);
+    await post(env, "/api/admin/kantor/settings", { research_daily: 1 });
     const jt = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-15T02:17:00Z") }, env, { waitUntil: (p) => jt.push(p) }); await jt[0];
     k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
     assert.deepEqual(k.queue.map((x) => x.status).sort(), ["antre", "selesai"], "1 nama per hari");
@@ -1569,4 +1571,65 @@ test("Kantor AI publik: /api/kantor hanya data aman (tanpa draft, log mentah, na
   const admin = readFileSync(join(ROOT, "public/admin.html"), "utf8");
   assert.ok(admin.indexOf("office.js?v=") > 0 && admin.indexOf("office.js?v=") < admin.indexOf("admin.js?v="));
   assert.match(await (await call(env, "/sitemap.xml")).text(), /\/kantor<\/loc>/);
+});
+
+test("Pertumbuhan otomatis: terbit 24 jam bila lolos semua cek Tedy (hanya buatan AI, bisa ditahan), artikel dari profil, riset per hari", async () => {
+  const worker = (await import("../worker.js")).default;
+  const { autoPublish, autoArticles } = await import("../src/growth.js");
+  const reply = { title: "Bagaimana Maju Jaya Menghasilkan Uang", summary: "Ringkasan Maju Jaya.", body: "## Awal\n\n" + "Maju Jaya adalah perusahaan ritel yang melayani pelanggan di banyak kota. ".repeat(8) + "\n\n## Model bisnis\n\nPenjualan barang kebutuhan harian." };
+  const AI = { run: async () => ({ response: JSON.stringify(reply) }) };
+  const env = createEnv({ AI });
+  const mk = async (b) => (await j(await post(env, "/api/admin/companies", { category: "Ritel", description: "Perusahaan ritel di Indonesia yang melayani pelanggan.", story: "Perusahaan ini berawal dari satu toko kecil lalu berkembang menjadi jaringan ritel. ".repeat(6), sources: SRC, ...b }))).id;
+  const ai1 = await mk({ name: "AI Lolos" }), ai2 = await mk({ name: "AI Ditahan" }), ai3 = await mk({ name: "AI Bermasalah" }), ai4 = await mk({ name: "AI Diubah" }), man = await mk({ name: "Manual Lolos" });
+  const row = (id) => env.DB.raw.prepare("SELECT * FROM companies WHERE id=?").get(id);
+  const now = new Date().toISOString();
+  await env.MEDIA.put("_system/kantor-log.json", JSON.stringify([ai1, ai2, ai3, ai4].map((id) => ({ at: now, agent: "periset", text: "Draft profil", ref: { type: "companies", id } }))));
+  const ok = (id, extra = {}) => ({ verdict: "lolos", issues: [], numbers: [], format: [], at: now, updated_at: row(id).updated_at || row(id).created_at, ...extra });
+  await env.MEDIA.put("_system/kantor-checks.json", JSON.stringify({ [`companies:${ai1}`]: ok(ai1), [`companies:${ai2}`]: ok(ai2), [`companies:${ai3}`]: ok(ai3, { verdict: "perlu dicek" }),
+    [`companies:${ai4}`]: ok(ai4, { updated_at: "2000-01-01 00:00:00" }), [`companies:${man}`]: ok(man) }));
+  assert.equal((await call(env, "/api/admin/kantor/hold", { method: "POST", body: { type: "companies", id: ai2, hold: true } })).status, 401);
+  assert.equal((await j(await post(env, "/api/admin/kantor/hold", { type: "companies", id: ai2, hold: true }))).data.held, true);
+
+  // Kotak Persetujuan menunjukkan status terbit otomatis
+  const k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+  const st = Object.fromEntries(k.inbox.map((x) => [x.title, x.auto.state]));
+  assert.deepEqual(st, { "AI Lolos": "tunggu", "AI Ditahan": "ditahan", "AI Bermasalah": "tidak", "AI Diubah": "tidak", "Manual Lolos": "tidak" });
+  assert.match(k.inbox.find((x) => x.title === "Manual Lolos").auto.reason, /manual/);
+  assert.deepEqual([k.settings.auto_publish, k.settings.auto_articles, k.settings.research_daily], [true, true, 2]);
+
+  // Belum 24 jam: tidak ada yang terbit
+  assert.deepEqual(await autoPublish(env, { now: Date.now() + 3600e3 }), []);
+  // Setelah 24 jam lewat cron: hanya "AI Lolos"
+  const t = new Date(Date.now() + 26 * 3600e3); t.setUTCHours(5, 17, 0, 0); if (t - Date.now() < 25 * 3600e3) t.setUTCDate(t.getUTCDate() + 1);
+  const jobs = []; await worker.scheduled({ scheduledTime: +t }, env, { waitUntil: (p) => jobs.push(p) }); await jobs[0];
+  const status = (id) => row(id).status;
+  assert.deepEqual([ai1, ai2, ai3, ai4, man].map(status), ["published", "draft", "draft", "draft", "draft"]);
+  const log = JSON.parse(await new Response((await env.MEDIA.get("_system/kantor-log.json")).body).text());
+  assert.ok(log.some((e) => e.auto_publish && e.ref.id === ai1 && /Terbit otomatis "AI Lolos"/.test(e.text)));
+  // Lepas tahan → ikut terbit; dimatikan → tidak
+  await post(env, "/api/admin/kantor/hold", { type: "companies", id: ai2, hold: false });
+  await post(env, "/api/admin/kantor/settings", { auto_publish: false });
+  const j2 = []; await worker.scheduled({ scheduledTime: +t + 3600e3 }, env, { waitUntil: (p) => j2.push(p) }); await j2[0];
+  assert.equal(status(ai2), "draft", "dimatikan");
+  assert.deepEqual((await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data.inbox.find((x) => x.title === "AI Ditahan").auto.state, "tidak");
+  await post(env, "/api/admin/kantor/settings", { auto_publish: true, research_daily: 3 });
+  assert.deepEqual((await autoPublish(env, { now: +t })).map((x) => x.title), ["AI Ditahan"]);
+  assert.equal((await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data.settings.research_daily, 3);
+  await post(env, "/api/admin/kantor/settings", { research_daily: 9 });
+  assert.equal((await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data.settings.research_daily, 3, "nilai tidak valid diabaikan");
+
+  // Bagong: artikel dari profil terbit tanpa artikel → draft bersumber, tidak diulang
+  const realFetch = globalThis.fetch; globalThis.fetch = async () => new Response("", { status: 404 });
+  try {
+    const a = await autoArticles(env, { max: 1 });
+    assert.equal(a.length, 1); assert.ok(!a[0].error, a[0].error);
+    const ins = env.DB.raw.prepare("SELECT * FROM insights WHERE id=?").get(a[0].id);
+    assert.deepEqual([ins.status, ins.title, JSON.parse(ins.sources).length >= 1], ["draft", "Bagaimana Maju Jaya Menghasilkan Uang", true]);
+    assert.ok(["AI Lolos", "AI Ditahan"].includes(ins.company));
+    const b = await autoArticles(env, { max: 5 });
+    assert.equal(b.length, 1, "profil kedua dapat artikel; yang pertama tidak diulang");
+    assert.deepEqual(await autoArticles(env, { max: 5 }), [], "semua profil terbit sudah punya artikel");
+    const lg = JSON.parse(await new Response((await env.MEDIA.get("_system/kantor-log.json")).body).text());
+    assert.ok(lg.some((e) => e.agent === "penulis" && e.ref && e.ref.type === "insights" && /dari profil/.test(e.text)));
+  } finally { globalThis.fetch = realFetch; }
 });

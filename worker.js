@@ -27,7 +27,9 @@ import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js"
 import { recordHit, adminStats, hasStats } from "./src/stats.js";
 import { researchCompany, socialCopy } from "./src/agents.js";
 import { kantorAdmin, kantorPublic, buildReport, isWeeklySlot } from "./src/kantor.js";
-import { plannerAdmin, buildIdeas, autoQueue, autoScripts, refreshWikiSnapshot } from "./src/planner.js";
+import { plannerAdmin, buildIdeas, autoQueue, autoScripts, refreshWikiSnapshot, readSettings } from "./src/planner.js";
+import { autoPublish, autoArticles, holdAdmin } from "./src/growth.js";
+import { readQueue } from "./src/agents.js";
 import { whatsappAdmin, sendWeeklyWhatsApp, waConfigured } from "./src/notify.js";
 import { ttsAdmin } from "./src/tts.js";
 import { siteOpsAdmin, backupDatabase, isMonthlySlot, serveGoogleVerification } from "./src/siteops.js";
@@ -36,7 +38,7 @@ import { queueEdit, runResearchQueue } from "./src/agents.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.7";
+const VERSION = "4.0.8";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -307,6 +309,8 @@ async function adminApi(request, env, url, path, method) {
 
   if (path === "/api/admin/stats" && method === "GET") return adminStats(env, url);
   if (path === "/api/admin/kantor" || path === "/api/admin/kantor/report") return kantorAdmin(request, env, path);
+  if (path === "/api/admin/kantor/hold") return holdAdmin(request, env);
+  if (path === "/api/admin/kantor/auto-articles" && method === "POST") return json({ ok: true, data: await autoArticles(env, { max: 1 }) });
   if (path === "/api/admin/kantor/whatsapp") return whatsappAdmin(request, env);
   if (path === "/api/admin/kantor/tts" || path === "/api/admin/kantor/audio") return ttsAdmin(request, env, path, url);
   if (path === "/api/admin/backup" || path === "/api/admin/backup/file" || path === "/api/admin/site") return siteOpsAdmin(request, env, path, url);
@@ -521,6 +525,10 @@ export default {
       try { await refreshWikiSnapshot(env, { now: at }); } catch (e) { console.error("pantauan wikipedia", e); }
       // Pemeriksa fakta: 1 draft per jam (yang belum dicek / berubah sejak dicek).
       try { await factCheckPending(env, { max: 1 }); } catch (e) { console.error("cek fakta", e); }
+      const st = await readSettings(env).catch(() => ({}));
+      const v4 = await hasV4(env).catch(() => false);
+      // Terbit otomatis: draft buatan AI yang lolos semua cek Tedy, 24 jam setelah lolos (kecuali ditahan).
+      try { await autoPublish(env, { now: at, enabled: st.auto_publish !== false, cols: { companies: writableCols("companies", v4), insights: writableCols("insights", v4) } }); } catch (e) { console.error("terbit otomatis", e); }
       // Perencana: laporan mingguan + ide konten + isi antrean Periset, Senin 08.17 WIB. Periset: Senin 09.17 WIB (2 nama dari antrean).
       if (isWeeklySlot(at)) {
         try { await buildReport(env, { trigger: "cron" }); } catch (e) { console.error("laporan mingguan", e); }
@@ -531,8 +539,17 @@ export default {
       }
       // Cadangan database D1 → R2: tiap tanggal 1, 09.17 WIB.
       if (isMonthlySlot(at)) { try { await backupDatabase(env, { trigger: "cron", now: at }); } catch (e) { console.error("cadangan", e); } }
-      // Periset: tiap hari 09.17 WIB, 1 nama dari antrean (Senin 2 nama, setelah Giman mengisi antrean).
-      if (new Date(at).getUTCHours() === 2) { try { await runResearchQueue(env, { max: isWeeklySlot(at - 3600e3) ? 2 : 1, cols: writableCols("companies", await hasV4(env)) }); } catch (e) { console.error("periset", e); } }
+      // Periset: tiap hari 09.17 WIB, research_daily nama (bawaan 2). Antrean kurang → Giman mengisi ulang dulu.
+      if (new Date(at).getUTCHours() === 2) {
+        const daily = Math.max(1, Math.min(3, Number(st.research_daily) || 2));
+        try {
+          const waiting = ((await readQueue(env)).items || []).filter((x) => x.status === "antre").length;
+          if (waiting < daily && st.auto_research !== false) await autoQueue(env, { now: at, max: daily - waiting, quiet: true });
+        } catch (e) { console.error("isi antrean harian", e); }
+        try { await runResearchQueue(env, { max: daily, cols: writableCols("companies", v4) }); } catch (e) { console.error("periset", e); }
+      }
+      // Bagong: tiap hari 10.17 WIB, 1 draft artikel dari profil terbit yang belum punya artikel.
+      if (new Date(at).getUTCHours() === 3 && st.auto_articles !== false) { try { await autoArticles(env, { max: 1 }); } catch (e) { console.error("artikel otomatis", e); } }
       return r;
     })());
   },

@@ -1,5 +1,6 @@
 // Kantor AI OnivLa — 5 karyawan AI, Kotak Persetujuan, dan laporan mingguan.
 import { elevenNarration } from "./narration.js";
+import { autoState, makers, readHolds } from "./growth.js";
 // Semua data kantor disimpan di R2 (_system/…, tidak dapat diakses publik): tidak perlu migrasi D1.
 // Karyawan AI tidak menerbitkan apa pun; hasil kerja masuk Kotak Persetujuan (status draft).
 import { json, fail, cleanText } from "./util.js";
@@ -45,7 +46,8 @@ export async function logActivity(env, agent, text, ref = null, extra = {}) {
 }
 
 /** Kotak Persetujuan: semua draft (perusahaan, video, artikel), terbaru dulu, dengan asal (karyawan AI / manual). */
-async function inbox(env, log, ytState, checks = {}) {
+async function inbox(env, log, ytState, checks = {}, auto = null) {
+  const made = auto ? makers(log) : null;
   const origin = new Map();
   // Asal = catatan PERTAMA yang membuat item (cek fakta dan tautan bukan pembuat).
   for (const e of log) if (e.ref && !["pemeriksa"].includes(e.agent) && !origin.has(`${e.ref.type}:${e.ref.id}`)) origin.set(`${e.ref.type}:${e.ref.id}`, e);
@@ -59,7 +61,8 @@ async function inbox(env, log, ytState, checks = {}) {
       if (type === "insights") { const a = Object.values(arts).find((x) => x.id === r.id); if (a) unverified = a.unverified || unverified; }
       const ck = checks[`${type}:${r.id}`];
       const check = ck ? { verdict: ck.verdict, issues: ck.issues || [], numbers: ck.numbers || [], format: ck.format || [], at: ck.at, stale: ck.updated_at !== (r.updated_at || r.created_at || ""), failed: ck.failed || [] } : null;
-      items.push({ type, id: r.id, title: r.title, created_at: r.created_at, by: o ? (AGENTS[o.agent] || o.agent) : "Manual", note: o?.text || "", unverified, check });
+      const au = auto ? autoState(type, r, ck, made.get(`${type}:${r.id}`), !!auto.holds[`${type}:${r.id}`], auto.enabled) : null;
+      items.push({ type, id: r.id, title: r.title, created_at: r.created_at, by: o ? (AGENTS[o.agent] || o.agent) : "Manual", note: o?.text || "", unverified, check, ...(au ? { auto: au } : {}) });
     }
   }
   return items.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -184,7 +187,7 @@ export async function kantorAdmin(request, env, path) {
   if (path === "/api/admin/kantor" && request.method === "GET") {
     const [log, yt, rep, queue, checks, ideas, scripts, waLast, settings] = await Promise.all([readJson(env, LOG_KEY, []), readJson(env, YT_KEY, {}), readJson(env, REPORT_KEY, { latest: null, history: [] }),
       readJson(env, QUEUE_KEY, { items: [] }), readJson(env, CHECK_KEY, {}), readJson(env, IDEAS_KEY, { at: null, ideas: [] }), readJson(env, SCRIPTS_KEY, []), readJson(env, "_system/kantor-wa.json", null), readJson(env, "_system/kantor-settings.json", {})]);
-    const items = await inbox(env, log, yt, checks);
+    const items = await inbox(env, log, yt, checks, { holds: await readHolds(env), enabled: settings.auto_publish !== false });
     const unchecked = items.filter((x) => x.type !== "videos" && (!x.check || x.check.stale)).length;
     // Ide "profil" yang perusahaannya kini sudah punya profil → tandai "sudah ada" (bukan tugas lagi).
     for (const it of ideas.ideas || []) {
@@ -194,7 +197,7 @@ export async function kantorAdmin(request, env, path) {
     const tasks = { perencana: freshIdeas.length, periset: (queue.items || []).filter((x) => x.status === "antre").length, pemeriksa: unchecked };
     return json({ ok: true, data: { inbox: items, log: log.slice(-40).reverse(), report: rep.latest, history: rep.history || [], agents: AGENTS, ai: !!env.AI,
       desks: deskStatus(log, Date.now(), tasks), ideas, scripts: scripts.slice(-10).reverse().map((x) => ({ ...x, eleven: x.eleven || elevenNarration(x) })), wa: { configured: !!(env.WA_PHONE && env.WA_APIKEY), last: waLast },
-      settings: { auto_research: true, auto_max: 2, auto_scripts: true, ...settings },
+      settings: { auto_research: true, auto_max: 2, auto_scripts: true, auto_publish: true, auto_articles: true, research_daily: 2, ...settings },
       tts: await (async () => { const t = await readJson(env, "_system/tts-settings.json", {}); const m = new Date().toISOString().slice(0, 7);
         return { configured: !!env.ELEVENLABS_API_KEY, voice_id: t.voice_id || "", auto_audio: t.auto_audio !== false, monthly_limit: t.monthly_limit || 9000, used: t.used && t.used.month === m ? t.used.chars : 0 }; })(),
       queue: (queue.items || []).slice().reverse(), suggestions: await suggestions(env, queue.items || []) } });
@@ -226,7 +229,7 @@ export async function kantorPublic(env, now = Date.now()) {
     const row = await env.DB.prepare(`SELECT ${col} AS title FROM ${e.ref.type} WHERE id=? AND status='published'`).bind(e.ref.id).first().catch(() => null);
     if (!row) continue;
     const key = deskOf(e.agent);
-    activity.push({ at: e.at, desk: key, name: DESKS[key].name, verb: PUBLIC_VERB[key], title: cleanText(row.title, 140), url: PUBLIC_PATH[e.ref.type] + encodeURIComponent(e.ref.id) });
+    activity.push({ at: e.at, desk: key, name: DESKS[key].name, verb: e.auto_publish ? "meloloskan dan menerbitkan" : PUBLIC_VERB[key], title: cleanText(row.title, 140), url: PUBLIC_PATH[e.ref.type] + encodeURIComponent(e.ref.id) });
     if (activity.length >= 8) break;
   }
   const n = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM companies WHERE status='published') AS companies,

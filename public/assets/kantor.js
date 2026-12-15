@@ -6,8 +6,8 @@
   const DESC = {
     perencana: "Mencari perusahaan yang sedang ramai dan menyusun ide konten mingguan.",
     periset: "Menyusun draft profil perusahaan dari Wikipedia dan situs resmi, lengkap dengan sumber.",
-    pemeriksa: "Mengecek fakta, angka, dan sumber sebelum draft diajukan ke Alvino.",
-    penulis: "Menulis artikel dan naskah video pendek dari profil yang sudah terbit.",
+    pemeriksa: "Mengecek fakta, angka, dan sumber setiap draft; hanya yang lolos semua cek boleh terbit otomatis.",
+    penulis: "Menulis 1 artikel per hari dari profil yang sudah terbit, plus naskah video pendek.",
     sosmed: "Memantau YouTube tiap jam dan memasang video baru ke OnivLa Originals.",
   };
   const ago = (s) => {
