@@ -29,13 +29,28 @@ export function buildMaterial(video, company) {
   return rows.filter(([, v]) => cleanText(v, 9000)).map(([k, v]) => `${k}:\n${cleanText(v, 9000)}`).join("\n\n");
 }
 
-/** Ambil objek JSON pertama dari jawaban model (toleran terhadap teks/kode pembungkus). */
+/** Escape karakter kendali (baris baru, tab) yang ditulis mentah di dalam string JSON oleh model. */
+function escapeRawControls(s) {
+  let out = "", inStr = false, esc = false;
+  for (const ch of s) {
+    if (inStr) {
+      if (esc) { esc = false; out += ch; continue; }
+      if (ch === "\\") { esc = true; out += ch; continue; }
+      if (ch === '"') inStr = false;
+      out += ch === "\n" ? "\\n" : ch === "\r" ? "" : ch === "\t" ? "\\t" : ch;
+    } else { if (ch === '"') inStr = true; out += ch; }
+  }
+  return out;
+}
+/** Ambil objek JSON pertama dari jawaban model (toleran terhadap teks/kode pembungkus dan baris baru mentah). */
 export function parseModelJson(out) {
-  if (out && typeof out === "object" && out.title) return out;
+  if (out && typeof out === "object") return out.title ? out : out.response ? parseModelJson(out.response) : null;
   const s = String(out || "");
   const a = s.indexOf("{"), b = s.lastIndexOf("}");
   if (a < 0 || b <= a) return null;
-  try { return JSON.parse(s.slice(a, b + 1)); } catch { return null; }
+  const raw = s.slice(a, b + 1);
+  for (const t of [raw, escapeRawControls(raw)]) { try { return JSON.parse(t); } catch { /* coba berikutnya */ } }
+  return null;
 }
 
 const fixBrand = (s) => String(s || "").replace(/\bonivla\b/gi, "OnivLa");
@@ -69,8 +84,12 @@ export async function draftArticle(env, videoId) {
     messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `BAHAN:\n\n${material}` }],
     max_tokens: 1800, temperature: 0.4,
   });
-  const j = parseModelJson(res && (res.response ?? res.result?.response ?? res));
-  if (!j || !j.title || !j.body) throw new Error("Jawaban AI tidak dapat dibaca; coba lagi");
+  const rawOut = res && (res.response ?? res.result?.response ?? res);
+  const j = parseModelJson(rawOut);
+  if (!j || !j.title || !j.body) {
+    const peek = (typeof rawOut === "string" ? rawOut : JSON.stringify(rawOut || null)).replace(/\s+/g, " ").slice(0, 160);
+    throw new Error(`Jawaban AI tidak dapat dibaca; coba lagi. Awal jawaban: ${peek}`);
+  }
 
   const title = cleanText(fixBrand(j.title).replace(/[\p{Extended_Pictographic}️]/gu, "").replace(/\s+/g, " "), 180);
   const body = cleanText(tidyBody(j.body), 20000);

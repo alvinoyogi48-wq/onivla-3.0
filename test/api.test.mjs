@@ -757,6 +757,8 @@ test("draft artikel otomatis (Workers AI): hanya draft, bersumber, angka karanga
   try {
     assert.deepEqual(unverifiedNumbers("Tahun 1957, 1998, dan 1965; Rp1.500", "1957 dan 1998 serta 1500"), ["1965"]);
     assert.equal(parseModelJson('teks {"title":"a","body":"b"} akhir').title, "a");
+    assert.equal(parseModelJson('{"title": "a", "body": "baris satu\n\n## Sub\nbaris"}').body, "baris satu\n\n## Sub\nbaris", "baris baru mentah di dalam string");
+    assert.equal(parseModelJson('{\n  "title": "a",\n  "body": "isi\nlagi"\n}').body, "isi\nlagi");
     const env = createEnv({ YT_CHANNEL_ID: CH, AI });
     await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Perbankan", brands: "BCA", year: "1957", description: "Bank swasta.", key_facts: "Diambil alih BPPN pada 1998.", sources: SRC, status: "published" });
     assert.equal((await call(env, "/api/admin/youtube/article", { method: "POST", body: { video: "x" } })).status, 401);
@@ -789,7 +791,7 @@ test("draft artikel otomatis (Workers AI): hanya draft, bersumber, angka karanga
     const noCo = await post(env, "/api/admin/youtube/article", { video: "kisah-warung-kopi" });
     assert.equal(noCo.status, 422); assert.match((await j(noCo)).error, /profil perusahaan/);
     reply = "maaf saya tidak bisa";
-    assert.match((await j(await post(env, "/api/admin/youtube/article", { video: "bca-pernah-hampir-runtuh" }))).error, /tidak dapat dibaca/);
+    assert.match((await j(await post(env, "/api/admin/youtube/article", { video: "bca-pernah-hampir-runtuh" }))).error, /tidak dapat dibaca.*Awal jawaban: maaf saya tidak bisa/);
     reply = { title: "Kisah OnivLa: BCA Bangkit dari Krisis", summary: "s", body: "x".repeat(400) };
     const ok2 = await j(await post(env, "/api/admin/youtube/article", { video: "bca-pernah-hampir-runtuh" }));
     assert.equal(ok2.ok, true); assert.equal(ok2.data.id, a.id + "-2");
