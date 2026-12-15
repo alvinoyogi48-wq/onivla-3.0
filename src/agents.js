@@ -5,7 +5,7 @@
 import { cleanText, slug } from "./util.js";
 import { SECTORS } from "./sectors.js";
 import { buildRecord, insertRecord } from "./content.js";
-import { DEFAULT_MODEL, parseModelJson, unverifiedNumbers } from "./article.js";
+import { askJson, unverifiedNumbers } from "./article.js";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const MAX_URLS = 3, PER_SOURCE = 6000;
@@ -41,15 +41,6 @@ async function readSource(url) {
   return { url: u.href, title: cleanText(title, 140) || u.hostname, text: text.slice(0, PER_SOURCE) };
 }
 
-async function ask(env, system, user, max = 1800) {
-  if (!env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI belum aktif (binding AI di wrangler.toml)");
-  const res = await env.AI.run(env.AI_MODEL || DEFAULT_MODEL, { messages: [{ role: "system", content: system }, { role: "user", content: user }], max_tokens: max, temperature: 0.3 });
-  const raw = res && (res.response ?? res.result?.response ?? res);
-  const j = parseModelJson(raw);
-  if (!j) throw new Error(`Jawaban AI tidak dapat dibaca; coba lagi. Awal jawaban: ${(typeof raw === "string" ? raw : JSON.stringify(raw || null)).replace(/\s+/g, " ").slice(0, 160)}`);
-  return j;
-}
-
 const PROFILE_FIELDS = ["name", "category", "description", "year", "founder", "country", "founded_city", "headquarters", "website", "products",
   "business_model", "story", "key_facts", "ticker", "sector", "parent", "brands"];
 
@@ -81,7 +72,9 @@ export async function researchCompany(env, { name, urls }, cols) {
   if (!read.length) throw Object.assign(new Error(`Tidak ada sumber yang bisa dibaca: ${failed.map((f) => `${f.url} (${f.error})`).join("; ")}`), { status: 422, failed });
 
   const material = read.map((s, i) => `SUMBER ${i + 1}: ${s.title} — ${s.url}\n${s.text}`).join("\n\n---\n\n");
-  const j = await ask(env, RESEARCH_SYSTEM, `Perusahaan yang diteliti: ${want}\n\n${material}`, 2000);
+  const str = { type: "string" };
+  const schema = { type: "object", properties: Object.fromEntries(PROFILE_FIELDS.map((k) => [k, str])), required: ["name", "category", "description"] };
+  const j = await askJson(env, RESEARCH_SYSTEM, `Perusahaan yang diteliti: ${want}\n\n${material}`, { max: 2400, temperature: 0.2, schema });
 
   const v = {};
   for (const k of PROFILE_FIELDS) v[k] = typeof j[k] === "string" || typeof j[k] === "number" ? fixBrand(String(j[k])).trim() : Array.isArray(j[k]) ? j[k].join(k === "key_facts" ? "\n" : ", ") : "";
@@ -131,7 +124,9 @@ export async function socialCopy(env, { video, company }) {
     ["Tahun berdiri", c?.year], ["Merek", c?.brands], ["Kisah", c?.story], ["Fakta kunci", c?.key_facts],
   ].filter(([, x]) => cleanText(x, 6000));
   const material = rows.map(([k, x]) => `${k}:\n${cleanText(x, 6000)}`).join("\n\n");
-  const j = await ask(env, SOCIAL_SYSTEM, `BAHAN:\n\n${material}`, 1400);
+  const str = { type: "string" }, arr = { type: "array", items: { type: "string" } };
+  const schema = { type: "object", properties: { yt_title: str, yt_description: str, yt_tags: arr, hashtags: arr, tiktok_caption: str }, required: ["yt_title", "yt_description", "yt_tags", "hashtags", "tiktok_caption"] };
+  const j = await askJson(env, SOCIAL_SYSTEM, `BAHAN:\n\n${material}`, { max: 2200, temperature: 0.5, schema });
 
   const list = (x) => (Array.isArray(x) ? x : String(x || "").split(/[,\n]/)).map((t) => cleanText(String(t), 60)).filter(Boolean);
   const tags = []; let len = 0;

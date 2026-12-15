@@ -869,3 +869,19 @@ test("Redaksi AI: Periset membuat draft profil dari tautan; Admin sosmed menyusu
     assert.match((await j(await post(noAi, "/api/admin/agents/social", { video: "v" }))).error, /Workers AI belum aktif/);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("askJson: mode JSON dipakai bila ada skema, cadangan tanpa mode JSON, jawaban terpotong diperbaiki", async () => {
+  const { askJson } = await import("../src/article.js");
+  const calls = [];
+  const env = (impl) => ({ AI: { run: async (m, input) => { calls.push(!!input.response_format); return impl(input); } } });
+  const schema = { type: "object", properties: { a: { type: "string" } } };
+  calls.length = 0;
+  assert.deepEqual(await askJson(env(() => ({ response: { a: "objek" } })), "s", "u", { schema }), { a: "objek" });
+  assert.deepEqual(calls, [true]);
+  calls.length = 0;
+  assert.deepEqual(await askJson(env((i) => { if (i.response_format) throw new Error("tidak didukung"); return { response: '{"a":"biasa"}' }; }), "s", "u", { schema }), { a: "biasa" });
+  assert.deepEqual(calls, [true, false]);
+  assert.deepEqual(await askJson(env(() => ({ response: '{"a":"teks panjang\nterpotong di teng' })), "s", "u"), { a: "teks panjang\nterpotong di teng" });
+  await assert.rejects(askJson(env(() => ({ response: "maaf" })), "s", "u"), /\(4 huruf\) Awal jawaban: maaf/);
+  await assert.rejects(askJson({}, "s", "u"), /Workers AI belum aktif/);
+});

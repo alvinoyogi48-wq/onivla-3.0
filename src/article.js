@@ -44,14 +44,53 @@ function escapeRawControls(s) {
 }
 /** Ambil objek JSON pertama dari jawaban model (toleran terhadap teks/kode pembungkus dan baris baru mentah). */
 export function parseModelJson(out) {
-  if (out && typeof out === "object") return out.title ? out : out.response ? parseModelJson(out.response) : null;
+  if (out && typeof out === "object") return out.response !== undefined ? parseModelJson(out.response) : Object.keys(out).length ? out : null;
   const s = String(out || "");
   const a = s.indexOf("{"), b = s.lastIndexOf("}");
-  if (a < 0 || b <= a) return null;
-  const raw = s.slice(a, b + 1);
-  for (const t of [raw, escapeRawControls(raw)]) { try { return JSON.parse(t); } catch { /* coba berikutnya */ } }
+  if (a < 0) return null;
+  const tries = b > a ? [s.slice(a, b + 1), escapeRawControls(s.slice(a, b + 1))] : [];
+  tries.push(closeTruncated(escapeRawControls(s.slice(a))));
+  for (const t of tries) { try { const j = JSON.parse(t); if (j && typeof j === "object") return j; } catch { /* coba berikutnya */ } }
   return null;
 }
+
+/** Tutup JSON yang terpotong di tengah (batas token): tutup string, buang koma/kunci gantung, tutup kurung. */
+function closeTruncated(s) {
+  const stack = []; let inStr = false, esc = false;
+  for (const ch of s) {
+    if (inStr) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') inStr = true; else if (ch === "{" || ch === "[") stack.push(ch); else if (ch === "}" || ch === "]") stack.pop();
+  }
+  let out = s.replace(/\\$/, "");
+  if (inStr) out += '"';
+  out = out.replace(/,\s*$/, "").replace(/,\s*"[^"]*"\s*:?\s*$/, "").replace(/:\s*$/, ': ""');
+  while (stack.length) out += stack.pop() === "{" ? "}" : "]";
+  return out;
+}
+
+/**
+ * Panggil Workers AI dan kembalikan objek JSON. Mode JSON (response_format) dicoba dulu bila skema diberikan;
+ * bila model/akun tidak mendukung atau hasilnya tak terbaca, ulangi tanpa mode JSON.
+ */
+export async function askJson(env, system, user, { max = 1800, temperature = 0.4, schema = null } = {}) {
+  if (!env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI belum aktif (binding AI di wrangler.toml)");
+  const model = env.AI_MODEL || DEFAULT_MODEL;
+  const base = { messages: [{ role: "system", content: system }, { role: "user", content: user }], max_tokens: max, temperature };
+  const pick = (res) => (res && typeof res === "object" && "response" in res ? res.response : res && res.result ? res.result.response : res);
+  let raw = null, j = null;
+  if (schema) {
+    try { raw = pick(await env.AI.run(model, { ...base, response_format: { type: "json_schema", json_schema: schema } })); j = parseModelJson(raw); }
+    catch (e) { console.warn("Workers AI mode JSON gagal, mencoba biasa:", e && e.message); }
+  }
+  if (!j) { raw = pick(await env.AI.run(model, base)); j = parseModelJson(raw); }
+  if (!j) {
+    const t = (typeof raw === "string" ? raw : JSON.stringify(raw ?? null)).replace(/\s+/g, " ");
+    throw new Error(`Jawaban AI tidak dapat dibaca; coba lagi. (${t.length} huruf) Awal jawaban: ${t.slice(0, 120)} … Akhir: ${t.slice(-80)}`);
+  }
+  return j;
+}
+const str = { type: "string" };
+export const SCHEMA_ARTICLE = { type: "object", properties: { title: str, summary: str, body: str }, required: ["title", "summary", "body"] };
 
 const fixBrand = (s) => String(s || "").replace(/\bonivla\b/gi, "OnivLa");
 const tidyBody = (s) => fixBrand(s).replace(/\r/g, "").replace(/\*\*/g, "").replace(/^#{1,6}\s*/gm, (m) => (m.trim() ? "## " : m)).replace(/\n{3,}/g, "\n\n").trim();
@@ -80,16 +119,8 @@ export async function draftArticle(env, videoId) {
   if (!sources.length) throw new Error(`Profil ${company.name} belum punya sumber`);
 
   const material = buildMaterial(video, company);
-  const res = await env.AI.run(env.AI_MODEL || DEFAULT_MODEL, {
-    messages: [{ role: "system", content: SYSTEM }, { role: "user", content: `BAHAN:\n\n${material}` }],
-    max_tokens: 1800, temperature: 0.4,
-  });
-  const rawOut = res && (res.response ?? res.result?.response ?? res);
-  const j = parseModelJson(rawOut);
-  if (!j || !j.title || !j.body) {
-    const peek = (typeof rawOut === "string" ? rawOut : JSON.stringify(rawOut || null)).replace(/\s+/g, " ").slice(0, 160);
-    throw new Error(`Jawaban AI tidak dapat dibaca; coba lagi. Awal jawaban: ${peek}`);
-  }
+  const j = await askJson(env, SYSTEM, `BAHAN:\n\n${material}`, { max: 2200, temperature: 0.4, schema: SCHEMA_ARTICLE });
+  if (!j.title || !j.body) throw new Error("Jawaban AI tidak lengkap (judul/isi kosong); coba lagi");
 
   const title = cleanText(fixBrand(j.title).replace(/[\p{Extended_Pictographic}️]/gu, "").replace(/\s+/g, " "), 180);
   const body = cleanText(tidyBody(j.body), 20000);
