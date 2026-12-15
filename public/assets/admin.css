@@ -264,3 +264,4 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 .office .mate.work .arm{animation:type .3s ease-in-out infinite alternate}
 
 .office .mate.rest .leg{display:none}
+.wa-box{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}

@@ -1107,3 +1107,56 @@ test("Kantor tahap 3: 5 meja, ide konten Perencana, naskah Shorts Penulis", asyn
     assert.equal((await j(await post(env, "/api/admin/kantor/check-next", {}))).ok, true);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("Kantor: laporan mingguan ke WhatsApp lewat CallMeBot (secret tidak bocor)", async () => {
+  const worker = (await import("../worker.js")).default;
+  const realFetch = globalThis.fetch;
+  const sent = [];
+  let reply = new Response("Message queued. You will receive it in a few seconds.");
+  globalThis.fetch = async (u) => {
+    u = String(u);
+    if (u.startsWith("https://api.callmebot.com/whatsapp.php")) { sent.push(new URL(u)); return reply.clone(); }
+    if (u.startsWith("https://www.youtube.com/")) return new Response("<feed></feed>");
+    throw new Error("fetch tak terduga " + u);
+  };
+  try {
+    const off = createEnv();
+    let k = (await j(await call(off, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.deepEqual(k.wa, { configured: false, last: null });
+    assert.equal((await post(off, "/api/admin/kantor/whatsapp", { test: true })).status, 400);
+    assert.equal((await call(off, "/api/admin/kantor/whatsapp", { method: "POST", body: { test: true } })).status, 401);
+
+    const env = createEnv({ WA_PHONE: "+62 812-0000-1111", WA_APIKEY: "123456", SITE_URL: "https://contoh.example" });
+    assert.equal((await post(env, "/api/admin/kantor/whatsapp", {})).status, 409, "belum ada laporan");
+    const t = await post(env, "/api/admin/kantor/whatsapp", { test: true });
+    assert.equal(t.status, 200);
+    assert.deepEqual([sent[0].searchParams.get("phone"), sent[0].searchParams.get("apikey")], ["+6281200001111", "123456"]);
+    assert.match(sent[0].searchParams.get("text"), /Kantor AI OnivLa/);
+
+    // cron Senin 08.17 WIB: laporan → ide → WhatsApp
+    await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Perbankan", description: "d", sources: SRC, status: "published" });
+    const jobs = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-14T01:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs[0];
+    const msg = sent.at(-1).searchParams.get("text");
+    assert.match(msg, /\*Laporan mingguan OnivLa\*/);
+    assert.match(msg, /Terbit: 1 profil, 0 video, 0 artikel/);
+    assert.match(msg, /Ide konten baru: 1 \(PT Bank Central Asia Tbk\)/);
+    assert.match(msg, /\*Saran Giman\*\n1\. /);
+    assert.match(msg, /Buka Kantor AI: https:\/\/contoh\.example\/admin/);
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.equal(k.wa.configured, true); assert.equal(k.wa.last.ok, true);
+    assert.ok(k.log.some((e) => /dikirim ke WhatsApp/.test(e.text)));
+
+    // gagal: pesan galat tanpa nomor/kunci
+    reply = new Response("<p>APIKey is invalid for phone +6281200001111 key 123456</p>", { status: 203 });
+    const bad = await post(env, "/api/admin/kantor/whatsapp", {});
+    assert.equal(bad.status, 502);
+    const err = (await j(bad)).error;
+    assert.match(err, /invalid/); assert.doesNotMatch(err, /6281200001111|123456/);
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.equal(k.wa.last.ok, false); assert.doesNotMatch(JSON.stringify(k.wa), /123456/);
+    // tanpa secret: cron tidak mencoba kirim
+    const n = sent.length;
+    const jobs2 = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-14T01:17:00Z") }, off, { waitUntil: (p) => jobs2.push(p) }); await jobs2[0];
+    assert.equal(sent.length, n);
+  } finally { globalThis.fetch = realFetch; }
+});

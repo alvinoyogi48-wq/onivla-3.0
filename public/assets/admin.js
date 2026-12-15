@@ -438,6 +438,8 @@
         h("div", { class: "toolbar" }, repBtn)].filter(Boolean));
     }
 
+    repBox.append(waView(d));
+
     // Kotak Persetujuan
     const decide = async (it, status, btn) => {
       if (status === "archived" && !confirm(`Tolak "${it.title}"? Item diarsipkan (tidak dihapus) dan bisa dipulihkan dari tab ${TYPE_LABEL[it.type]}.`)) return;
@@ -790,6 +792,21 @@
       h("label", { class: "field" }, "Profil perusahaan", sel), h("label", { class: "field" }, "Sudut cerita", angle),
       h("div", { class: "toolbar" }, btn), out,
       d.scripts.length ? h("details", {}, h("summary", { text: `Naskah terakhir (${d.scripts.length})` }), ...d.scripts.map(scriptCard)) : null].filter(Boolean));
+  }
+
+  // ---------- WhatsApp (CallMeBot) ----------
+  function waView(d) {
+    const wa = d.wa || { configured: false, last: null };
+    const send = (test, label) => h("button", { class: test ? "btn ghost sm" : "btn sm", type: "button", text: label, onclick: async (e) => {
+      busy(e.target, true);
+      try { await api("/api/admin/kantor/whatsapp", "POST", test ? { test: true } : {}); toast(test ? "Pesan uji dikirim. Cek WhatsApp Anda." : "Laporan dikirim ke WhatsApp."); renderKantor(); }
+      catch (er) { toast(er.message); busy(e.target, false, label); } } });
+    const last = wa.last ? h("p", { class: "small " + (wa.last.ok ? "ok-text" : "warn-text"), text: `${wa.last.ok ? "✓ Terakhir terkirim" : "⚠ Gagal kirim"} ${ago(wa.last.at)}${wa.last.ok ? "" : ": " + wa.last.info}` }) : null;
+    if (!wa.configured) return h("div", { class: "wa-box" }, h("h4", { text: "Kirim ke WhatsApp" }),
+      h("p", { class: "muted small", text: "Belum diatur. Aktifkan CallMeBot di WhatsApp Anda, lalu simpan dua secret di Cloudflare: WA_PHONE (nomor dengan kode negara, mis. +62812…) dan WA_APIKEY (kunci dari CallMeBot). Setelah itu laporan dikirim otomatis tiap Senin 08.17 WIB." }));
+    return h("div", { class: "wa-box" }, ...[h("h4", { text: "Kirim ke WhatsApp" }),
+      h("p", { class: "muted small", text: "Tersambung lewat CallMeBot. Laporan dikirim otomatis tiap Senin 08.17 WIB setelah disusun." }), last,
+      h("div", { class: "toolbar" }, d.report ? send(false, "Kirim laporan sekarang") : null, send(true, "Kirim pesan uji"))].filter(Boolean));
   }
 
   function checkView(it) {

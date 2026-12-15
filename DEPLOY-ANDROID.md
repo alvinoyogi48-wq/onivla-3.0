@@ -194,3 +194,13 @@ Periksa juga secara manual:
 | Unggah media gagal 500 | Bucket `onivla-media` belum dibuat / R2 belum diaktifkan. |
 | Canonical/sitemap menunjuk `onivla.com` | Ubah `SITE_URL` di `wrangler.toml` + `npm run build:pages`, lalu deploy ulang. |
 | `wrangler login` tidak kembali ke Termux | Gunakan `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` sebagai variabel lingkungan. |
+
+## Laporan mingguan ke WhatsApp (CallMeBot, gratis)
+
+1. Aktifkan CallMeBot di WhatsApp Anda: ikuti petunjuk di halaman resmi CallMeBot (bagian WhatsApp) — simpan nomor bot mereka di kontak, kirim pesan aktivasi, lalu tunggu balasan berisi **apikey**.
+2. Cloudflare dashboard → Workers & Pages → **onivla-3-0** → Settings → **Variables and Secrets** → Add:
+   - `WA_PHONE` (type **Secret**): nomor Anda dengan kode negara, mis. `+62812…`
+   - `WA_APIKEY` (type **Secret**): apikey dari CallMeBot
+3. Buka admin → tab **Kantor** → Laporan mingguan → **Kirim pesan uji**.
+
+Laporan dikirim otomatis tiap Senin 08.17 WIB. Nomor dan kunci tidak disimpan di kode/GitHub; secret tetap ada walau situs di-deploy ulang.
