@@ -126,8 +126,11 @@ export function mapCompany(r) {
     created_at: r.created_at, updated_at: r.updated_at,
   };
 }
+/** YouTube Shorts (vertikal 9:16) dikenali dari bentuk tautannya: youtube.com/shorts/<id>. */
+export const isShorts = (u) => /^https:\/\/(?:www\.|m\.)?youtube\.com\/shorts\/[A-Za-z0-9_-]{11}/i.test(u || "");
 export function mapVideo(r) {
   return {
+    vertical: isShorts(r.url),
     id: r.id, title: r.title, company: r.company || "", category: r.category || "", description: r.description || "",
     url: r.url || "", thumbnail_url: r.thumbnail_url || "", duration: r.duration || "", featured: !!r.featured,
     published_at: r.published_at, created_at: r.created_at, updated_at: r.updated_at,

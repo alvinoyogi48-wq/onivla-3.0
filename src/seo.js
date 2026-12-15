@@ -203,11 +203,17 @@ export function isoDuration(d) {
 }
 const isDirectFile = (u) => /^(https:\/\/|\/media\/)[^\s]+\.(mp4|webm|mov)(\?|$)/i.test(u || "");
 
+/** Gambar thumbnail. Shorts: latar buram + bingkai potret 9:16 di tengah, sehingga grid tetap rata 16:9. */
+function thumbHtml(v, src) {
+  const img = (cls, extra = "") => `<img${cls ? ` class="${cls}"` : ""} src="${src}" alt="" loading="lazy" decoding="async" width="640" height="360" data-fallback="/assets/art/thumb-video-640.webp"${extra}>`;
+  return v.vertical ? `${img("bg", ' aria-hidden="true"')}<span class="portrait">${img("")}</span><span class="shorts-badge">Shorts</span>` : img("");
+}
+
 /** Kartu video dirender server (tautan ke halaman detail). */
 export function videoCardHtml(v) {
   const t = v.thumbnail_url ? esc(v.thumbnail_url) : ytId(v.url) ? `https://i.ytimg.com/vi/${ytId(v.url)}/hqdefault.jpg` : "/assets/art/thumb-video-640.webp";
   const tag = [v.category, v.company].filter(Boolean).join(" · ");
-  return `<a class="vid-card vid-link" href="/originals/${encodeURIComponent(v.id)}"><span class="vid-thumb"><img src="${t}" alt="" loading="lazy" decoding="async" width="640" height="360" data-fallback="/assets/art/thumb-video-640.webp"><span class="play" aria-hidden="true">▶</span>${v.duration ? `<span class="dur">${esc(v.duration)}</span>` : ""}</span><span class="vid-info">${tag ? `<span class="tag">${esc(tag)}</span>` : `<span class="tag"><span class="ol">OnivLa</span> Original</span>`}<h3>${esc(v.title)}</h3></span></a>`;
+  return `<a class="vid-card vid-link" href="/originals/${encodeURIComponent(v.id)}"><span class="vid-thumb${v.vertical ? " is-vertical" : ""}">${thumbHtml(v, t)}<span class="play" aria-hidden="true">▶</span>${v.duration ? `<span class="dur">${esc(v.duration)}</span>` : ""}</span><span class="vid-info">${tag ? `<span class="tag">${esc(tag)}</span>` : `<span class="tag"><span class="ol">OnivLa</span> Original</span>`}<h3>${esc(v.title)}</h3></span></a>`;
 }
 
 /** /originals/:id — halaman video (VideoObject JSON-LD). Pemutar YouTube baru dimuat saat tombol putar ditekan. */
@@ -238,26 +244,30 @@ export async function renderVideo(env, tpl, id, site) {
   if (yt) obj.embedUrl = `https://www.youtube-nocookie.com/embed/${yt}`;
   const direct = absUrl(site, v.url);
   if (isDirectFile(v.url)) obj.contentUrl = direct;
-  else if (yt) obj.contentUrl = `https://www.youtube.com/watch?v=${yt}`;
+  else if (yt) obj.contentUrl = v.vertical ? `https://www.youtube.com/shorts/${yt}` : `https://www.youtube.com/watch?v=${yt}`;
   if (co) obj.about = { "@type": "Organization", name: co.name, url: `${site}/companies/${encodeURIComponent(co.id)}` };
   const crumbs = crumbsLd(site, [["Beranda", site + "/"], ["Originals", site + "/originals"], [v.title, canonical]]);
 
   // Pemutar: tanpa JavaScript tetap ada tautan ke sumber video. data-* dibaca /assets/video.js.
-  const poster = `<img src="${esc(thumb.startsWith(site) ? thumb.slice(site.length) : thumb)}" alt="" width="1280" height="720" decoding="async" fetchpriority="high" data-fallback="${THUMB_ART}"${yt && !v.thumbnail_url ? ` data-hi="https://i.ytimg.com/vi/${yt}/maxresdefault.jpg"` : ""}>`;
+  // Shorts: data-hi = thumbnail potret (oardefault), dipakai hanya bila gambarnya memang potret (lihat video.js).
+  const hi = yt && !v.thumbnail_url ? (v.vertical ? `https://i.ytimg.com/vi/${yt}/oardefault.jpg` : `https://i.ytimg.com/vi/${yt}/maxresdefault.jpg`) : "";
+  const poster = `<img src="${esc(thumb.startsWith(site) ? thumb.slice(site.length) : thumb)}" alt="" width="${v.vertical ? 720 : 1280}" height="${v.vertical ? 1280 : 720}" decoding="async" fetchpriority="high" data-fallback="${THUMB_ART}"${hi ? ` data-hi="${hi}"${v.vertical ? ' data-portrait="1"' : ""}` : ""}>`;
+  const ytPage = v.vertical ? `https://www.youtube.com/shorts/${yt}` : `https://www.youtube.com/watch?v=${yt}`;
+  const vcls = v.vertical ? "vplayer vertical" : "vplayer";
   const player = yt
-    ? `<div class="vplayer" data-yt="${yt}" data-title="${esc(v.title)}">${poster}<a class="vplay" href="https://www.youtube.com/watch?v=${yt}" target="_blank" rel="noopener noreferrer" aria-label="Putar video: ${esc(v.title)}"><span aria-hidden="true">▶</span></a></div>`
+    ? `<div class="${vcls}" data-yt="${yt}" data-title="${esc(v.title)}">${poster}<a class="vplay" href="${ytPage}" target="_blank" rel="noopener noreferrer" aria-label="Putar video: ${esc(v.title)}"><span aria-hidden="true">▶</span></a></div>`
     : isDirectFile(v.url)
-      ? `<div class="vplayer"><video src="${esc(v.url)}" controls playsinline preload="metadata" poster="${esc(thumb.startsWith(site) ? thumb.slice(site.length) : thumb)}"></video></div>`
-      : `<div class="vplayer">${poster}${v.url ? `<a class="vplay" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka video di situs sumber"><span aria-hidden="true">↗</span></a>` : ""}</div>`;
+      ? `<div class="${vcls}"><video src="${esc(v.url)}" controls playsinline preload="metadata" poster="${esc(thumb.startsWith(site) ? thumb.slice(site.length) : thumb)}"></video></div>`
+      : `<div class="${vcls}">${poster}${v.url ? `<a class="vplay" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka video di situs sumber"><span aria-hidden="true">↗</span></a>` : ""}</div>`;
   const meta = [v.category, fmtDate(date), v.duration].filter(Boolean).map(esc).join(" · ");
   const html = `<article class="detail video-page">
 <div class="wrap video-head"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Beranda</a><span aria-hidden="true">/</span><a href="/originals">Originals</a><span aria-hidden="true">/</span><span>Video</span></nav></div>
-<div class="wrap video-main">${player}</div>
-<div class="wrap video-grid"><div class="prose">
+${v.vertical ? "" : `<div class="wrap video-main">${player}</div>`}
+<div class="wrap video-grid${v.vertical ? " is-vertical" : ""}">${v.vertical ? `<div class="video-side">${player}</div>` : ""}<div class="prose">
 <p class="eyebrow"><span class="ol">OnivLa</span> Originals</p><h1>${esc(v.title)}</h1>
 <p class="byline">${meta}</p>
 ${v.description ? textToHtml(v.description) : ""}
-<div class="video-acts"><button class="btn ghost sm" type="button" id="share" hidden>Bagikan</button>${yt ? `<a class="btn ghost sm" href="https://www.youtube.com/watch?v=${yt}" target="_blank" rel="noopener noreferrer">Tonton di YouTube ↗</a>` : ""}</div>
+<div class="video-acts"><button class="btn ghost sm" type="button" id="share" hidden>Bagikan</button>${yt ? `<a class="btn ghost sm" href="${ytPage}" target="_blank" rel="noopener noreferrer">Tonton di YouTube ↗</a>` : ""}</div>
 </div>
 <aside class="snapshot" aria-label="Tentang video"><h2>Tentang video</h2><dl>${[["Perusahaan", co ? `<a href="/companies/${encodeURIComponent(co.id)}">${esc(co.name)}</a>` : esc(v.company)], ["Kategori", esc(v.category)], ["Tayang", esc(fmtDate(date))], ["Durasi", esc(v.duration)]]
     .filter(([, x]) => x).map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join("")}</dl>${co ? `<a class="btn block" href="/companies/${encodeURIComponent(co.id)}">Profil ${esc(co.name)} →</a>` : ""}</aside></div>

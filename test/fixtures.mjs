@@ -25,9 +25,10 @@ export async function loadFixtures(env, call, bearer) {
   const vids = [
     ["[UJI] Dokumenter contoh A", "Gojek", "Teknologi", "dQw4w9WgXcQ", "12:40"], ["[UJI] Dokumenter contoh B", "Bank Mandiri", "Perbankan", "", "08:15"],
     ["[UJI] Dokumenter contoh C", "Pertamina", "Energi", "dQw4w9WgXcQ", "21:02"],
+    ["[UJI] Shorts contoh D", "Indofood", "Makanan & Minuman", "shorts:aaaaaaaaaaa", "0:58"],
   ];
   for (const [t, co, cat, yt, d] of vids) {
-    const r = await post("/api/admin/videos", { title: t, company: co, category: cat, description: "Deskripsi uji untuk pemeriksaan tata letak.", url: yt ? `https://www.youtube.com/watch?v=${yt}` : "https://example.com/v", duration: d, status: "published", published_at: "2026-12-01" });
+    const r = await post("/api/admin/videos", { title: t, company: co, category: cat, description: "Deskripsi uji untuk pemeriksaan tata letak.", url: yt.startsWith("shorts:") ? `https://youtube.com/shorts/${yt.slice(7)}?si=uji` : yt ? `https://www.youtube.com/watch?v=${yt}` : "https://example.com/v", duration: d, status: "published", published_at: "2026-12-01" });
     if (r.status !== 201) throw new Error("fixture video " + (await r.text()));
   }
   for (const [t, cat] of [["[UJI] Artikel contoh satu", "Industri"], ["[UJI] Artikel contoh dua", "Perbankan"], ["[UJI] Artikel contoh tiga", "Energi"]]) {

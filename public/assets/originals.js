@@ -1,7 +1,7 @@
 /* OnivLa Originals: sorotan (video unggulan/terbaru), filter kategori & perusahaan (?k=&p=), pop-up ?v=<id> (tautan lama). */
 (() => {
   "use strict";
-  const { api, h, videoCard, videoThumb, thumbImg, chips, empty, errorBox, openPlayer, fmtDate } = window.OnivLa;
+  const { api, h, videoCard, thumbBox, chips, empty, errorBox, openPlayer, fmtDate } = window.OnivLa;
   const $ = (id) => document.getElementById(id);
   const grid = $("grid"), count = $("count"), fCo = $("f-co");
   const params = new URLSearchParams(location.search);
@@ -20,8 +20,8 @@
   }
   function feature(v, label) {
     const page = "/originals/" + encodeURIComponent(v.id);
-    const btn = h("button", { class: "vid-thumb feature-thumb", type: "button", "aria-label": "Putar video: " + v.title },
-      thumbImg(videoThumb(v), "(max-width: 860px) 92vw, 760px"), h("span", { class: "play", "aria-hidden": "true", text: "▶" }), v.duration ? h("span", { class: "dur", text: v.duration }) : null);
+    const btn = h("button", { class: "vid-thumb feature-thumb" + (v.vertical ? " is-vertical" : ""), type: "button", "aria-label": "Putar video: " + v.title },
+      ...thumbBox(v, "(max-width: 860px) 92vw, 760px"), h("span", { class: "play", "aria-hidden": "true", text: "▶" }), v.duration ? h("span", { class: "dur", text: v.duration }) : null);
     btn.addEventListener("click", () => openPlayer(v, btn));
     $("feature-label").textContent = label;
     $("feature").replaceChildren(btn, h("div", { class: "feature-info" },

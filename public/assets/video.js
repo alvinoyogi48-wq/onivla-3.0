@@ -24,7 +24,8 @@
   const img = document.querySelector(".vplayer img[data-hi]");
   if (img) {
     const hi = new Image();
-    hi.onload = () => { if (hi.naturalWidth > 200) img.src = hi.src; };
+    // Shorts (data-portrait): hanya dipakai bila gambarnya benar-benar potret; placeholder YouTube berukuran 120×90.
+    hi.onload = () => { if (img.dataset.portrait ? hi.naturalHeight > hi.naturalWidth && hi.naturalWidth >= 180 : hi.naturalWidth > 200) img.src = hi.src; };
     hi.src = img.dataset.hi;
   }
 

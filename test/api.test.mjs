@@ -434,3 +434,23 @@ test("SSR video: VideoObject, pemutar tertunda, tautan perusahaan, terkait, 404 
   assert.match(cp, /href="\/originals\/kisah-a"/, "profil perusahaan menautkan halaman video");
   assert.equal((await call(env, "/originals")).status, 200, "halaman daftar statis tetap ada");
 });
+
+test("YouTube Shorts: dikenali dari tautan, tampil vertikal, video biasa tetap horizontal", async () => {
+  const env = createEnv();
+  await post(env, "/api/admin/videos", { id: "short", title: "Astra Shorts", url: "https://youtube.com/shorts/AbCdEfGhIjK?si=xyz123", duration: "0:58", status: "published" });
+  await post(env, "/api/admin/videos", { id: "biasa", title: "Biasa", url: "https://www.youtube.com/watch?v=bbbbbbbbbbb", status: "published" });
+  const list = (await j(await call(env, "/api/videos"))).data;
+  assert.deepEqual(Object.fromEntries(list.map((v) => [v.id, v.vertical])), { short: true, biasa: false });
+  const t = await (await call(env, "/originals/short")).text();
+  assert.match(t, /class="vplayer vertical" data-yt="AbCdEfGhIjK"/);
+  assert.match(t, /class="wrap video-grid is-vertical"><div class="video-side">/);
+  assert.match(t, /data-hi="https:\/\/i.ytimg.com\/vi\/AbCdEfGhIjK\/oardefault.jpg" data-portrait="1"/);
+  assert.match(t, /"contentUrl":"https:\/\/www.youtube.com\/shorts\/AbCdEfGhIjK"/);
+  assert.match(t, /"embedUrl":"https:\/\/www.youtube-nocookie.com\/embed\/AbCdEfGhIjK"/);
+  assert.match(t, /"duration":"PT58S"/);
+  assert.match(t, /href="https:\/\/www.youtube.com\/shorts\/AbCdEfGhIjK"/);
+  const b = await (await call(env, "/originals/biasa")).text();
+  assert.match(b, /class="vid-thumb is-vertical"><img class="bg"/, "kartu terkait Shorts memakai bingkai potret");
+  assert.match(b, /<div class="wrap video-main"><div class="vplayer" data-yt/);
+  assert.doesNotMatch(b, /vplayer vertical/);
+});

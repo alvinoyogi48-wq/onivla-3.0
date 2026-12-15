@@ -68,10 +68,16 @@
     if (src) img.addEventListener("error", () => { img.srcset = FALLBACK.srcset; img.src = FALLBACK.src; }, { once: true });
     return img;
   };
+  /** Isi kotak thumbnail. Shorts: latar buram + bingkai potret 9:16 agar grid tetap rata 16:9. */
+  O.thumbBox = (v, sizes) => {
+    const src = O.videoThumb(v);
+    if (!v.vertical) return [O.thumbImg(src, sizes)];
+    const bg = O.thumbImg(src, sizes); bg.className = "bg"; bg.setAttribute("aria-hidden", "true");
+    return [bg, h("span", { class: "portrait" }, O.thumbImg(src, "200px")), h("span", { class: "shorts-badge", text: "Shorts" })];
+  };
   O.videoCard = (v) => {
-    const thumb = O.videoThumb(v);
-    const btn = h("button", { class: "vid-thumb", type: "button", "aria-label": "Putar video: " + v.title, "data-vid": v.id },
-      O.thumbImg(thumb),
+    const btn = h("button", { class: "vid-thumb" + (v.vertical ? " is-vertical" : ""), type: "button", "aria-label": "Putar video: " + v.title, "data-vid": v.id },
+      ...O.thumbBox(v),
       h("span", { class: "play", "aria-hidden": "true", text: "▶" }), v.duration ? h("span", { class: "dur", text: v.duration }) : null);
     btn.addEventListener("click", () => O.openPlayer(v, btn));
     // Thumbnail = putar cepat (pop-up). Judul = halaman video lengkap (/originals/:id).
@@ -122,6 +128,7 @@
   O.openPlayer = (v, from) => {
     ensureDialog();
     lastFocus = from || document.activeElement;
+    dlg.classList.toggle("vertical", !!v.vertical);
     titleEl.textContent = v.title;
     foot.replaceChildren([v.company, v.description].filter(Boolean).join(" — "), " ", h("a", { class: "vid-more", href: "/originals/" + encodeURIComponent(v.id), text: "Halaman video →" }));
     stage.replaceChildren();
