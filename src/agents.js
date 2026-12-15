@@ -105,10 +105,20 @@ const SOCIAL_SYSTEM = `Kamu admin media sosial OnivLa, kanal dokumenter bisnis I
 ATURAN WAJIB:
 1. Gunakan HANYA fakta dari BAHAN. Jangan menambah angka, tahun, atau klaim baru. Bukan saran investasi; jangan mengajak membeli saham.
 2. Tulis nama kanal persis "OnivLa".
-3. yt_title maks 90 huruf, boleh 1 emoji di akhir. yt_description 3-5 paragraf pendek, diakhiri ajakan follow dan pertanyaan untuk komentar (tanpa hashtag).
-4. yt_tags: 10-15 kata kunci pencarian (nama perusahaan, kode saham bila ada, topik, "OnivLa").
+3. yt_title maks 90 huruf, boleh 1 emoji di akhir. yt_description 3-5 paragraf pendek (1-2 kalimat per paragraf, dipisah baris kosong, total maks 700 huruf), diakhiri ajakan follow dan pertanyaan untuk komentar (tanpa hashtag).
+4. yt_tags: 10-15 kata kunci pencarian (nama perusahaan, kode saham bila ada, topik, "OnivLa"). Jangan memasukkan nama lembaga/perusahaan lain yang bukan subjek video, dan jangan tag yang hanya berupa angka.
 5. hashtags: 6-8 hashtag tanpa spasi. tiktok_caption: maks 300 huruf, santai, tanpa hashtag.
 Jawab HANYA dengan JSON: {"yt_title":"","yt_description":"","yt_tags":[],"hashtags":[],"tiktok_caption":""}`;
+
+/** Deskripsi satu blok panjang → paragraf pendek (2 kalimat), agar enak dibaca di YouTube. */
+export function paragraphs(text) {
+  const t = String(text || "").replace(/\r/g, "").trim();
+  if (/\n/.test(t) || t.length < 200) return t.replace(/\n{3,}/g, "\n\n");
+  const sentences = t.match(/[^.!?]+[.!?]+["')]*\s*|[^.!?]+$/g) || [t];
+  const out = [];
+  for (let i = 0; i < sentences.length; i += 2) out.push(sentences.slice(i, i + 2).join("").trim());
+  return out.filter(Boolean).join("\n\n");
+}
 
 /** Agen Admin sosmed: teks unggahan YouTube + TikTok dari video dan/atau profil perusahaan. Tidak menyimpan apa pun. */
 export async function socialCopy(env, { video, company }) {
@@ -129,12 +139,25 @@ export async function socialCopy(env, { video, company }) {
   const j = await askJson(env, SOCIAL_SYSTEM, `BAHAN:\n\n${material}`, { max: 2200, temperature: 0.5, schema });
 
   const list = (x) => (Array.isArray(x) ? x : String(x || "").split(/[,\n]/)).map((t) => cleanText(String(t), 60)).filter(Boolean);
+  const ticker = /^[A-Z]{4}$/.test(c?.ticker || "") ? c.ticker : "";
+  // Nama perusahaan lain yang ada di database tapi bukan subjek → bukan tag (mis. "Bank Indonesia" di video BCA tetap lolos bila tak ada profilnya, jadi cek juga daftar umum).
+  const OTHER = /^(bank indonesia|ojk|bursa efek indonesia|bei|idx)$/i;
+  const tagIn = [...(ticker ? [ticker] : []), ...list(j.yt_tags).map((t) => fixBrand(t.replace(/^#/, "")).trim())];
   const tags = []; let len = 0;
-  for (const t of list(j.yt_tags).map((t) => fixBrand(t.replace(/^#/, "")))) { if (tags.includes(t) || len + t.length + 1 > 480) continue; tags.push(t); len += t.length + 1; }
-  const hashtags = [...new Set(list(j.hashtags).map((t) => "#" + fixBrand(t.replace(/^#+/, "")).replace(/[^\p{L}\p{N}_]/gu, "")).filter((t) => t.length > 2))].slice(0, 10);
+  for (const t of tagIn) {
+    if (!t || /^\d+$/.test(t) || OTHER.test(t) || tags.some((x) => x.toLowerCase() === t.toLowerCase()) || len + t.length + 1 > 480) continue;
+    tags.push(t); len += t.length + 1;
+  }
+  // Hashtag: tanpa spasi/tanda; buang salah ketik kode saham (mis. #bbc untuk BBCA); pastikan #KODE ada.
+  let hashtags = list(j.hashtags).map((t) => "#" + fixBrand(t.replace(/^#+/, "")).replace(/[^\p{L}\p{N}_]/gu, "")).filter((t) => t.length > 2);
+  if (ticker) {
+    hashtags = hashtags.filter((t) => { const w = t.slice(1).toUpperCase(); return w === ticker || !(ticker.startsWith(w) || w.startsWith(ticker)); });
+    if (!hashtags.some((t) => t.slice(1).toUpperCase() === ticker)) hashtags.unshift("#" + ticker);
+  }
+  hashtags = hashtags.filter((t, i) => hashtags.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i).slice(0, 10);
   const out = {
     yt_title: cleanText(fixBrand(j.yt_title), 100),
-    yt_description: cleanText(fixBrand(j.yt_description).replace(/\r/g, "").replace(/\n{3,}/g, "\n\n"), 4500),
+    yt_description: cleanText(paragraphs(fixBrand(j.yt_description)), 4500),
     yt_tags: tags.join(","),
     hashtags: hashtags.join(" "),
     tiktok_caption: cleanText(fixBrand(j.tiktok_caption), 400),

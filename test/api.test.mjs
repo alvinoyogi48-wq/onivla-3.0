@@ -857,8 +857,14 @@ test("Redaksi AI: Periset membuat draft profil dari tautan; Admin sosmed menyusu
       hashtags: ["BCA", "#Kisah Bisnis", "onivla"], tiktok_caption: "BCA pernah hampir runtuh tahun 1999!" };
     const s = (await j(await post(env, "/api/admin/agents/social", { video: "bca-v" }))).data;
     assert.equal(s.yt_title, "Kisah OnivLa: BCA Bangkit 🏦");
-    assert.equal(s.yt_tags, "BCA,BBCA,krisis 1998");
-    assert.equal(s.hashtags, "#BCA #KisahBisnis #OnivLa");
+    assert.equal(s.yt_tags, "BBCA,BCA,krisis 1998");
+    assert.equal(s.hashtags, "#BBCA #BCA #KisahBisnis #OnivLa");
+    reply = { ...reply, yt_tags: ["BCA", "Bank Indonesia", "1998", "bbca"], hashtags: ["#bbc", "#BBCA", "#perbankan", "#Perbankan"],
+      yt_description: "Kalimat satu. Kalimat dua yang agak panjang sedikit untuk uji. Kalimat tiga tentang krisis 1998. Kalimat empat tentang 1957! Follow OnivLa untuk kisah lainnya? Ya ini kalimat keenam yang menutup paragraf terakhir dengan cukup panjang." };
+    const s2 = (await j(await post(env, "/api/admin/agents/social", { video: "bca-v" }))).data;
+    assert.equal(s2.yt_tags, "BBCA,BCA", "lembaga lain, angka, duplikat dibuang");
+    assert.equal(s2.hashtags, "#BBCA #perbankan", "salah ketik #bbc dibuang, duplikat beda huruf dibuang");
+    assert.equal(s2.yt_description.split("\n\n").length, 3, "dipecah jadi paragraf");
     assert.equal(s.yt_description, "BCA berdiri 1957.\n\nKrisis 1998 hampir meruntuhkannya.");
     assert.deepEqual(s.unverified, ["1999"]);
     assert.match(seen.at(-1), /Kode saham:\nBBCA/, "profil tertaut ikut jadi bahan");
