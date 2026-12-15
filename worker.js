@@ -22,7 +22,7 @@ import { json, fail, cleanText, escapeLike, slug, readSources } from "./src/util
 import { withHeaders } from "./src/security.js";
 import { SPECS, V4_FIELDS, TIKTOK_FIELDS, buildRecord, insertRecord, updateRecord, mapCompany, mapVideo, mapInsight } from "./src/content.js";
 import { SECTORS, SECTOR_BY_SLUG, OWNERSHIP } from "./src/sectors.js";
-import { authenticate, clearFailures, clientIp, isLimited, makeSessionValue, recordFailure, secretConfigured, sessionCookie, tokenMatches } from "./src/auth.js";
+import { authenticate, clearFailures, clientIp, isLimited, makeSessionValue, recordFailure, secretConfigured, sessionCookie, tokenMatches, REMEMBER_SECONDS } from "./src/auth.js";
 import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js";
 import { recordHit, adminStats, hasStats } from "./src/stats.js";
 import { researchCompany, socialCopy } from "./src/agents.js";
@@ -293,7 +293,7 @@ async function adminApi(request, env, url, path, method) {
         return fail("Token tidak valid", 401);
       }
       await clearFailures(env, ip);
-      const s = await makeSessionValue(env);
+      const s = b.remember === true ? await makeSessionValue(env, Date.now(), REMEMBER_SECONDS) : await makeSessionValue(env);
       return json({ ok: true }, 200, { "set-cookie": sessionCookie(url, s.value, s.maxAge) });
     }
   }

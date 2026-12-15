@@ -35,7 +35,7 @@ Gambar ≤ 8 MB (JPEG/PNG/WebP/AVIF). Video langsung ≤ 25 MB (MP4/WebM/MOV); v
 - `npm run dev` — `wrangler dev` (butuh `database_id`; jalankan `npm run db:local` dulu)
 
 ## Keamanan singkat
-Cookie sesi HttpOnly/SameSite=Strict/`__Host-`, 8 jam; Bearer `ADMIN_TOKEN` tetap didukung; 8 percobaan gagal → blok 15 menit per IP; CSP ketat; upload diverifikasi magic bytes; media dilayani dengan `nosniff`.
+Cookie sesi HttpOnly/SameSite=Strict/`__Host-`, 8 jam (30 hari bila "Ingat HP ini"); Bearer `ADMIN_TOKEN` tetap didukung; 8 percobaan gagal → blok 15 menit per IP; CSP ketat; upload diverifikasi magic bytes; media dilayani dengan `nosniff`.
 
 ## Aset visual
 Hero kota voxel dirender kode (`public/assets/city.js`). Foto Alvino adalah potongan key art kiriman pemilik. Key art asli (memuat logo pihak ketiga) ada di `design-source/` dan **tidak dipublikasikan**. Jangan menambahkan logo/karakter perusahaan tanpa izin.

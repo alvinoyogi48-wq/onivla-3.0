@@ -233,4 +233,4 @@ Laporan dikirim otomatis tiap Senin 08.17 WIB. Nomor dan kunci tidak disimpan di
 1. Buka `/admin` di **Chrome** Android.
 2. Ketuk tombol **📲 Pasang aplikasi OnivLa Studio** (kanan bawah), atau menu **⋮ → Tambahkan ke layar utama / Instal aplikasi**.
 3. Ikon **OnivLa Studio** muncul di layar utama; terbuka layar penuh tanpa bilah alamat.
-- Data admin tidak disimpan di HP (tanpa cache); tetap perlu internet dan login token (sesi 8 jam).
+- Data admin tidak disimpan di HP (tanpa cache); tetap perlu internet dan login token (sesi 8 jam, atau 30 hari bila "Ingat HP ini" dicentang; ganti ADMIN_TOKEN untuk mengeluarkan semua perangkat).

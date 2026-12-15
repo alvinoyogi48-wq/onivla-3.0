@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="OnivLa Studio">
-<link rel="stylesheet" href="/assets/admin.css?v=50f73346">
+<link rel="stylesheet" href="/assets/admin.css?v=294a2865">
 <link rel="stylesheet" href="/assets/office.css?v=494f83da">
 </head>
 <body>
@@ -37,11 +37,14 @@
 </div>
 
 <dialog id="login" class="dlg narrow" aria-labelledby="login-h">
-  <form id="login-form" method="dialog" autocomplete="off">
+  <form id="login-form" method="dialog">
     <p class="eyebrow">Akses admin</p>
     <h2 id="login-h">Masuk ke Studio</h2>
-    <p class="muted">Masukkan <b>ADMIN_TOKEN</b> dari Cloudflare. Token tidak disimpan di browser; sesi memakai cookie HttpOnly selama 8 jam.</p>
-    <label class="field">Token admin<input id="token" type="password" autocomplete="current-password" required minlength="24" spellcheck="false"></label>
+    <p class="muted">Masukkan <b>ADMIN_TOKEN</b> dari Cloudflare. Token tidak disimpan oleh OnivLa; sesi memakai cookie HttpOnly. Pengelola sandi HP boleh menyimpannya.</p>
+    <input class="sr" type="text" name="username" value="admin" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
+    <label class="field">Token admin<input id="token" name="password" type="password" autocomplete="current-password" required minlength="24" spellcheck="false"></label>
+    <label class="field check"><input id="remember" type="checkbox" checked> Ingat HP ini 30 hari</label>
+    <p class="muted small">Jangan centang di HP/komputer orang lain. Mengganti ADMIN_TOKEN di Cloudflare membuat semua perangkat keluar.</p>
     <p id="login-err" class="err" role="alert"></p>
     <button class="btn block" type="submit">Masuk</button>
   </form>
@@ -58,6 +61,6 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="/assets/office.js?v=d1164680" defer></script>
-<script src="/assets/admin.js?v=8e3e3483" defer></script>
+<script src="/assets/admin.js?v=a5571db1" defer></script>
 </body>
 </html>

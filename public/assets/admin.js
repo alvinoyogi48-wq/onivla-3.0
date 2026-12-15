@@ -68,7 +68,7 @@
     e.preventDefault();
     $("login-err").textContent = "";
     try {
-      await api("/api/admin/session", "POST", { token: $("token").value });
+      await api("/api/admin/session", "POST", { token: $("token").value, remember: $("remember").checked });
       $("token").value = ""; $("login").close(); await boot();
     } catch (err) { $("login-err").textContent = err.message; }
   });

@@ -94,6 +94,15 @@ test("sesi cookie: HttpOnly+SameSite, CSRF ditolak tanpa Origin, logout menghapu
   assert.equal((await call(env, "/api/admin/companies", { headers: { cookie: cookie.slice(0, -3) + "AAA" } })).status, 401);
   const out = await call(env, "/api/admin/session", { method: "DELETE", headers: { cookie, origin: BASE } });
   assert.match(out.headers.get("set-cookie"), /Max-Age=0/);
+
+  // "Ingat HP ini": 30 hari; sesi batal bila ADMIN_TOKEN diganti
+  const rem = await call(env, "/api/admin/session", { method: "POST", body: { token: TOKEN, remember: true }, headers: { origin: BASE }, ip: "8.8.8.8" });
+  const rc = rem.headers.get("set-cookie");
+  assert.match(rc, /Max-Age=2592000/); assert.match(rc, /HttpOnly/);
+  const remCookie = rc.split(";")[0];
+  assert.equal((await call(env, "/api/admin/companies", { headers: { cookie: remCookie } })).status, 200);
+  assert.equal((await call({ ...env, ADMIN_TOKEN: "z".repeat(32) }, "/api/admin/companies", { headers: { cookie: remCookie } })).status, 401, "token diganti → keluar");
+  assert.match((await call(env, "/api/admin/session", { method: "POST", body: { token: TOKEN, remember: "ya" }, headers: { origin: BASE }, ip: "7.7.7.7" })).headers.get("set-cookie"), /Max-Age=28800/);
 });
 
 test("rate-limit: 8 token salah → 429, bahkan untuk token benar", async () => {

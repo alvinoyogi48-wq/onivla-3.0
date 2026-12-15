@@ -2,6 +2,8 @@
 // Percobaan gagal dibatasi per IP lewat tabel D1 auth_attempts.
 const enc = new TextEncoder();
 const SESSION_SECONDS = 8 * 3600;
+/** "Ingat HP ini": 30 hari. Semua sesi otomatis batal bila ADMIN_TOKEN diganti (tanda tangan memakai token). */
+export const REMEMBER_SECONDS = 30 * 86400;
 const WINDOW_SECONDS = 15 * 60;
 const MAX_FAILURES = 8;
 
@@ -30,10 +32,10 @@ export async function tokenMatches(input, secret) {
 
 export function cookieName(url) { return url.protocol === "https:" ? "__Host-onivla_session" : "onivla_session"; }
 
-export async function makeSessionValue(env, now = Date.now()) {
-  const exp = Math.floor(now / 1000) + SESSION_SECONDS;
+export async function makeSessionValue(env, now = Date.now(), seconds = SESSION_SECONDS) {
+  const exp = Math.floor(now / 1000) + seconds;
   const sig = b64u(await hmac(env.ADMIN_TOKEN, `session:${exp}`));
-  return { value: `${exp}.${sig}`, maxAge: SESSION_SECONDS };
+  return { value: `${exp}.${sig}`, maxAge: seconds };
 }
 async function sessionValid(env, value, now = Date.now()) {
   const m = /^(\d{9,12})\.([A-Za-z0-9_-]{43})$/.exec(value || "");
