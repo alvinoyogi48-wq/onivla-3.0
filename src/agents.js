@@ -52,13 +52,27 @@ export async function researchCompany(env, { name, urls, preread = [] }, cols) {
   const v = {};
   for (const k of PROFILE_FIELDS) v[k] = typeof j[k] === "string" || typeof j[k] === "number" ? fixBrand(String(j[k])).trim() : Array.isArray(j[k]) ? j[k].join(k === "key_facts" ? "\n" : ", ") : "";
   const legal = (x) => String(x || "").replace(/\bP\.\s?T\.?(?=\s)/g, "PT").replace(/\bTbk\./g, "Tbk").replace(/\s+/g, " ").trim();
-  v.name = legal(v.name) || legal(want);
+  // Nama yang diminta (antrean/form) diutamakan; AI kadang menambah kata ("Eksisting PT …").
+  const asked = legal(want), got = legal(v.name);
+  v.name = /^PT\s|\bTbk$/.test(asked) || !got || !tokens(got).some((t) => tokens(asked).includes(t)) ? asked : got;
   v.parent = legal(v.parent);
-  v.key_facts = v.key_facts.split("\n").map((x) => x.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean).join("\n");
+  if (v.description) v.description = v.description[0].toUpperCase() + v.description.slice(1);
+  if (v.brands && v.products && v.brands.toLowerCase() === v.products.toLowerCase()) v.products = "";
   v.ticker = /^[A-Z]{4}$/.test(v.ticker.toUpperCase().replace(/\.JK$/, "")) ? v.ticker.toUpperCase().replace(/\.JK$/, "") : "";
   v.sector = SECTORS.some((s) => s.slug === v.sector.toLowerCase()) ? v.sector.toLowerCase() : "";
   v.website = /^https:\/\//.test(v.website) ? v.website : "";
   v.year = /^\d{4}$/.test(v.year) ? v.year : "";
+  // Fakta kunci minimal 3: lengkapi dari kolom yang sudah diambil dari sumber (tanpa klaim baru).
+  const facts = v.key_facts.split("\n").map((x) => x.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
+  const has = (re) => facts.some((f) => re.test(f));
+  const extra = [
+    v.year && !has(new RegExp(v.year)) && `Didirikan pada ${v.year}${v.founded_city ? ` di ${v.founded_city}` : ""}.`,
+    v.ticker && !has(new RegExp(v.ticker)) && `Tercatat di Bursa Efek Indonesia dengan kode saham ${v.ticker}.`,
+    v.headquarters && !has(/kantor pusat|berpusat/i) && `Berkantor pusat di ${v.headquarters}.`,
+    v.parent && !has(new RegExp(v.parent.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")) && `Bagian dari kelompok usaha ${v.parent}.`,
+  ].filter(Boolean);
+  while (facts.length < 3 && extra.length) facts.push(extra.shift());
+  v.key_facts = facts.slice(0, 6).join("\n");
   if (!v.category) v.category = "Lainnya";
   if (!v.description) throw Object.assign(new Error("Sumber tidak cukup untuk menulis deskripsi perusahaan; tambahkan tautan lain"), { status: 422, failed });
 
@@ -193,16 +207,17 @@ export async function findSources(name) {
   if (text.length < 200) throw new Error(`Artikel Wikipedia "${hit.title}" terlalu pendek`);
   const wikiUrl = `https://id.wikipedia.org/wiki/${encodeURIComponent(String(page.title || hit.title).replace(/ /g, "_"))}`;
   const pre = [{ url: wikiUrl, title: `${page.title || hit.title} — Wikipedia bahasa Indonesia`, text }];
-  const urls = [];
+  const urls = [], notes = [];
   const qid = page.pageprops?.wikibase_item;
   if (qid && /^Q\d+$/.test(qid)) {
     try {
       const wd = await (await fetch(`https://www.wikidata.org/wiki/Special:EntityData/${qid}.json`, { headers: H, signal: AbortSignal.timeout(10000) })).json();
       const site = wd?.entities?.[qid]?.claims?.P856?.[0]?.mainsnak?.datavalue?.value;
-      if (typeof site === "string" && /^https:\/\//.test(site)) urls.push(site);
-    } catch { /* situs resmi opsional */ }
+      if (typeof site === "string" && /^https?:\/\//.test(site)) urls.push(site.replace(/^http:/, "https:"));
+      else notes.push("Wikidata tidak mencantumkan situs resmi");
+    } catch (e) { notes.push(`Wikidata tidak terbaca (${String(e && e.message || e).slice(0, 80)})`); }
   }
-  return { preread: pre, urls, title: page.title || hit.title };
+  return { preread: pre, urls, notes, title: page.title || hit.title };
 }
 
 /** Jalankan antrean: maks. `max` nama per putaran. Hasil selalu draft; gagal dicatat dan tidak diulang otomatis. */
@@ -215,7 +230,7 @@ export async function runResearchQueue(env, { max = 1, cols } = {}) {
       const src = await findSources(it.name);
       const r = await researchCompany(env, { name: it.name, urls: src.urls, preread: src.preread }, cols);
       Object.assign(it, { status: "selesai", at: new Date().toISOString(), id: r.id,
-        result: `Draft profil ${r.name} dari ${r.sources.length} sumber${r.failed.length ? `; tidak terbaca: ${r.failed.map((f) => f.url).join(", ")}` : ""}` });
+        result: `Draft profil ${r.name} dari ${r.sources.length} sumber${r.failed.length ? `; tidak terbaca: ${r.failed.map((f) => f.url).join(", ")}` : ""}${src.notes.length ? `; ${src.notes.join("; ")}` : ""}` });
       done.push({ name: it.name, ok: true, id: r.id });
     } catch (e) {
       const msg = String(e && e.message || e).slice(0, 200);
