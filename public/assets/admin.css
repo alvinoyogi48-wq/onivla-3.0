@@ -242,3 +242,17 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 .script-card ol{margin:6px 0 6px 20px;padding:0}
 .kantor-scripts details summary{cursor:pointer;margin-top:12px;color:var(--mut)}
 .desk-head .d-perencana{background:#e32636}.desk-head .d-periset{background:#3b82f6}.desk-head .d-pemeriksa{background:#2fbf71}.desk-head .d-penulis{background:#f0b429}.desk-head .d-sosmed{background:#a855f7}
+/* Karakter bergerak */
+.office .mate{cursor:pointer}
+.office .mate .leg{display:none}
+.office .mate.walk .leg,.office .mate.stand .leg{display:inline}
+.office .mate .leg{transform-box:fill-box;transform-origin:50% 0}
+.office .mate.walk .leg-l{animation:leg .42s ease-in-out infinite alternate}
+.office .mate.walk .leg-r{animation:leg .42s ease-in-out infinite alternate-reverse}
+.office .mate.walk .torso{animation:bob .42s ease-in-out infinite}
+.office .mate.work .torso{animation:type .55s ease-in-out infinite}
+.office .mate .zz{display:none}
+.office .mate.nap .zz{display:inline}
+.office .tag{cursor:pointer}
+@keyframes leg{from{transform:rotate(24deg)}to{transform:rotate(-24deg)}}
+@keyframes type{50%{transform:translateY(-1.5px) rotate(-1deg)}}

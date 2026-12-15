@@ -506,7 +506,7 @@
   const WOOD = ["#d9a86c", "#b5824a", "#8f6236"], DARK = ["#3a3a46", "#2a2a33", "#1f1f27"];
   function pill(x, y, name, label, working, color, tasks) {
     const w1 = name.length * 8.6 + 16, w2 = label.length * 7.6 + 14, w = w1 + w2 + 4;
-    const g = sv("g", { class: "pill", transform: `translate(${(x - w / 2).toFixed(1)},${(y - 13).toFixed(1)})` },
+    const g = sv("g", { class: "pill", "data-w": w.toFixed(0), transform: `translate(${(x - w / 2).toFixed(1)},${(y - 13).toFixed(1)})` },
       sv("rect", { width: w, height: 26, rx: 13, fill: "#0d0d10", stroke: color, "stroke-width": 1.5 }),
       sv("text", { x: 10, y: 17.5, class: "pill-name" }, name),
       sv("rect", { x: w1, y: 4, width: w2, height: 18, rx: 9, fill: working ? color : "#3b3b45" }),
@@ -514,27 +514,83 @@
     if (tasks) g.append(sv("circle", { cx: w - 2, cy: 2, r: 9, fill: "#ff4a58" }), sv("text", { x: w - 2, y: 6, "text-anchor": "middle", class: "pill-badge" }, String(tasks > 9 ? "9+" : tasks)));
     return g;
   }
+  // Karakter bergerak: yang "kerja" duduk mengetik di mejanya; yang "istirahat" berjalan ke sofa, kopi, papan ide, jendela,
+  // lalu kadang kembali duduk. Gerakan hanya hiasan; status tetap dari catatan kerja nyata.
+  const CREW = {};
+  const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
+  const SPOTS = { board: [2.0, 0.55], window: [5.0, 0.55], coffee: [8.55, 3.3], sofa1: [0.95, 5.95], sofa2: [0.95, 6.75] };
+  const GRAPH = (() => {
+    const n = { M0: [3.15, 0.55], M1: [3.15, 3.3], M2: [3.15, 6.15], R1: [6.05, 3.3], R2: [6.05, 6.15], ...SPOTS }, e = [];
+    const link = (a, b) => e.push([a, b]);
+    for (const [k, [x, y]] of Object.entries(DESK_POS)) {
+      const ch = "chair:" + k, cx = x + 0.8; n[ch] = [cx, y + 1.5];
+      const ai = (y < 2 ? "A:" : "F:") + k; n[ai] = [cx, y < 2 ? 3.3 : 6.15]; link(ch, ai);
+    }
+    const line = (ids) => ids.sort((a, b) => n[a][0] - n[b][0]).forEach((id, i, arr) => { if (i) link(arr[i - 1], id); });
+    line(["A:perencana", "A:periset", "M1", "R1", "coffee"]);
+    line(["F:pemeriksa", "F:penulis", "F:sosmed", "M2", "R2"]);
+    line(["board", "M0", "window"]);
+    link("M0", "M1"); link("M1", "M2"); link("R1", "R2"); link("sofa1", "F:pemeriksa"); link("sofa2", "F:pemeriksa"); link("sofa1", "sofa2");
+    const adj = {}; for (const [a, b] of e) { (adj[a] = adj[a] || []).push(b); (adj[b] = adj[b] || []).push(a); }
+    return { n, adj };
+  })();
+  function route(from, to) {
+    const prev = { [from]: null }, q = [from];
+    while (q.length) { const c = q.shift(); if (c === to) break; for (const nx of GRAPH.adj[c] || []) if (!(nx in prev)) { prev[nx] = c; q.push(nx); } }
+    if (!(to in prev)) return [];
+    const path = []; for (let c = to; c && c !== from; c = prev[c]) path.unshift(c);
+    return path;
+  }
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function crewState(desk) {
+    const home = "chair:" + desk.key;
+    const st = CREW[desk.key] || (CREW[desk.key] = { node: home, x: GRAPH.n[home][0], y: GRAPH.n[home][1], path: [], wait: rnd(1, 5) });
+    st.working = desk.status === "kerja";
+    if (REDUCED.matches) Object.assign(st, { node: home, x: GRAPH.n[home][0], y: GRAPH.n[home][1], path: [], wait: Infinity });
+    return st;
+  }
+  function stepCrew(st, key, dt) {
+    const home = "chair:" + key;
+    if (st.path.length) {
+      const [tx, ty] = GRAPH.n[st.path[0]], dx = tx - st.x, dy = ty - st.y, dist = Math.hypot(dx, dy), v = 1.15 * dt;
+      if (dist <= v) { st.x = tx; st.y = ty; st.node = st.path.shift(); if (!st.path.length) st.wait = st.working ? Infinity : st.node === home ? rnd(6, 14) : rnd(3, 8); }
+      else { st.x += (dx / dist) * v; st.y += (dy / dist) * v; }
+      return;
+    }
+    if (st.working) { if (st.node !== home) st.path = route(st.node, home); return; }
+    if (st.wait === Infinity) st.wait = rnd(1, 4);
+    st.wait -= dt;
+    if (st.wait > 0) return;
+    const taken = new Set(Object.values(CREW).flatMap((o) => [o.node, o.path[o.path.length - 1]]));
+    const opts = [...Object.keys(SPOTS).filter((k) => !taken.has(k)), home].filter((k) => k !== st.node);
+    st.path = route(st.node, opts[Math.floor(Math.random() * opts.length)]);
+    if (!st.path.length) st.wait = rnd(3, 6);
+  }
+  const mode = (st, key) => st.path.length ? "walk" : st.node === "chair:" + key ? (st.working ? "work" : "nap") : st.node.startsWith("sofa") ? "rest" : "stand";
+  function mate(desk, pick) {
+    const color = DESK_COLOR[desk.key];
+    const g = sv("g", { class: "mate", onclick: () => pick(desk.key) },
+      sv("rect", { class: "leg leg-l", x: -7, y: -20, width: 5, height: 20, rx: 2, fill: "#24242c" }),
+      sv("rect", { class: "leg leg-r", x: 2, y: -20, width: 5, height: 20, rx: 2, fill: "#24242c" }),
+      sv("g", { class: "torso" },
+        sv("rect", { x: -11, y: -46, width: 22, height: 28, rx: 9, fill: color }),
+        sv("circle", { cx: 0, cy: -55, r: 10, fill: "#e8b48a" }),
+        sv("path", { d: "M-10 -56 a10 10 0 0 1 20 0 q-10 6 -20 0z", fill: "#2b1d14" })),
+      sv("text", { x: 14, y: -64, class: "zz" }, "z"), sv("text", { x: 22, y: -74, class: "zz zz2" }, "z"));
+    const tag = sv("g", { class: "tag", onclick: () => pick(desk.key) }, pill(0, -86, desk.name, desk.label, desk.status === "kerja", color, desk.tasks));
+    return { g, tag };
+  }
   function worker(desk, selected, pick) {
     const [x, y] = DESK_POS[desk.key], color = DESK_COLOR[desk.key], working = desk.status === "kerja";
-    const [px, py] = iso(x + 0.8, y + 1.45);
-    const g = sv("g", { class: `desk ${working ? "wk" : "idle"}${selected ? " sel" : ""}`, role: "button", tabindex: "0",
+    const g = sv("g", { class: `desk ${working ? "wk" : "idle"}`, "data-key": desk.key, role: "button", tabindex: "0",
       "aria-label": `${desk.name}, ${desk.role}: ${desk.label}${desk.tasks ? `, ${desk.tasks} tugas menunggu` : ""}. Buka detail.`,
       onclick: () => pick(desk.key), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(desk.key); } } });
-    g.append(sv("polygon", { class: "desk-hit", points: pts([x - 0.3, y - 0.3], [x + 1.9, y - 0.3], [x + 1.9, y + 2.1], [x - 0.3, y + 2.1]), fill: selected ? color : "transparent", "fill-opacity": selected ? 0.16 : 0 }));
+    g.append(sv("polygon", { class: "desk-hit", points: pts([x - 0.3, y - 0.3], [x + 1.9, y - 0.3], [x + 1.9, y + 2.1], [x - 0.3, y + 2.1]), fill: color, "fill-opacity": selected ? 0.16 : 0 }));
     g.append(box(x, y, 0, 1.6, 0.9, 0.72, WOOD));
     g.append(box(x + 0.45, y + 0.15, 0.72, 0.7, 0.08, 0.5, DARK));
     g.append(sv("polygon", { class: "screen", points: pts([x + 0.5, y + 0.23, 0.77], [x + 1.1, y + 0.23, 0.77], [x + 1.1, y + 0.23, 1.17], [x + 0.5, y + 0.23, 1.17]), fill: working ? color : "#15151b" }));
-    // kursi + karyawan (terlihat dari belakang, menghadap monitor)
     g.append(box(x + 0.55, y + 1.25, 0, 0.5, 0.5, 0.42, DARK));
-    const body = sv("g", { class: "person" },
-      sv("rect", { x: px - 11, y: py - 46, width: 22, height: 28, rx: 9, fill: color }),
-      sv("circle", { cx: px, cy: py - 55, r: 10, fill: "#e8b48a", class: "head" }),
-      sv("path", { d: `M${px - 10} ${py - 56} a10 10 0 0 1 20 0 q-10 6 -20 0z`, fill: "#2b1d14", class: "head" }));
-    g.append(body);
-    if (!working) g.append(sv("text", { x: px + 14, y: py - 64, class: "zz" }, "z"), sv("text", { x: px + 22, y: py - 74, class: "zz zz2" }, "z"));
-    const tag = pill(px, py - 86, desk.name, desk.label, working, color, desk.tasks);
-    tag.addEventListener("click", () => pick(desk.key));
-    return [g, tag];
+    return g;
   }
   function officeSvg(d, sel, pick) {
     const { w: W, d: D, h: H } = ROOM;
@@ -560,9 +616,8 @@
       sv("text", { x: bw / 2, y: 15.5, class: "wall-label", "text-anchor": "middle" }, bl));
     svg.append(board,
       sv("polygon", { points: pts([4.2, 0, 1.0], [5.8, 0, 1.0], [5.8, 0, 2.3], [4.2, 0, 2.3]), fill: "#6fa8dc", "fill-opacity": 0.55 }),
-      sv("polyline", { points: pts([5.0, 0, 1.0], [5.0, 0, 2.3]), stroke: "#33333f", "stroke-width": 3, fill: "none" }),
-      box(0, 2.6, 0, 0.35, 1.1, 1.6, ["#6b4b2f", "#57391f", "#3f2814"]));
-    // meja Alvino (bos): menghadap ke depan
+      sv("polyline", { points: pts([5.0, 0, 1.0], [5.0, 0, 2.3]), stroke: "#33333f", "stroke-width": 3, fill: "none" }));
+    // meja Alvino (bos): menghadap ke depan; tidak bergerak
     const [ax, ay] = iso(7.65, 1.0);
     const boss = sv("g", { class: "desk boss", role: "button", tabindex: "0", "aria-label": `Meja Alvino: ${d.inbox.length} draft menunggu persetujuan. Buka Kotak Persetujuan.`,
       onclick: () => $("kantor-inbox").scrollIntoView({ behavior: "smooth" }), onkeydown: (e) => { if (e.key === "Enter") $("kantor-inbox").scrollIntoView({ behavior: "smooth" }); } },
@@ -571,11 +626,59 @@
       sv("image", { href: "/assets/alvino-santai.webp", x: ax - 21, y: ay - 73, width: 42, height: 42, "clip-path": "url(#alv-clip)", preserveAspectRatio: "xMidYMid slice" }),
       box(6.7, 1.35, 0, 1.9, 0.9, 0.75, ["#4a4a58", "#383844", "#2b2b35"]));
     const bossTag = pill(ax, ay - 92, "Alvino", "Bos", true, "#ffffff", d.inbox.length);
-    const workers = d.desks.map((x) => [worker(x, sel === x.key, pick), (([a, b]) => a + b)(DESK_POS[x.key])]);
-    // urutan gambar: belakang → depan; label nama di lapisan paling atas
-    [[[boss, bossTag], 7.65 + 1.0], ...workers].sort((a, b) => a[1] - b[1]).forEach(([[g]]) => svg.append(g));
-    svg.append(box(8.6, 6.4, 0, 0.45, 0.45, 0.45, ["#c7663a", "#a9532d", "#8a4123"]), sv("circle", { cx: iso(8.82, 6.62, 0.75)[0], cy: iso(8.82, 6.62, 0.75)[1], r: 16, fill: "#2f8f4e" }));
-    svg.append(boardTag, bossTag, ...workers.map(([[, t]]) => t));
+    // adegan: benda diam + karyawan bergerak, diurutkan belakang → depan
+    const scene = sv("g", { class: "scene" }), tags = sv("g", { class: "tags" });
+    const items = [
+      { el: boss, depth: 7.65 + 1.8 },
+      { el: box(0, 2.6, 0, 0.35, 1.1, 1.6, ["#6b4b2f", "#57391f", "#3f2814"]), depth: 3.3 },
+      { el: sv("g", {}, box(0.1, 5.55, 0, 0.55, 1.6, 0.38, ["#5b5bd6", "#4646b8", "#36369a"]), box(0.1, 5.55, 0.38, 0.18, 1.6, 0.45, ["#6d6de8", "#4f4fc4", "#3c3ca6"])), depth: 0.4 + 5.9 },
+      { el: sv("g", {}, box(8.9, 2.75, 0, 0.42, 0.42, 0.95, ["#d9d9e0", "#b8b8c2", "#9a9aa6"]), box(8.97, 2.82, 0.95, 0.28, 0.28, 0.35, ["#8ecae6", "#6fb0cf", "#5a98b8"])), depth: 9.1 + 2.95 },
+      { el: sv("g", {}, box(8.6, 6.4, 0, 0.45, 0.45, 0.45, ["#c7663a", "#a9532d", "#8a4123"]), sv("circle", { cx: iso(8.82, 6.62, 0.75)[0], cy: iso(8.82, 6.62, 0.75)[1], r: 16, fill: "#2f8f4e" })), depth: 8.8 + 6.6 },
+    ];
+    const deskEls = {}, crew = [];
+    for (const desk of d.desks) {
+      const [x, y] = DESK_POS[desk.key];
+      const el = worker(desk, sel === desk.key, pick); deskEls[desk.key] = el;
+      items.push({ el, depth: x + 0.8 + y + 0.95 });
+      const st = crewState(desk), m = mate(desk, pick);
+      const it = { el: m.g, depth: 0, st, key: desk.key, tag: m.tag, working: desk.status === "kerja" };
+      items.push(it); crew.push(it); tags.append(m.tag);
+    }
+    const vb = svg.getAttribute("viewBox").split(" ").map(Number);
+    for (const c of crew) c.half = Number(c.tag.firstChild.getAttribute("data-w")) / 2 + 6;
+    const place = () => {
+      for (const c of crew) {
+        const [sx, sy] = iso(c.st.x, c.st.y), t = `translate(${sx.toFixed(1)},${sy.toFixed(1)})`;
+        const tx = Math.min(Math.max(sx, vb[0] + c.half), vb[0] + vb[2] - c.half);
+        c.el.setAttribute("transform", t); c.tag.setAttribute("transform", `translate(${tx.toFixed(1)},${sy.toFixed(1)})`);
+        const md = mode(c.st, c.key); if (c.el.dataset.mode !== md) { c.el.dataset.mode = md; c.el.setAttribute("class", `mate ${md}`); }
+        c.depth = c.st.x + c.st.y + (md === "work" || md === "nap" ? 0.01 : 0);
+      }
+    };
+    let order = "";
+    const sortScene = () => {
+      const sorted = items.slice().sort((a, b) => a.depth - b.depth), sig = sorted.map((i) => items.indexOf(i)).join(",");
+      if (sig !== order) { order = sig; sorted.forEach((i) => scene.append(i.el)); }
+    };
+    place(); sortScene();
+    svg.append(scene, boardTag, bossTag, tags);
+    svg._desks = deskEls;
+    // animasi: berhenti saat tab tersembunyi / ruang tidak terlihat / halaman diganti
+    if (!REDUCED.matches) {
+      let last = 0, acc = 0, seen = true;
+      const io = "IntersectionObserver" in window ? new IntersectionObserver(([en]) => { seen = en.isIntersecting; }) : null;
+      if (io) io.observe(svg);
+      const frame = (t) => {
+        if (!svg.isConnected && last) { if (io) io.disconnect(); return; }
+        const dt = last ? Math.min(0.1, (t - last) / 1000) : 0; last = t;
+        if (seen && !document.hidden && dt) {
+          for (const c of crew) stepCrew(c.st, c.key, dt);
+          place(); acc += dt; if (acc > 0.2) { acc = 0; sortScene(); }
+        }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }
     return svg;
   }
   const DESK_ACTIONS = {
@@ -589,8 +692,7 @@
   function officeView(box, d) {
     let sel = state.kantorDesk || "perencana";
     const detail = h("div", { class: "desk-detail", "aria-live": "polite" });
-    const draw = () => {
-      const svg = officeSvg(d, sel, (k) => { sel = state.kantorDesk = k; draw(); });
+    const showDetail = () => {
       const desk = d.desks.find((x) => x.key === sel) || d.desks[0];
       const acts = DESK_ACTIONS[desk.key](desk).map(([label, path, ok]) => h("button", { class: "btn sm", type: "button", text: label, onclick: async (e) => {
         busy(e.target, true);
@@ -603,10 +705,15 @@
         desk.recent.length ? h("ul", { class: "log" }, ...desk.recent.map((e) => h("li", {}, e.text, " ", h("span", { class: "muted small", text: ago(e.at) }))))
           : h("p", { class: "muted small", text: "Belum ada pekerjaan tercatat." }),
         acts.length || jump ? h("div", { class: "toolbar" }, ...acts, jump) : null].filter(Boolean));
-      box.replaceChildren(h("div", { class: "office-wrap" }, svg), detail,
-        h("p", { class: "muted small", text: "Status dari catatan kerja nyata: “sedang kerja” bila ada pekerjaan dalam 60 menit terakhir. Karyawan bekerja otomatis tiap jam (menit ke-17) dan saat Anda menekan tombol. Ketuk meja untuk detail." }));
     };
-    draw();
+    const svg = officeSvg(d, sel, (k) => {
+      sel = state.kantorDesk = k;
+      for (const [key, el] of Object.entries(svg._desks)) el.querySelector(".desk-hit").setAttribute("fill-opacity", key === k ? 0.16 : 0);
+      showDetail();
+    });
+    showDetail();
+    box.replaceChildren(h("div", { class: "office-wrap" }, svg), detail,
+      h("p", { class: "muted small", text: "Status dari catatan kerja nyata: “sedang kerja” bila ada pekerjaan dalam 60 menit terakhir — karyawan itu duduk di mejanya. Yang istirahat jalan-jalan di kantor. Karyawan bekerja otomatis tiap jam (menit ke-17) dan saat Anda menekan tombol. Ketuk karyawan atau mejanya untuk detail." }));
   }
 
   // ---------- Ide konten (Perencana) ----------
