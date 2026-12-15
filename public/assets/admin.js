@@ -152,7 +152,8 @@
     if (d.inbox.length) row(d.inbox.length, "draft menunggu persetujuan", "Periksa", "agents");
     const ideas = ((d.ideas && d.ideas.ideas) || []).filter((x) => x.status === "baru").length;
     if (ideas) row(ideas, "ide konten baru", "Lihat", "agents");
-    const scripts = d.scripts.filter((x) => x.words >= 100 && !x.used).length;
+    const archived = new Set(state.data.companies.filter((c) => c.status === "archived").map((c) => c.id));
+    const scripts = d.scripts.filter((x) => x.words >= 100 && !archived.has(x.company_id)).length;
     if (scripts) row(scripts, "naskah siap direkam", "Buka", "agents");
     const failed = (d.queue || []).filter((x) => x.status === "gagal").length;
     if (failed) row(failed, "riset Pragos gagal", "Lihat", "agents");
@@ -917,7 +918,8 @@
       try { const r = (await api("/api/admin/kantor/auto-scripts", "POST", {})).data; const ok = r.filter((x) => !x.error); toast(ok.length ? `Naskah ditulis: ${ok.map((x) => x.company).join(", ")}` : r.length ? `Gagal: ${r[0].error}` : "Tidak ada profil terbit tanpa video/naskah."); renderKantor(); }
       catch (er) { toast(er.message); busy(e.target, false, "Tulis 2 naskah otomatis sekarang"); } } });
     const lastAuto = st.last_scripts ? h("p", { class: "muted small", text: `Terakhir ${ago(st.last_scripts.at)}: ${st.last_scripts.items.length ? st.last_scripts.items.map((x) => x.error ? `${x.company} gagal` : `${x.company} (${x.why})`).join("; ") : "tidak ada yang perlu ditulis"}.` }) : null;
-    const usable = d.scripts.filter((x) => x.words >= 100), short = d.scripts.filter((x) => x.words < 100);
+    const archived = new Set(state.data.companies.filter((c) => c.status === "archived").map((c) => c.id));
+    const usable = d.scripts.filter((x) => x.words >= 100 && !archived.has(x.company_id)), short = d.scripts.filter((x) => x.words < 100 || archived.has(x.company_id));
     const item = (x) => h("details", { class: "script-item" },
       h("summary", {}, h("b", { text: x.title }), h("span", { class: "muted small", text: ` · ${x.company.replace(/^PT\s+|\s+Tbk\.?$/g, "")} · ±${Math.round(x.words / 2.5)} dtk${x.audio ? " · 🔊" : ""}` })),
       scriptCard(x));
@@ -928,7 +930,7 @@
       h("details", { class: "fold" }, h("summary", { text: "Tulis manual, audio ElevenLabs & pengaturan" }),
         h("label", { class: "field" }, "Profil perusahaan", sel), h("label", { class: "field" }, "Sudut cerita", angle),
         h("div", { class: "toolbar" }, btn, autoTgl), ttsView(d),
-        short.length ? h("details", {}, h("summary", { text: `Naskah terlalu pendek (${short.length})` }), ...short.map(scriptCard)) : null)].filter(Boolean));
+        short.length ? h("details", {}, h("summary", { text: `Naskah lama: terlalu pendek / profil diarsipkan (${short.length})` }), ...short.map(scriptCard)) : null)].filter(Boolean));
   }
 
   // ---------- Riset otomatis (Giman mengisi antrean) ----------
