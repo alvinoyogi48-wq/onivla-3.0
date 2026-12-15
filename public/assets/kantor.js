@@ -23,6 +23,7 @@
   function detail(d) {
     $("kp-detail").replaceChildren(
       h("div", { class: "kp-detail-head" }, h("span", { class: "kp-dot", "data-k": d.key }), h("b", { text: `${d.name} · ${d.role}` }), statusChip(d)),
+      d.status === "kerja" && d.doing ? h("p", {}, h("b", { text: "Sedang: " }), d.doing) : null,
       h("p", { text: DESC[d.key] || d.job }),
       h("p", { class: "muted", text: `${d.week} tugas dalam 7 hari · terakhir ${ago(d.last_at)}` }));
   }
@@ -38,7 +39,7 @@
       for (const [key, el] of Object.entries(svg._desks || {})) el.querySelector(".desk-hit").setAttribute("fill-opacity", key === k ? 0.16 : 0);
       for (const c of document.querySelectorAll(".kp-card")) c.setAttribute("aria-pressed", String(c.dataset.k === k));
     };
-    const svg = window.OnivLaOffice.svg({ desks: data.desks, fresh: data.fresh }, { sel, pick, bossLabel: "Pemandu" });
+    const svg = window.OnivLaOffice.svg({ desks: data.desks, fresh: data.fresh, bubbles: data.bubbles, headlines: data.headlines }, { sel, pick, bossLabel: "Pemandu" });
     svg.setAttribute("aria-label", "Ruang kantor AI OnivLa: Alvino dan lima karyawan AI");
     $("kp-office").replaceChildren(svg);
 

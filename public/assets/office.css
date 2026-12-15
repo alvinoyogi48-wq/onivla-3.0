@@ -71,3 +71,7 @@
 .office .pill,.office .tag{display:inline;padding:0;border:0;border-radius:0;background:none;backdrop-filter:none;font-size:inherit;letter-spacing:normal;text-transform:none;color:inherit}
 .office text{letter-spacing:normal;text-transform:none;font-style:normal}
 .kp-steps{list-style:decimal;padding-left:0}
+.office .bubble{pointer-events:none;filter:drop-shadow(0 2px 4px #0008);animation:of-pop .25s ease-out}
+.office .bubble-text{font:800 13px var(--f);fill:#111}
+@keyframes of-pop{from{opacity:0;transform:scale(.6)}to{opacity:1}}
+.office .bubble{transform-box:fill-box;transform-origin:50% 100%}

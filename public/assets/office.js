@@ -104,7 +104,7 @@
       part("headg", box(-0.21, -0.21, 1.1, 0.42, 0.06, 0.26, tri(lk.hair)), box(-0.21, -0.21, 1.1, 0.06, 0.42, 0.26, tri(lk.hair)),
         box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, tri(SKIN[0])), box(-0.21, -0.21, 1.34, 0.42, 0.42, 0.08, tri(lk.hair))),
       sv("text", { x: 16, y: -66, class: "zz" }, "z"), sv("text", { x: 24, y: -76, class: "zz zz2" }, "z"));
-    const tag = sv("g", { class: "tag", onclick: () => pick(desk.key) }, pill(0, -104, desk.name, desk.label, desk.status === "kerja", color, desk.tasks));
+    const tag = sv("g", { class: "tag", onclick: () => pick(desk.key) }, pill(0, -104, desk.name, desk.status === "kerja" && desk.doing ? desk.doing : desk.label, desk.status === "kerja", color, desk.tasks));
     return { g, tag };
   }
   function worker(desk, selected, pick) {
@@ -138,10 +138,19 @@
       sv("polygon", { points: pts([0.9, 0, 0.9], [3.2, 0, 0.9], [3.2, 0, 2.1], [0.9, 0, 2.1]), fill: "#f3f3f3" }));
     const NOTE = ["#ffd166", "#ff8fa3", "#8ecae6", "#b9fbc0", "#ffd166", "#ff8fa3"];
     for (let i = 0; i < Math.min(fresh, 6); i++) { const nx = 1.1 + (i % 3) * 0.7, nz = 1.95 - Math.floor(i / 3) * 0.5; board.append(sv("polygon", { points: pts([nx, 0, nz - 0.4], [nx + 0.45, 0, nz - 0.4], [nx + 0.45, 0, nz], [nx, 0, nz]), fill: NOTE[i] })); }
-    const [bx] = iso(2.05, 0, 2.1), [, topY] = iso(0.9, 0, 2.1), bl = `IDE MINGGU INI · ${fresh}`, bw = bl.length * 8 + 20;
-    const boardTag = sv("g", { class: "pill", transform: `translate(${(bx - bw / 2).toFixed(1)},${(topY - 30).toFixed(1)})` },
-      sv("rect", { width: bw, height: 22, rx: 11, fill: "#0d0d10", stroke: "#ffd166", "stroke-width": 1.5 }),
-      sv("text", { x: bw / 2, y: 15.5, class: "wall-label", "text-anchor": "middle" }, bl));
+    const [bx] = iso(2.05, 0, 2.1), [, topY] = iso(0.9, 0, 2.1);
+    // Papan bergantian: jumlah ide minggu ini ↔ judul yang baru terbit (data nyata).
+    const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
+    const boardMsgs = [[`IDE MINGGU INI · ${fresh}`, "#ffd166"], ...(d.headlines || []).slice(0, 5).map((t) => [`BARU TERBIT: ${cut(t, 30)}`, "#2fbf71"])];
+    const boardTag = sv("g", { class: "pill board-tag" });
+    let boardAt = 0, boardI = 0;
+    const setBoard = (i) => {
+      const [bl, stroke] = boardMsgs[i % boardMsgs.length], bw = bl.length * 7.4 + 22;
+      boardTag.setAttribute("transform", `translate(${(bx - bw / 2).toFixed(1)},${(topY - 30).toFixed(1)})`);
+      boardTag.replaceChildren(sv("rect", { width: bw, height: 22, rx: 11, fill: "#0d0d10", stroke, "stroke-width": 1.5 }),
+        sv("text", { x: bw / 2, y: 15.5, class: "wall-label", "text-anchor": "middle" }, bl));
+    };
+    setBoard(0);
     svg.append(board,
       sv("polygon", { points: pts([4.2, 0, 1.0], [5.8, 0, 1.0], [5.8, 0, 2.3], [4.2, 0, 2.3]), fill: "#6fa8dc", "fill-opacity": 0.55 }),
       sv("polyline", { points: pts([5.0, 0, 1.0], [5.0, 0, 2.3]), stroke: "#33333f", "stroke-width": 3, fill: "none" }));
@@ -187,8 +196,29 @@
       const sorted = items.slice().sort((a, b) => a.depth - b.depth), sig = sorted.map((i) => items.indexOf(i)).join(",");
       if (sig !== order) { order = sig; sorted.forEach((i) => scene.append(i.el)); }
     };
+    // Balon obrolan: kejadian nyata (tanpa nama draft) bergiliran di atas karyawannya; ☕ di pojok kopi hanya hiasan.
+    const bubbles = sv("g", { class: "bubbles", "aria-hidden": "true" });
+    const queue = (d.bubbles || []).filter((b) => crew.some((c) => c.key === b.desk));
+    let qi = 0, talk = null, talkAt = 4;
+    const say = (c, text) => {
+      const w = Math.max(44, [...text].length * 8 + 20);
+      const g = sv("g", {}, sv("g", { class: "bubble" }, sv("rect", { x: -w / 2, y: -26, width: w, height: 24, rx: 12, fill: "#ffffff" }),
+        sv("polygon", { points: "-5,-3 5,-3 0,5", fill: "#ffffff" }), sv("text", { x: 0, y: -9.5, "text-anchor": "middle", class: "bubble-text" }, text)));
+      bubbles.replaceChildren(g); talk = { c, g, half: w / 2 + 4 };
+    };
+    const nextBubble = () => {
+      const idle = crew.filter((c) => c.st.node === "coffee" && !c.st.path.length);
+      if (idle.length && Math.random() < 0.3) return say(idle[0], "☕");
+      if (!queue.length) { bubbles.replaceChildren(); talk = null; return; }
+      const b = queue[qi++ % queue.length]; say(crew.find((c) => c.key === b.desk), b.text);
+    };
+    const placeBubble = () => {
+      if (!talk) return;
+      const [sx, sy] = iso(talk.c.st.x, talk.c.st.y), x = Math.min(Math.max(sx, vb[0] + talk.half), vb[0] + vb[2] - talk.half);
+      talk.g.setAttribute("transform", `translate(${x.toFixed(1)},${(sy - 122).toFixed(1)})`);
+    };
     place(); sortScene();
-    svg.append(scene, boardTag, bossTag, tags);
+    svg.append(scene, boardTag, bossTag, tags, bubbles);
     svg._desks = deskEls;
     // animasi: berhenti saat tab tersembunyi / ruang tidak terlihat / halaman diganti
     if (!REDUCED.matches) {
@@ -201,6 +231,11 @@
         if (seen && !document.hidden && dt) {
           for (const c of crew) stepCrew(c.st, c.key, dt);
           place(); acc += dt; if (acc > 0.2) { acc = 0; sortScene(); }
+          talkAt += dt; boardAt += dt;
+          if (talk && talkAt > 3.4) { bubbles.replaceChildren(); talk = null; }
+          if (!talk && talkAt > 5.5) { talkAt = 0; nextBubble(); }
+          placeBubble();
+          if (boardMsgs.length > 1 && boardAt > 6) { boardAt = 0; boardI++; setBoard(boardI % 2 ? 1 + ((boardI - 1) / 2) % (boardMsgs.length - 1) : 0); }
         }
         requestAnimationFrame(frame);
       };

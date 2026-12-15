@@ -157,6 +157,26 @@ ATURAN: hanya gunakan angka yang ada di DATA; jangan mengarang angka atau fakta;
 /** Laporan mingguan otomatis: Senin pukul 08.17 WIB (cron tiap jam menit 17 → 01:17 UTC). */
 export const isWeeklySlot = (ms) => { const d = new Date(ms); return d.getUTCDay() === 1 && d.getUTCHours() === 1; };
 
+/** Ringkasan aman (tanpa nama draft) dari satu catatan kerja: {doing, bubble}. Dipakai ruang kantor admin & publik. */
+export function eventGist(e) {
+  const k = deskOf(e.agent), t = String(e.text || "");
+  const G = {
+    periset: () => /^Gagal/.test(t) ? ["Riset ulang", "Hmm, gagal 😅"] : ["Riset profil", "Draft baru 📄"],
+    pemeriksa: () => e.auto_publish || /^Terbit otomatis/.test(t) ? ["Terbitkan", "Terbit! 🚀"] : /: lolos/.test(t) ? ["Cek fakta", "Lolos ✓"] : /tidak bisa dicek/.test(t) ? ["Cek fakta", "Sumber sulit 🤔"] : ["Cek fakta", "Perlu dicek 🔍"],
+    penulis: () => /Audio/.test(t) ? (/gagal/i.test(t) ? ["Rekam suara", "Suara gagal 😅"] : ["Rekam suara", "Suara jadi 🎙️"]) : /Naskah/.test(t) ? ["Tulis naskah", /gagal|Tidak ada/.test(t) ? "Naskah nanti ✍️" : "Naskah siap 🎬"] : /gagal/i.test(t) ? ["Tulis artikel", "Hmm, gagal 😅"] : ["Tulis artikel", "Artikel jadi ✍️"],
+    sosmed: () => /Video baru/.test(t) ? ["Pasang video", "Video baru ▶"] : /ditautkan/.test(t) ? ["Tautkan video", "Tersambung 🔗"] : ["Cek YouTube", "Sosmed beres 📱"],
+    perencana: () => /Laporan/.test(t) ? ["Susun laporan", /WhatsApp/.test(t) ? "Laporan terkirim 📨" : "Laporan siap 📊"] : /antrean/i.test(t) ? ["Isi antrean", "Antrean terisi 📋"] : ["Cari ide", "Ide baru 💡"],
+  };
+  const [doing, bubble] = (G[k] || (() => ["Kerja", "Beres ✓"]))();
+  return { doing, bubble };
+}
+/** Balon obrolan dari kejadian nyata 48 jam terakhir (cadangan 7 hari), maks. 12, terbaru dulu. */
+export function crewBubbles(log, now = Date.now()) {
+  const pick = (ms) => log.filter((e) => e.at >= new Date(now - ms).toISOString() && DESKS[deskOf(e.agent)]);
+  const rows = (pick(48 * 3600e3).length ? pick(48 * 3600e3) : pick(7 * 86400e3)).slice(-12).reverse();
+  return rows.map((e) => ({ desk: deskOf(e.agent), text: eventGist(e).bubble }));
+}
+
 /** Status tiap meja dari log nyata: "kerja" bila ada catatan dalam 60 menit terakhir. */
 export function deskStatus(log, now = Date.now(), tasks = {}) {
   const since = new Date(now - 7 * 86400e3).toISOString(), busyFrom = new Date(now - BUSY_MS).toISOString();
@@ -164,7 +184,7 @@ export function deskStatus(log, now = Date.now(), tasks = {}) {
     const mine = log.filter((e) => deskOf(e.agent) === key);
     const last = mine[mine.length - 1] || null;
     const working = !!(last && last.at >= busyFrom);
-    return { key, ...d, status: working ? "kerja" : "istirahat", label: working ? d.busy : "Istirahat", last,
+    return { key, ...d, status: working ? "kerja" : "istirahat", label: working ? d.busy : "Istirahat", last, doing: working ? eventGist(last).doing : "",
       recent: mine.slice(-5).reverse(), week: mine.filter((e) => e.at >= since).length, tasks: tasks[key] || 0 };
   });
 }
@@ -196,7 +216,7 @@ export async function kantorAdmin(request, env, path) {
     const freshIdeas = (ideas.ideas || []).filter((x) => x.status === "baru");
     const tasks = { perencana: freshIdeas.length, periset: (queue.items || []).filter((x) => x.status === "antre").length, pemeriksa: unchecked };
     return json({ ok: true, data: { inbox: items, log: log.slice(-40).reverse(), report: rep.latest, history: rep.history || [], agents: AGENTS, ai: !!env.AI,
-      desks: deskStatus(log, Date.now(), tasks), ideas, scripts: scripts.slice(-10).reverse().map((x) => ({ ...x, eleven: x.eleven || elevenNarration(x) })), wa: { configured: !!(env.WA_PHONE && env.WA_APIKEY), last: waLast },
+      desks: deskStatus(log, Date.now(), tasks), bubbles: crewBubbles(log), ideas, scripts: scripts.slice(-10).reverse().map((x) => ({ ...x, eleven: x.eleven || elevenNarration(x) })), wa: { configured: !!(env.WA_PHONE && env.WA_APIKEY), last: waLast },
       settings: { auto_research: true, auto_max: 2, auto_scripts: true, auto_publish: true, auto_articles: true, research_daily: 2, ...settings },
       tts: await (async () => { const t = await readJson(env, "_system/tts-settings.json", {}); const m = new Date().toISOString().slice(0, 7);
         return { configured: !!env.ELEVENLABS_API_KEY, voice_id: t.voice_id || "", auto_audio: t.auto_audio !== false, monthly_limit: t.monthly_limit || 9000, used: t.used && t.used.month === m ? t.used.chars : 0 }; })(),
@@ -215,7 +235,7 @@ const PUBLIC_VERB = { periset: "meriset profil", pemeriksa: "mengecek fakta", pe
 const PUBLIC_PATH = { companies: "/companies/", videos: "/originals/", insights: "/insights/" };
 export async function kantorPublic(env, now = Date.now()) {
   const [log, ideas] = await Promise.all([readJson(env, LOG_KEY, []), readJson(env, IDEAS_KEY, { ideas: [] })]);
-  const desks = deskStatus(log, now).map((d) => ({ key: d.key, name: d.name, role: d.role, job: d.job, status: d.status, label: d.label, week: d.week, last_at: d.last ? d.last.at : null }));
+  const desks = deskStatus(log, now).map((d) => ({ key: d.key, name: d.name, role: d.role, job: d.job, status: d.status, label: d.label, doing: d.doing, week: d.week, last_at: d.last ? d.last.at : null }));
   const refs = new Map();
   for (const e of log.slice().reverse()) {
     if (!e.ref || !PUBLIC_PATH[e.ref.type] || !PUBLIC_VERB[deskOf(e.agent)]) continue;
@@ -234,7 +254,11 @@ export async function kantorPublic(env, now = Date.now()) {
   }
   const n = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM companies WHERE status='published') AS companies,
     (SELECT COUNT(*) FROM videos WHERE status='published') AS videos, (SELECT COUNT(*) FROM insights WHERE status='published') AS insights`).first().catch(() => null);
+  const latest = (await env.DB.prepare(`SELECT title FROM (SELECT name AS title, updated_at AS t FROM companies WHERE status='published'
+    UNION ALL SELECT title, COALESCE(NULLIF(published_at,''), created_at) AS t FROM insights WHERE status='published'
+    UNION ALL SELECT title, COALESCE(NULLIF(published_at,''), created_at) AS t FROM videos WHERE status='published') ORDER BY t DESC LIMIT 5`).all().catch(() => ({ results: [] }))).results || [];
   return { at: new Date(now).toISOString(), desks, fresh: (ideas.ideas || []).filter((x) => x.status === "baru").length, activity,
+    bubbles: crewBubbles(log, now), headlines: latest.map((r) => cleanText(r.title, 140)).filter(Boolean),
     published: { companies: Number(n?.companies) || 0, videos: Number(n?.videos) || 0, insights: Number(n?.insights) || 0 },
     week: desks.reduce((s, d) => s + d.week, 0) };
 }

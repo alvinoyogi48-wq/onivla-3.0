@@ -1559,7 +1559,12 @@ test("Kantor AI publik: /api/kantor hanya data aman (tanpa draft, log mentah, na
   const r = await call(env, "/api/kantor");
   assert.equal(r.headers.get("cache-control"), "public, max-age=60");
   const raw = await r.text(), d = JSON.parse(raw).data;
-  for (const bad of ["Rahasia", "CATATAN-INTERNAL", "perlu dicek", "Naskah"]) assert.ok(!raw.includes(bad), bad);
+  for (const bad of ["Rahasia", "CATATAN-INTERNAL", "perlu dicek", "Naskah Shorts", "120 kata"]) assert.ok(!raw.includes(bad), bad);
+  // ruang lebih hidup: label kerja, balon dari kejadian nyata (tanpa nama), papan judul terbit
+  assert.equal(d.desks.find((x) => x.key === "periset").doing, "Riset profil");
+  assert.equal(d.desks.find((x) => x.key === "perencana").doing, "");
+  assert.deepEqual(d.bubbles.map((b) => [b.desk, b.text]), [["penulis", "Naskah siap 🎬"], ["pemeriksa", "Perlu dicek 🔍"], ["periset", "Draft baru 📄"], ["periset", "Draft baru 📄"]]);
+  assert.deepEqual(d.headlines, ["Terbit Jaya"]);
   assert.equal(d.desks.length, 5);
   assert.deepEqual(d.desks.map((x) => x.name), ["Giman", "Pragos", "Tedy", "Bagong", "Petrok"]);
   const pr = d.desks.find((x) => x.key === "periset");
@@ -1641,4 +1646,21 @@ test("Pertumbuhan otomatis: terbit 24 jam bila lolos semua cek Tedy (hanya buata
     const lg = JSON.parse(await new Response((await env.MEDIA.get("_system/kantor-log.json")).body).text());
     assert.ok(lg.some((e) => e.agent === "penulis" && e.ref && e.ref.type === "insights" && /dari profil/.test(e.text)));
   } finally { globalThis.fetch = realFetch; }
+});
+
+test("Ruang kantor: ringkasan kejadian aman untuk balon & label kerja", async () => {
+  const { eventGist, crewBubbles } = await import("../src/kantor.js");
+  const g = (agent, text, extra = {}) => eventGist({ agent, text, ...extra });
+  assert.deepEqual(g("pemeriksa", 'Cek fakta "X": lolos.'), { doing: "Cek fakta", bubble: "Lolos ✓" });
+  assert.deepEqual(g("pemeriksa", 'Terbit otomatis "X": lolos', { auto_publish: true }), { doing: "Terbitkan", bubble: "Terbit! 🚀" });
+  assert.equal(g("periset", "Gagal meriset PT Rahasia: 404").bubble, "Hmm, gagal 😅");
+  assert.equal(g("penulis", 'Audio narasi ElevenLabs untuk "X"').bubble, "Suara jadi 🎙️");
+  assert.equal(g("youtube", "Video baru masuk Originals: X").bubble, "Video baru ▶");
+  assert.equal(g("analis", "Laporan mingguan dikirim ke WhatsApp.").bubble, "Laporan terkirim 📨");
+  const now = Date.parse("2026-12-15T12:00:00Z");
+  const old = [{ at: "2026-12-10T00:00:00.000Z", agent: "periset", text: "Draft profil A" }];
+  assert.deepEqual(crewBubbles(old, now), [{ desk: "periset", text: "Draft baru 📄" }], "cadangan 7 hari");
+  assert.deepEqual(crewBubbles([{ at: "2026-11-01T00:00:00.000Z", agent: "periset", text: "x" }], now), []);
+  const many = Array.from({ length: 20 }, (_, i) => ({ at: "2026-12-15T10:00:00.000Z", agent: "pemeriksa", text: `Cek fakta "${i}": lolos.` }));
+  assert.equal(crewBubbles(many, now).length, 12);
 });

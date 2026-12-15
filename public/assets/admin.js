@@ -569,7 +569,7 @@
   }
 
   // Ruang kantor (SVG isometrik) ada di /assets/office.js — dipakai bersama halaman publik /kantor.
-  const officeSvg = (d, sel, pick) => window.OnivLaOffice.svg({ desks: d.desks, fresh: ((d.ideas && d.ideas.ideas) || []).filter((x) => x.status === "baru").length, pending: d.inbox.length },
+  const officeSvg = (d, sel, pick) => window.OnivLaOffice.svg({ desks: d.desks, bubbles: d.bubbles, fresh: ((d.ideas && d.ideas.ideas) || []).filter((x) => x.status === "baru").length, pending: d.inbox.length },
     { sel, pick, onBoard: () => $("kantor-ideas").scrollIntoView({ behavior: "smooth" }), onBoss: () => $("kantor-inbox").scrollIntoView({ behavior: "smooth" }) });
 
   const DESK_ACTIONS = {
