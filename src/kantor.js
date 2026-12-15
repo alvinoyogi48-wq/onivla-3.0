@@ -16,11 +16,11 @@ export const SCRIPTS_KEY = "_system/kantor-scripts.json";
 
 /** Lima meja karyawan AI. Nama panggilan hanya untuk tampilan kantor. */
 export const DESKS = {
-  perencana: { name: "Rani", role: "Perencana", job: "Ide konten mingguan dan laporan", busy: "Cari ide" },
-  periset: { name: "Bima", role: "Periset", job: "Draft profil perusahaan dari Wikipedia dan situs resmi", busy: "Riset" },
-  pemeriksa: { name: "Tegar", role: "Pemeriksa", job: "Cek fakta semua draft sebelum disetujui", busy: "Cek fakta" },
-  penulis: { name: "Sekar", role: "Penulis", job: "Draft artikel dan naskah Shorts/TikTok", busy: "Nulis" },
-  sosmed: { name: "Dito", role: "Admin Sosmed", job: "Pantau YouTube tiap jam, judul, deskripsi, tag, caption", busy: "Posting" },
+  perencana: { name: "Giman", role: "Perencana", job: "Ide konten mingguan dan laporan", busy: "Cari ide" },
+  periset: { name: "Pragos", role: "Periset", job: "Draft profil perusahaan dari Wikipedia dan situs resmi", busy: "Riset" },
+  pemeriksa: { name: "Tedy", role: "Pemeriksa", job: "Cek fakta semua draft sebelum disetujui", busy: "Cek fakta" },
+  penulis: { name: "Bagong", role: "Penulis", job: "Draft artikel dan naskah Shorts/TikTok", busy: "Nulis" },
+  sosmed: { name: "Petrok", role: "Admin Sosmed", job: "Pantau YouTube tiap jam, judul, deskripsi, tag, caption", busy: "Posting" },
 };
 /** Kunci lama di log (sebelum digabung jadi 5 meja) → meja sekarang. */
 const DESK_OF = { manajer: "perencana", analis: "perencana", youtube: "sosmed" };

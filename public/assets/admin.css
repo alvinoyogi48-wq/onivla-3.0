@@ -256,3 +256,11 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 .office .tag{cursor:pointer}
 @keyframes leg{from{transform:rotate(24deg)}to{transform:rotate(-24deg)}}
 @keyframes type{50%{transform:translateY(-1.5px) rotate(-1deg)}}
+/* Karakter kotak 3D */
+.office .mate polygon{stroke:rgba(0,0,0,.28);stroke-width:.6;stroke-linejoin:round}
+.office .mate .arm{transform-box:fill-box;transform-origin:50% 0}
+.office .mate.walk .arm-l{animation:leg .42s ease-in-out infinite alternate-reverse}
+.office .mate.walk .arm-r{animation:leg .42s ease-in-out infinite alternate}
+.office .mate.work .arm{animation:type .3s ease-in-out infinite alternate}
+.office .mate.work .face,.office .mate.nap .face{display:none}
+.office .mate.rest .leg{display:none}
