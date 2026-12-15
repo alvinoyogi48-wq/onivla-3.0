@@ -10,6 +10,7 @@ import { logActivity, readJson, writeJson, suggestions, IDEAS_KEY, SCRIPTS_KEY }
 import { queueEdit, readQueue, tokens } from "./agents.js";
 import { factCheckPending } from "./factcheck.js";
 import { elevenNarration } from "./narration.js";
+import { autoAudio } from "./tts.js";
 
 const YT_KEY = "_system/youtube-sync.json";
 const WIKI_UA = "OnivLa-Perencana/1.0 (https://onivla-3-0.alvinoyogi99.workers.dev)";
@@ -353,6 +354,9 @@ export async function autoScripts(env, { max, now = Date.now(), force = false } 
     try { const d = await writeScript(env, p); out.push({ id: d.id, company: p.name, title: d.title, why: p.why }); }
     catch (e) { out.push({ company: p.name, error: String(e && e.message || e).slice(0, 160) }); }
   }
+  // Audio narasi ElevenLabs untuk naskah baru (bila kunci API dipasang dan suara dipilih).
+  const audio = await autoAudio(env, out.filter((x) => x.id).map((x) => x.id), { now });
+  for (const a of audio) { const o = out.find((x) => x.id === a.id); if (o) o.audio = a.error ? { error: a.error } : { chars: a.chars }; }
   await writeJson(env, SETTINGS_KEY, { ...(await readSettings(env)), last_scripts: { at: new Date(now).toISOString(), items: out } });
   if (!picks.length) await logActivity(env, "penulis", "Tidak ada naskah baru: semua profil terbit sudah punya video atau naskah. Terbitkan profil dari Periset agar bisa ditulis.");
   else if (out.some((x) => x.error)) await logActivity(env, "penulis", `Naskah gagal: ${out.filter((x) => x.error).map((x) => `${x.company} (${x.error})`).join("; ")}.`);

@@ -1,0 +1,108 @@
+// Audio narasi otomatis lewat ElevenLabs (text-to-speech) dari naskah Bagong.
+// Kunci API disimpan sebagai secret Cloudflare ELEVENLABS_API_KEY — tidak pernah di kode, GitHub, atau chat.
+// Audio disimpan pribadi di R2 (_system/audio/…), hanya bisa diputar/diunduh lewat admin.
+// Kuota bulanan dibatasi agar tidak melewati paket ElevenLabs.
+import { json, fail, cleanText } from "./util.js";
+import { readJson, writeJson, logActivity, SCRIPTS_KEY } from "./kantor.js";
+import { elevenNarration } from "./narration.js";
+
+const TTS_KEY = "_system/tts-settings.json";
+export const AUDIO_PREFIX = "_system/audio/";
+const API = "https://api.elevenlabs.io/v1/text-to-speech/";
+const DEFAULTS = { voice_id: "", model_id: "eleven_multilingual_v2", monthly_limit: 9000, auto_audio: true, used: { month: "", chars: 0 } };
+
+export const ttsConfigured = (env) => !!env.ELEVENLABS_API_KEY;
+export const readTts = async (env) => ({ ...DEFAULTS, ...(await readJson(env, TTS_KEY, {})) });
+const month = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 7);
+const usedThisMonth = (st, now) => (st.used && st.used.month === month(now) ? st.used.chars : 0);
+
+/** Buat audio mp3 untuk satu naskah. */
+export async function makeAudio(env, id, { trigger = "admin", now = Date.now() } = {}) {
+  if (!ttsConfigured(env)) throw Object.assign(new Error("Kunci API ElevenLabs belum dipasang (secret ELEVENLABS_API_KEY di Cloudflare)."), { status: 400 });
+  const st = await readTts(env);
+  if (!/^[A-Za-z0-9]{10,40}$/.test(st.voice_id || "")) throw Object.assign(new Error("Pilih suara dulu: tempel Voice ID dari ElevenLabs di pengaturan audio."), { status: 400 });
+  const scripts = await readJson(env, SCRIPTS_KEY, []);
+  const x = scripts.find((s) => s.id === id);
+  if (!x) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
+  const text = x.eleven || elevenNarration(x);
+  const used = usedThisMonth(st, now);
+  if (used + text.length > st.monthly_limit) throw Object.assign(new Error(`Batas bulanan tercapai: ${used} + ${text.length} huruf melebihi ${st.monthly_limit}. Naikkan batas jika paket ElevenLabs Anda cukup.`), { status: 429 });
+
+  let r;
+  try {
+    r = await fetch(`${API}${st.voice_id}?output_format=mp3_44100_128`, {
+      method: "POST", signal: AbortSignal.timeout(60000),
+      headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
+      body: JSON.stringify({ text, model_id: st.model_id, voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),
+    });
+  } catch (e) { throw Object.assign(new Error(`ElevenLabs tidak terjangkau: ${String(e && e.message || e).slice(0, 120)}`), { status: 502 }); }
+  if (!r.ok) {
+    let msg = `HTTP ${r.status}`;
+    try { const j = await r.json(); const d = j && j.detail; msg = cleanText(typeof d === "string" ? d : (d && (d.message || d.status)) || msg, 240); } catch { /* bukan JSON */ }
+    msg = msg.split(env.ELEVENLABS_API_KEY).join("***");
+    throw Object.assign(new Error(`ElevenLabs menolak: ${msg}`), { status: r.status === 401 ? 401 : 502 });
+  }
+  const audio = new Uint8Array(await r.arrayBuffer());
+  if (audio.length < 1000) throw Object.assign(new Error("Audio dari ElevenLabs kosong; coba lagi."), { status: 502 });
+  await env.MEDIA.put(`${AUDIO_PREFIX}${id}.mp3`, audio, { httpMetadata: { contentType: "audio/mpeg" } });
+
+  const fresh = await readJson(env, SCRIPTS_KEY, []);
+  const it = fresh.find((s) => s.id === id);
+  const info = { at: new Date(now).toISOString(), chars: text.length, size: audio.length, voice_id: st.voice_id };
+  if (it) { it.audio = info; await writeJson(env, SCRIPTS_KEY, fresh); }
+  const st2 = await readTts(env);
+  await writeJson(env, TTS_KEY, { ...st2, used: { month: month(now), chars: usedThisMonth(st2, now) + text.length } });
+  await logActivity(env, "penulis", `Audio narasi ElevenLabs untuk "${x.title}" (${text.length} huruf)${trigger === "cron" ? ", otomatis" : ""}.`);
+  return { id, ...info };
+}
+
+/** Setelah Bagong menulis naskah otomatis: buat audionya bila ElevenLabs aktif. */
+export async function autoAudio(env, ids, { now = Date.now() } = {}) {
+  if (!ttsConfigured(env) || !ids.length) return [];
+  const st = await readTts(env);
+  if (st.auto_audio === false || !st.voice_id) return [];
+  const out = [];
+  for (const id of ids) {
+    try { out.push(await makeAudio(env, id, { trigger: "cron", now })); }
+    catch (e) { out.push({ id, error: String(e && e.message || e).slice(0, 200) }); await logActivity(env, "penulis", `Audio narasi gagal: ${String(e && e.message || e).slice(0, 200)}`); if (e && (e.status === 429 || e.status === 401)) break; }
+  }
+  return out;
+}
+
+/** /api/admin/kantor/tts (GET status, POST pengaturan), /api/admin/kantor/audio (POST buat {id}, GET ?id= putar/unduh). */
+export async function ttsAdmin(request, env, path, url) {
+  const method = request.method;
+  try {
+    if (path.endsWith("/tts")) {
+      const st = await readTts(env);
+      if (method === "POST") {
+        let b; try { b = await request.json(); } catch { b = {}; }
+        if (typeof b.voice_id === "string") {
+          const v = b.voice_id.trim();
+          if (v && !/^[A-Za-z0-9]{10,40}$/.test(v)) return fail("Voice ID tidak valid. Salin dari ElevenLabs: Voices → pilih suara → Copy Voice ID.", 400);
+          st.voice_id = v;
+        }
+        if (Number.isFinite(Number(b.monthly_limit)) && b.monthly_limit !== null && b.monthly_limit !== "") st.monthly_limit = Math.max(500, Math.min(1000000, Math.round(Number(b.monthly_limit))));
+        if (typeof b.auto_audio === "boolean") st.auto_audio = b.auto_audio;
+        await writeJson(env, TTS_KEY, st);
+      } else if (method !== "GET") return fail("Method not allowed", 405);
+      return json({ ok: true, data: { configured: ttsConfigured(env), voice_id: st.voice_id, model_id: st.model_id, monthly_limit: st.monthly_limit, auto_audio: st.auto_audio !== false, used: usedThisMonth(st), month: month() } });
+    }
+    if (path.endsWith("/audio")) {
+      if (method === "POST") {
+        let b; try { b = await request.json(); } catch { b = {}; }
+        return json({ ok: true, data: await makeAudio(env, String(b && b.id || "")) });
+      }
+      if (method === "GET") {
+        const id = url.searchParams.get("id") || "";
+        if (!/^n-[a-z0-9]+$/.test(id)) return fail("ID naskah tidak valid", 400);
+        const obj = await env.MEDIA.get(`${AUDIO_PREFIX}${id}.mp3`);
+        if (!obj) return fail("Audio belum dibuat", 404);
+        const dl = url.searchParams.get("download") === "1";
+        return new Response(obj.body, { headers: { "content-type": "audio/mpeg", "cache-control": "private, no-store", ...(dl ? { "content-disposition": `attachment; filename="onivla-narasi-${id}.mp3"` } : {}) } });
+      }
+      return fail("Method not allowed", 405);
+    }
+  } catch (e) { return json({ ok: false, error: String(e && e.message || e).slice(0, 300) }, (e && e.status) || 502); }
+  return fail("Not found", 404);
+}

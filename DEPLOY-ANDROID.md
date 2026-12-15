@@ -218,3 +218,12 @@ Laporan dikirim otomatis tiap Senin 08.17 WIB. Nomor dan kunci tidak disimpan di
 2. Pilih metode **File HTML**, salin nama filenya (`google….html`).
 3. Admin → Ringkasan → **Google Search Console** → tempel nama file → **Simpan**.
 4. Kembali ke Google → **Verifikasi**. Setelah berhasil, menu **Sitemap** → kirim `sitemap.xml`.
+
+## Audio narasi ElevenLabs (otomatis)
+
+1. ElevenLabs → Profile → **API Keys** → buat kunci. Jangan kirim kunci lewat chat/GitHub.
+2. Cloudflare → Workers & Pages → worker OnivLa → **Settings → Variables and Secrets → Add → Secret**, nama `ELEVENLABS_API_KEY`, tempel kunci → Deploy/Save.
+3. ElevenLabs → **Voices** → pilih suara (cocok untuk Bahasa Indonesia) → **Copy Voice ID**.
+4. Admin → Kantor AI → Naskah Shorts / TikTok → **Audio narasi ElevenLabs** → tempel Voice ID → Simpan.
+5. Tiap naskah punya tombol **Buat audio narasi**, pemutar, dan **Unduh MP3**. Naskah otomatis Bagong (Senin) langsung dibuatkan audionya.
+- Batas huruf per bulan (bawaan 9.000) menjaga kuota paket ElevenLabs. Audio disimpan pribadi di R2 `_system/audio/`.

@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.5"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.6"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1454,4 +1454,69 @@ test("Narasi ElevenLabs: angka, persen, singkatan, simbol ditulis seperti diucap
   await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "n-1", at: new Date().toISOString(), company: "X", title: "T", hook: "Sejak 1899.", points: ["A."], closing: "B.", onscreen: [], caption: "", words: 4, unverified: [] }]));
   const k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
   assert.equal(k.scripts[0].eleven, "Sejak seribu delapan ratus sembilan puluh sembilan.\n\nA.\n\nB.");
+});
+
+test("Audio narasi ElevenLabs: kunci rahasia tidak bocor, kuota bulanan, audio pribadi, otomatis setelah naskah Bagong", async () => {
+  const realFetch = globalThis.fetch; const tts = [];
+  let reply = () => new Response(new Uint8Array(5000).fill(7), { headers: { "content-type": "audio/mpeg" } });
+  globalThis.fetch = async (u, init = {}) => {
+    u = String(u);
+    if (u.startsWith("https://api.elevenlabs.io/v1/text-to-speech/")) { tts.push({ u, init, body: JSON.parse(init.body) }); return reply(); }
+    if (u.startsWith("https://www.youtube.com/")) return new Response("<feed></feed>");
+    return Response.json({ query: { pages: [] } });
+  };
+  const long = "kalimat panjang yang enak dibacakan narator dengan tenang ".repeat(5);
+  const AI = { run: async (m, input) => input.messages[0].content.includes("Penulis naskah")
+    ? { response: { title: "Kisah BCA", hook: "Berdiri 1957.", points: [long, long, long], closing: "Ikuti.", onscreen: [], caption: "" } } : { response: { ideas: [], issues: [] } } };
+  try {
+    const off = createEnv({ AI });
+    await post(off, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Bank", description: "d", sources: SRC, status: "published" });
+    const sc = (await j(await post(off, "/api/admin/kantor/script", { company: "bca" }))).data;
+    assert.match((await j(await post(off, "/api/admin/kantor/audio", { id: sc.id }))).error, /ELEVENLABS_API_KEY/);
+    assert.equal((await j(await call(off, "/api/admin/kantor", { headers: bearer }))).data.tts.configured, false);
+
+    const env = createEnv({ AI, ELEVENLABS_API_KEY: "sk_rahasia_123" });
+    await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Bank", description: "d", sources: SRC, status: "published" });
+    const s1 = (await j(await post(env, "/api/admin/kantor/script", { company: "bca" }))).data;
+    assert.match((await j(await post(env, "/api/admin/kantor/audio", { id: s1.id }))).error, /Pilih suara/);
+    assert.equal((await post(env, "/api/admin/kantor/tts", { voice_id: "ada spasi!" })).status, 400);
+    assert.equal((await call(env, "/api/admin/kantor/tts", { method: "POST", body: { voice_id: "x" } })).status, 401);
+    const st = (await j(await post(env, "/api/admin/kantor/tts", { voice_id: "21m00Tcm4TlvDq8ikWAM", monthly_limit: 9000 }))).data;
+    assert.deepEqual([st.configured, st.voice_id, st.used, st.auto_audio], [true, "21m00Tcm4TlvDq8ikWAM", 0, true]);
+    assert.ok(!JSON.stringify(st).includes("sk_rahasia"));
+
+    const a = (await j(await post(env, "/api/admin/kantor/audio", { id: s1.id }))).data;
+    assert.equal(tts.length, 1);
+    assert.match(tts[0].u, /text-to-speech\/21m00Tcm4TlvDq8ikWAM\?output_format=mp3_44100_128/);
+    assert.equal(tts[0].init.headers["xi-api-key"], "sk_rahasia_123");
+    assert.equal(tts[0].body.model_id, "eleven_multilingual_v2");
+    assert.match(tts[0].body.text, /^Berdiri seribu sembilan ratus lima puluh tujuh\./, "teks narasi yang mudah diucapkan");
+    assert.equal(a.chars, tts[0].body.text.length);
+    const play = await call(env, `/api/admin/kantor/audio?id=${s1.id}`, { headers: bearer });
+    assert.deepEqual([play.status, play.headers.get("content-type"), (await play.arrayBuffer()).byteLength], [200, "audio/mpeg", 5000]);
+    assert.equal((await call(env, `/api/admin/kantor/audio?id=${s1.id}`)).status, 401, "hanya admin");
+    assert.equal((await call(env, `/media/_system/audio/${s1.id}.mp3`)).status, 400, "tidak bisa dibuka publik");
+    let k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.equal(k.scripts[0].audio.chars, a.chars); assert.equal(k.tts.used, a.chars);
+
+    // galat ElevenLabs: kunci tidak ikut tampil
+    reply = () => Response.json({ detail: { status: "quota_exceeded", message: "quota exceeded for key sk_rahasia_123" } }, { status: 401 });
+    const bad = await j(await post(env, "/api/admin/kantor/audio", { id: s1.id }));
+    assert.match(bad.error, /quota exceeded/); assert.doesNotMatch(bad.error, /sk_rahasia/);
+    // batas bulanan
+    reply = () => new Response(new Uint8Array(5000), { headers: { "content-type": "audio/mpeg" } });
+    await post(env, "/api/admin/kantor/tts", { monthly_limit: 500 });
+    const lim = await post(env, "/api/admin/kantor/audio", { id: s1.id });
+    assert.equal(lim.status, 429); assert.match((await j(lim)).error, /Batas bulanan/);
+
+    // otomatis setelah Bagong menulis naskah (tombol / Senin)
+    await post(env, "/api/admin/kantor/tts", { monthly_limit: 9000 });
+    await post(env, "/api/admin/companies", { id: "astra", name: "PT Astra International Tbk", category: "Otomotif", description: "d", sources: SRC, status: "published" });
+    const n = tts.length;
+    const r = (await j(await post(env, "/api/admin/kantor/auto-scripts", {}))).data;
+    assert.equal(r.length, 1); assert.ok(r[0].audio && r[0].audio.chars > 0); assert.equal(tts.length, n + 1);
+    await post(env, "/api/admin/kantor/tts", { auto_audio: false });
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.equal(k.tts.auto_audio, false);
+  } finally { globalThis.fetch = realFetch; }
 });

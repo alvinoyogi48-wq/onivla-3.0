@@ -830,7 +830,43 @@
         h("div", { class: "agent-block" }, h("div", { class: "agent-block-head" }, h("b", { text: `±${Math.round(x.eleven.split(/\s+/).length / 2.3)} detik` }), copyBtn(() => x.eleven)),
           (() => { const ta = h("textarea", { rows: 8, readonly: true, "aria-label": "Narasi ElevenLabs" }); ta.value = x.eleven; return ta; })())) : null,
       x.onscreen.length ? h("div", { class: "team" }, ...x.onscreen.map((t) => h("span", { class: "chip", text: t }))) : null,
-      x.caption ? h("p", { class: "muted small", text: "Caption: " + x.caption }) : null].filter(Boolean));
+      x.caption ? h("p", { class: "muted small", text: "Caption: " + x.caption }) : null,
+      audioView(x)].filter(Boolean));
+  }
+  function audioView(x) {
+    const t = state.tts || {};
+    const src = `/api/admin/kantor/audio?id=${encodeURIComponent(x.id)}`;
+    const make = h("button", { class: x.audio ? "btn ghost sm" : "btn sm", type: "button", text: x.audio ? "Buat ulang audio" : "Buat audio narasi", onclick: async (e) => {
+      if (x.audio && !confirm("Buat ulang audio? Ini memakai kuota huruf ElevenLabs lagi.")) return;
+      busy(e.target, true);
+      try { const r = (await api("/api/admin/kantor/audio", "POST", { id: x.id })).data; toast(`Audio jadi (${r.chars} huruf).`); renderKantor(); }
+      catch (er) { toast(er.message); busy(e.target, false, x.audio ? "Buat ulang audio" : "Buat audio narasi"); } } });
+    const ready = t.configured && t.voice_id;
+    return h("div", { class: "audio-box" }, ...[
+      x.audio ? h("p", { class: "small ok-text", text: `🔊 Audio ElevenLabs ${ago(x.audio.at)} · ${x.audio.chars} huruf` }) : null,
+      x.audio ? h("audio", { controls: true, preload: "none", src }) : null,
+      h("div", { class: "toolbar" }, ...[ready ? make : null, x.audio ? h("a", { class: "btn ghost sm", href: src + "&download=1", text: "Unduh MP3" }) : null].filter(Boolean)),
+      !ready && !x.audio ? h("p", { class: "muted small", text: t.configured ? "Pilih suara ElevenLabs dulu (Voice ID) di pengaturan audio di atas." : "Audio otomatis belum aktif: pasang kunci API ElevenLabs (lihat pengaturan audio di atas)." }) : null].filter(Boolean));
+  }
+  function ttsView(d) {
+    const t = d.tts || {};
+    const voice = h("input", { type: "text", placeholder: "Voice ID, mis. 21m00Tcm4TlvDq8ikWAM", autocomplete: "off", "aria-label": "Voice ID ElevenLabs" });
+    voice.value = t.voice_id || "";
+    const limit = h("input", { type: "number", min: "500", step: "500", "aria-label": "Batas huruf per bulan" });
+    limit.value = String(t.monthly_limit || 9000);
+    const save = h("button", { class: "btn sm", type: "button", text: "Simpan", onclick: async (e) => {
+      e.target.disabled = true;
+      try { await api("/api/admin/kantor/tts", "POST", { voice_id: voice.value, monthly_limit: Number(limit.value) }); toast("Pengaturan audio disimpan."); renderKantor(); } catch (er) { toast(er.message); e.target.disabled = false; } } });
+    const auto = h("button", { class: "btn ghost sm", type: "button", text: t.auto_audio ? "Matikan audio otomatis" : "Nyalakan audio otomatis", onclick: async (e) => {
+      e.target.disabled = true;
+      try { await api("/api/admin/kantor/tts", "POST", { auto_audio: !t.auto_audio }); renderKantor(); } catch (er) { toast(er.message); e.target.disabled = false; } } });
+    return h("details", { class: "tts-box", open: !(t.configured && t.voice_id) ? true : null }, ...[
+      h("summary", { text: `Audio narasi ElevenLabs — ${t.configured ? (t.voice_id ? (t.auto_audio ? "aktif, otomatis" : "aktif, manual") : "pilih suara") : "belum dipasang"}` }),
+      h("p", { class: `small ${t.configured ? "ok-text" : "warn-text"}`, text: t.configured ? "✓ Kunci API ElevenLabs terpasang (secret Cloudflare)." : "Kunci API belum dipasang. Buat di ElevenLabs → Profile → API Keys, lalu simpan di Cloudflare → Workers → onivla-3-0 → Settings → Variables and Secrets → Add → Secret, nama ELEVENLABS_API_KEY. Jangan kirim kuncinya lewat chat." }),
+      h("p", { class: "muted small", text: `Pemakaian ${t.used || 0} / ${t.monthly_limit || 9000} huruf bulan ini. Paket gratis ElevenLabs ±10.000 huruf per bulan; untuk channel yang dimonetisasi, cek syarat lisensi komersial paketnya.` }),
+      h("label", { class: "field" }, "Voice ID (ElevenLabs → Voices → pilih suara → Copy Voice ID)", voice),
+      h("label", { class: "field" }, "Batas huruf per bulan", limit),
+      h("div", { class: "toolbar" }, save, t.configured && t.voice_id ? auto : null)].filter(Boolean));
   }
   function scriptsView(box, d) {
     const cos = state.data.companies.filter((c) => c.status !== "archived");
@@ -846,6 +882,7 @@
       catch (e) { out.replaceChildren(h("p", { class: "err", text: e.message })); }
       finally { busy(btn, false, "Tulis naskah"); }
     };
+    state.tts = d.tts || {};
     const st = d.settings || {}, autoOn = st.auto_scripts !== false;
     const autoTgl = h("button", { class: "btn ghost sm", type: "button", text: autoOn ? "Matikan naskah otomatis" : "Nyalakan naskah otomatis", onclick: async (e) => {
       e.target.disabled = true;
@@ -858,7 +895,7 @@
     box.replaceChildren(...[h("h3", { text: "Naskah Shorts / TikTok" }),
       h("p", { class: "muted small", text: "Penulis menyusun naskah ±60 detik (hook, 3–4 poin, penutup, teks layar, caption) hanya dari isi profil bersumber. Naskah hanya teks — tidak menambahkan logo atau tulisan OnivLa ke video." }),
       h("p", { class: "small " + (autoOn ? "ok-text" : "muted"), text: autoOn ? "✓ Naskah otomatis menyala: tiap Senin 08.17 WIB Bagong menulis 2 naskah — untuk ide yang profilnya sudah terbit, lalu profil terbit yang belum punya video." : "Naskah otomatis mati: naskah hanya ditulis lewat tombol." }),
-      lastAuto, h("div", { class: "toolbar" }, autoRun, autoTgl),
+      lastAuto, h("div", { class: "toolbar" }, autoRun, autoTgl), ttsView(d),
       h("label", { class: "field" }, "Profil perusahaan", sel), h("label", { class: "field" }, "Sudut cerita", angle),
       h("div", { class: "toolbar" }, btn), out,
       d.scripts.length ? h("details", {}, h("summary", { text: `Naskah terakhir (${d.scripts.length})` }), ...d.scripts.map(scriptCard)) : null].filter(Boolean));
