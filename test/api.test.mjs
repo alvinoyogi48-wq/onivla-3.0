@@ -1169,7 +1169,7 @@ test("Riset otomatis: Giman mengisi antrean Periset tiap Senin (induk usaha + BE
     u = String(u);
     if (u.startsWith("https://id.wikipedia.org/w/api.php") && u.includes("generator=categorymembers")) {
       const url = new URL(u); wikiCalls.push(url);
-      assert.equal(url.searchParams.get("gcmtitle"), "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia");
+      if (url.searchParams.get("gcmtitle") !== "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia") return Response.json({ query: { pages: [] } });
       if (!url.searchParams.get("gcmcontinue")) return Response.json({ continue: { gcmcontinue: "page|X", continue: "gcmcontinue||" }, query: { pages: [
         { title: "Bank Central Asia", pageviews: { "2026-12-01": 900, "2026-12-02": null } },
         { title: "Bank Mandiri", pageviews: { "2026-12-01": 500, "2026-12-02": 300 } },
@@ -1202,7 +1202,8 @@ test("Riset otomatis: Giman mengisi antrean Periset tiap Senin (induk usaha + BE
 
     // pratinjau: calon saja, antrean tidak berubah
     const pv = (await j(await post(env, "/api/admin/kantor/auto-queue", { preview: true }))).data;
-    assert.deepEqual(pv.map((x) => x.name), ["Telkom Indonesia"]);
+    assert.deepEqual(pv.candidates.map((x) => x.name), ["Telkom Indonesia"]);
+    assert.deepEqual([pv.wikipedia.members, pv.wikipedia.with_views, pv.wikipedia.category], [5, 4, "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia"]);
     assert.equal((await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data.queue.length, 2);
     // tombol "Isi antrean sekarang": berikutnya Telkom (Mandiri sudah di antrean)
     const now = (await j(await post(env, "/api/admin/kantor/auto-queue", {}))).data;
@@ -1215,5 +1216,25 @@ test("Riset otomatis: Giman mengisi antrean Periset tiap Senin (induk usaha + BE
     k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
     assert.equal(k.queue.length, before); assert.equal(k.settings.auto_research, false);
     assert.equal((await call(env, "/api/admin/kantor/settings", { method: "POST", body: { auto_research: true } })).status, 401);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("Riset otomatis: kategori Wikipedia kosong → cari nama kategori yang benar; galat dilaporkan", async () => {
+  const { trendingCompanies } = await import("../src/planner.js");
+  const realFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (u) => {
+      const url = new URL(String(u));
+      if (url.searchParams.get("list") === "search") return Response.json({ query: { search: [{ title: "Kategori:Bursa Efek Indonesia" }, { title: "Kategori:Perusahaan yang terdaftar di Bursa Efek Indonesia" }] } });
+      if (url.searchParams.get("gcmtitle") === "Kategori:Perusahaan yang terdaftar di Bursa Efek Indonesia") return Response.json({ query: { pages: [{ title: "Unilever Indonesia", pageviews: { a: 70 } }] } });
+      return Response.json({ batchcomplete: true });
+    };
+    const diag = {};
+    assert.deepEqual(await trendingCompanies(Date.now(), { diag }), [{ title: "Unilever Indonesia", views: 70 }]);
+    assert.deepEqual([diag.category, diag.members], ["Kategori:Perusahaan yang terdaftar di Bursa Efek Indonesia", 1]);
+    globalThis.fetch = async () => new Response("x", { status: 429 });
+    const d2 = {};
+    assert.deepEqual(await trendingCompanies(Date.now(), { diag: d2 }), []);
+    assert.match(d2.error, /HTTP 429/);
   } finally { globalThis.fetch = realFetch; }
 });

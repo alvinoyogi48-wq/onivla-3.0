@@ -178,33 +178,49 @@ export const SETTINGS_KEY = "_system/kantor-settings.json";
 export const readSettings = async (env) => ({ auto_research: true, auto_max: 2, ...(await readJson(env, SETTINGS_KEY, {})) });
 const LISTED_CAT = "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia";
 
-/** Perusahaan tercatat BEI di Wikipedia Indonesia + jumlah pembaca 30 hari. Tiap minggu mulai dari huruf berbeda (bergilir). */
-export async function trendingCompanies(now = Date.now(), { pages = 3 } = {}) {
+/** Perusahaan tercatat BEI di Wikipedia Indonesia + jumlah pembaca 30 hari. Tiap minggu mulai dari huruf berbeda (bergilir).
+ * Bila kategori bawaan kosong, cari nama kategori yang benar lewat pencarian Wikipedia. `diag` menjelaskan apa yang terjadi. */
+export async function trendingCompanies(now = Date.now(), { pages = 3, diag = {} } = {}) {
   const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", start = letters[(Math.floor(now / (7 * 86400e3)) * 5) % 26];
-  const views = new Map();
-  let cont = {};
-  for (let i = 0; i < pages; i++) {
-    const qs = new URLSearchParams({ action: "query", format: "json", formatversion: "2", origin: "*", generator: "categorymembers", gcmtitle: LISTED_CAT, gcmtype: "page",
-      gcmlimit: "50", gcmstartsortkeyprefix: start, prop: "pageviews", pvipdays: "30", ...cont });
-    let j;
-    try {
-      const r = await fetch(`https://id.wikipedia.org/w/api.php?${qs}`, { headers: { "user-agent": WIKI_UA, accept: "application/json" }, signal: AbortSignal.timeout(10000) });
-      if (!r.ok) break;
-      j = await r.json();
-    } catch { break; }
-    for (const p of j?.query?.pages || []) {
-      if (!p || !p.title) continue;
-      const v = Object.values(p.pageviews || {}).reduce((n, x) => n + (Number(x) || 0), 0);
-      views.set(p.title, Math.max(views.get(p.title) || 0, v));
+  const H = { "user-agent": WIKI_UA, accept: "application/json" };
+  const api = async (params) => {
+    const r = await fetch(`https://id.wikipedia.org/w/api.php?${new URLSearchParams({ format: "json", formatversion: "2", origin: "*", ...params })}`, { headers: H, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error(`Wikipedia HTTP ${r.status}`);
+    return r.json();
+  };
+  const scan = async (cat) => {
+    const views = new Map();
+    let cont = {}, members = 0;
+    for (let i = 0; i < pages; i++) {
+      const j = await api({ action: "query", generator: "categorymembers", gcmtitle: cat, gcmtype: "page", gcmlimit: "50", gcmstartsortkeyprefix: start, prop: "pageviews", pvipdays: "30", ...cont });
+      if (j.error) throw new Error(`Wikipedia: ${j.error.info || j.error.code}`);
+      for (const p of j?.query?.pages || []) {
+        if (!p || !p.title) continue;
+        members++;
+        const v = Object.values(p.pageviews || {}).reduce((n, x) => n + (Number(x) || 0), 0);
+        views.set(p.title, Math.max(views.get(p.title) || 0, v));
+      }
+      if (!j.continue) break;
+      cont = j.continue;
     }
-    if (!j || !j.continue) break;
-    cont = j.continue;
-  }
-  return [...views].map(([title, v]) => ({ title, views: v })).filter((x) => x.views > 0).sort((a, b) => b.views - a.views);
+    return { views, members };
+  };
+  diag.start = start;
+  try {
+    let cat = LISTED_CAT, r = await scan(cat);
+    if (!r.members) {
+      const sr = await api({ action: "query", list: "search", srnamespace: "14", srlimit: "5", srsearch: "perusahaan tercatat Bursa Efek Indonesia" });
+      diag.searched = (sr?.query?.search || []).map((x) => x.title);
+      const alt = diag.searched.find((t) => /bursa efek indonesia/i.test(t) && /perusahaan/i.test(t) && t !== LISTED_CAT);
+      if (alt) { cat = alt; r = await scan(cat); }
+    }
+    Object.assign(diag, { category: cat, members: r.members, with_views: [...r.views.values()].filter((v) => v > 0).length });
+    return [...r.views].map(([title, v]) => ({ title, views: v })).filter((x) => x.views > 0).sort((a, b) => b.views - a.views);
+  } catch (e) { diag.error = String(e && e.message || e).slice(0, 160); return []; }
 }
 
 /** Isi antrean Periset otomatis (maks. `max`): induk usaha tanpa profil dan perusahaan BEI yang ramai dibaca, bergantian. */
-export async function autoQueue(env, { max, now = Date.now(), force = false, dry = false } = {}) {
+export async function autoQueue(env, { max, now = Date.now(), force = false, dry = false, diag = {} } = {}) {
   const st = await readSettings(env);
   if (!st.auto_research && !force) return [];
   const limit = Math.max(1, Math.min(5, Number(max || st.auto_max) || 2));
@@ -218,7 +234,7 @@ export async function autoQueue(env, { max, now = Date.now(), force = false, dry
     return !t.length || cos.some((c) => { const ct = tokens(c.name); return t.every((w) => ct.includes(w)); });
   };
   const parents = (await suggestions(env, q.items || [])).map((s) => ({ name: s.name, reason: "induk usaha yang disebut di profil OnivLa" }));
-  const trend = (await trendingCompanies(now)).map((x) => ({ name: x.title, reason: `dibaca ${fmt(x.views)} kali di Wikipedia dalam 30 hari` }));
+  const trend = (await trendingCompanies(now, { diag })).map((x) => ({ name: x.title, reason: `dibaca ${fmt(x.views)} kali di Wikipedia dalam 30 hari` }));
   const mixed = [];
   for (let i = 0; i < Math.max(parents.length, trend.length); i++) { if (parents[i]) mixed.push(parents[i]); if (trend[i]) mixed.push(trend[i]); }
   const added = [];
@@ -250,7 +266,12 @@ export async function plannerAdmin(request, env, path) {
       await writeJson(env, SETTINGS_KEY, st);
       return json({ ok: true, data: st });
     }
-    if (path.endsWith("/auto-queue")) return json({ ok: true, data: await autoQueue(env, { force: true, dry: b.preview === true, max: b.preview === true ? 5 : undefined }) });
+    if (path.endsWith("/auto-queue")) return json({ ok: true, data: await (async () => {
+      if (b.preview !== true) return autoQueue(env, { force: true });
+      const diag = {};
+      const candidates = await autoQueue(env, { force: true, dry: true, max: 5, diag });
+      return { candidates, wikipedia: diag };
+    })() });
   } catch (e) { return json({ ok: false, error: String(e && e.message || e).slice(0, 400) }, (e && e.status) || 502); }
   return fail("Not found", 404);
 }
