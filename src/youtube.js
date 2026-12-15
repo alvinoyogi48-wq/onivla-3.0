@@ -208,8 +208,8 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
     result.error = String(e && e.message || e).slice(0, 300);
     console.error("youtube-sync", result.error);
   }
-  for (const x of result.imported) await logActivity(env, "youtube", `Video baru masuk Originals: ${x.title}${x.company ? ` (tertaut ke ${x.company})` : " (belum ada profil perusahaan)"}.`, { type: "videos", id: x.id });
-  for (const x of result.linked) await logActivity(env, "youtube", `Video ${x.id} ditautkan ke ${x.company}.`, { type: "videos", id: x.id });
+  for (const x of result.imported) await logActivity(env, "sosmed", `Video baru masuk Originals: ${x.title}${x.company ? ` (tertaut ke ${x.company})` : " (belum ada profil perusahaan)"}.`, { type: "videos", id: x.id });
+  for (const x of result.linked) await logActivity(env, "sosmed", `Video ${x.id} ditautkan ke ${x.company}.`, { type: "videos", id: x.id });
   state.last = result;
   try { await writeState(env, state); } catch (e) { console.error("youtube-sync state", e); }
   return result;

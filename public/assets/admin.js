@@ -402,30 +402,37 @@
 
   async function renderKantor() {
     const head = h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Karyawan AI" }), h("h2", { text: "Kantor AI" })));
-    const intro = h("p", { class: "muted", text: "Karyawan AI bekerja rutin dan menyiapkan bahan. Semua hasil masuk Kotak Persetujuan — tidak ada yang terbit tanpa persetujuan Anda." });
+    const intro = h("p", { class: "muted", text: "Lima karyawan AI bekerja rutin dan menyiapkan bahan. Semua hasil masuk Kotak Persetujuan — tidak ada yang terbit tanpa persetujuan Anda." });
+    const roomBox = h("div", { class: "panel kantor-room" }, h("p", { class: "muted small", text: "Memuat ruang kantor…" }));
+    const ideaBox = h("div", { class: "panel kantor-ideas", id: "kantor-ideas" }, h("h3", { text: "Ide konten minggu ini" }), h("p", { class: "muted small", text: "Memuat…" }));
+    const scriptBox = h("div", { class: "panel kantor-scripts", id: "kantor-scripts" }, h("h3", { text: "Naskah Shorts / TikTok" }), h("p", { class: "muted small", text: "Memuat…" }));
     const repBox = h("div", { class: "panel kantor-report" }, h("h3", { text: "Laporan mingguan" }), h("p", { class: "muted small", text: "Memuat…" }));
-    const inBox = h("div", { class: "panel kantor-inbox" }, h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "muted small", text: "Memuat…" }));
+    const inBox = h("div", { class: "panel kantor-inbox", id: "kantor-inbox" }, h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "muted small", text: "Memuat…" }));
     const logBox = h("div", { class: "panel kantor-log" }, h("h3", { text: "Aktivitas karyawan" }), h("p", { class: "muted small", text: "Memuat…" }));
-    const qBox = h("div", { class: "panel kantor-queue" }, h("h3", { text: "Antrean Periset" }), h("p", { class: "muted small", text: "Memuat…" }));
-    view().replaceChildren(head, intro, repBox, inBox, qBox, logBox, ...agentTools());
+    const qBox = h("div", { class: "panel kantor-queue", id: "kantor-queue" }, h("h3", { text: "Antrean Periset" }), h("p", { class: "muted small", text: "Memuat…" }));
+    view().replaceChildren(head, intro, roomBox, inBox, ideaBox, scriptBox, repBox, qBox, logBox, ...agentTools());
     let d;
     try { d = (await api("/api/admin/kantor")).data; } catch (e) { inBox.replaceChildren(h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "err", text: e.message })); return; }
+
+    officeView(roomBox, d);
+    ideasView(ideaBox, d);
+    scriptsView(scriptBox, d);
 
     // Laporan
     const repBtn = h("button", { class: "btn ghost sm", type: "button", text: "Susun laporan sekarang" });
     repBtn.onclick = async () => { busy(repBtn, true); try { await api("/api/admin/kantor/report", "POST"); toast("Laporan disusun."); renderKantor(); } catch (e) { toast(e.message); busy(repBtn, false, "Susun laporan sekarang"); } };
     const r = d.report;
-    if (!r) repBox.replaceChildren(h("h3", { text: "Laporan mingguan" }), h("p", { class: "muted small", text: "Belum ada laporan. Analis menyusunnya otomatis tiap Senin pukul 08.17 WIB, atau tekan tombol di bawah." }), h("div", { class: "toolbar" }, repBtn));
+    if (!r) repBox.replaceChildren(h("h3", { text: "Laporan mingguan" }), h("p", { class: "muted small", text: "Belum ada laporan. Perencana menyusunnya otomatis tiap Senin pukul 08.17 WIB, atau tekan tombol di bawah." }), h("div", { class: "toolbar" }, repBtn));
     else {
       const n = r.numbers, tiles = [];
       if (n.site) tiles.push(["Pengunjung situs (7 hari)", n.site.views7.toLocaleString("id-ID"), n.site.prev7 ? `minggu lalu ${n.site.prev7.toLocaleString("id-ID")}` : ""]);
       if (n.youtube) tiles.push(["Views YouTube (video terbaru)", n.youtube.total_views.toLocaleString("id-ID"), `${n.youtube.new_this_week} video baru minggu ini`]);
       tiles.push(["Menunggu persetujuan", String(r.pending), "draft"]);
       repBox.replaceChildren(...[h("h3", { text: "Laporan mingguan" }),
-        h("p", { class: "muted small", text: `${new Date(r.at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })} · periode ${n.period.from} s.d. ${n.period.to} · oleh Analis & Manajer` }),
+        h("p", { class: "muted small", text: `${new Date(r.at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })} · periode ${n.period.from} s.d. ${n.period.to} · oleh Perencana` }),
         h("div", { class: "kpis" }, ...tiles.map(([k, v, s]) => h("div", { class: "kpi" }, h("span", { class: "muted small", text: k }), h("b", { text: v }), s ? h("span", { class: "muted small", text: s }) : null))),
         r.advice.summary ? h("p", { text: r.advice.summary }) : null,
-        h("h4", { text: "Saran Manajer" }), h("ul", {}, ...r.advice.tips.map((t) => h("li", { text: t }))),
+        h("h4", { text: "Saran Perencana" }), h("ul", {}, ...r.advice.tips.map((t) => h("li", { text: t }))),
         n.youtube && n.youtube.top.length ? h("p", { class: "muted small", text: "Video teratas: " + n.youtube.top.map((t) => `${t.title} (${t.views.toLocaleString("id-ID")} views)`).join(" · ") }) : null,
         n.site && n.site.top.length ? h("p", { class: "muted small", text: "Halaman teratas: " + n.site.top.map((t) => `${t.path} (${t.views})`).join(" · ") }) : null,
         h("div", { class: "toolbar" }, repBtn)].filter(Boolean));
@@ -472,9 +479,202 @@
 
     // Aktivitas
     logBox.replaceChildren(h("h3", { text: "Aktivitas karyawan" }),
-      h("div", { class: "team" }, ...Object.entries(d.agents).map(([k, v]) => h("span", { class: "chip", text: v }))),
+      h("div", { class: "team" }, ...d.desks.map((x) => h("span", { class: "chip", text: `${x.name} · ${x.role}` }))),
       d.log.length ? h("ul", { class: "log" }, ...d.log.slice(0, 20).map((e) => h("li", {}, h("b", { text: d.agents[e.agent] || e.agent }), ` — ${e.text} `, h("span", { class: "muted small", text: ago(e.at) }))))
         : h("p", { class: "muted small", text: "Belum ada aktivitas tercatat." }));
+  }
+
+  // ---------- Ruang kantor (SVG isometrik; status dari log kerja nyata) ----------
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function sv(tag, attrs, ...kids) {
+    const el = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) { if (k.startsWith("on")) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v); }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    return el;
+  }
+  const DESK_COLOR = { perencana: "#e32636", periset: "#3b82f6", pemeriksa: "#2fbf71", penulis: "#f0b429", sosmed: "#a855f7" };
+  const DESK_POS = { perencana: [0.9, 1.0], periset: [3.8, 1.0], pemeriksa: [0.9, 4.1], penulis: [3.8, 4.1], sosmed: [6.7, 4.1] };
+  const U = 40, CX = 0.866 * U, CY = 0.5 * U, ROOM = { w: 9.4, d: 7.2, h: 3 };
+  const iso = (x, y, z = 0) => [(x - y) * CX, (x + y) * CY - z * U];
+  const pts = (...p) => p.map((q) => iso(...q).map((n) => n.toFixed(1)).join(",")).join(" ");
+  function box(x, y, z, w, d, hh, [top, front, side], cls) {
+    return sv("g", { class: cls },
+      sv("polygon", { points: pts([x + w, y, z], [x + w, y + d, z], [x + w, y + d, z + hh], [x + w, y, z + hh]), fill: side }),
+      sv("polygon", { points: pts([x, y + d, z], [x + w, y + d, z], [x + w, y + d, z + hh], [x, y + d, z + hh]), fill: front }),
+      sv("polygon", { points: pts([x, y, z + hh], [x + w, y, z + hh], [x + w, y + d, z + hh], [x, y + d, z + hh]), fill: top }));
+  }
+  const WOOD = ["#d9a86c", "#b5824a", "#8f6236"], DARK = ["#3a3a46", "#2a2a33", "#1f1f27"];
+  function pill(x, y, name, label, working, color, tasks) {
+    const w1 = name.length * 8.6 + 16, w2 = label.length * 7.6 + 14, w = w1 + w2 + 4;
+    const g = sv("g", { class: "pill", transform: `translate(${(x - w / 2).toFixed(1)},${(y - 13).toFixed(1)})` },
+      sv("rect", { width: w, height: 26, rx: 13, fill: "#0d0d10", stroke: color, "stroke-width": 1.5 }),
+      sv("text", { x: 10, y: 17.5, class: "pill-name" }, name),
+      sv("rect", { x: w1, y: 4, width: w2, height: 18, rx: 9, fill: working ? color : "#3b3b45" }),
+      sv("text", { x: w1 + w2 / 2, y: 17, class: "pill-stat", "text-anchor": "middle", fill: working ? "#111" : "#ddd" }, label));
+    if (tasks) g.append(sv("circle", { cx: w - 2, cy: 2, r: 9, fill: "#ff4a58" }), sv("text", { x: w - 2, y: 6, "text-anchor": "middle", class: "pill-badge" }, String(tasks > 9 ? "9+" : tasks)));
+    return g;
+  }
+  function worker(desk, selected, pick) {
+    const [x, y] = DESK_POS[desk.key], color = DESK_COLOR[desk.key], working = desk.status === "kerja";
+    const [px, py] = iso(x + 0.8, y + 1.45);
+    const g = sv("g", { class: `desk ${working ? "wk" : "idle"}${selected ? " sel" : ""}`, role: "button", tabindex: "0",
+      "aria-label": `${desk.name}, ${desk.role}: ${desk.label}${desk.tasks ? `, ${desk.tasks} tugas menunggu` : ""}. Buka detail.`,
+      onclick: () => pick(desk.key), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(desk.key); } } });
+    g.append(sv("polygon", { class: "desk-hit", points: pts([x - 0.3, y - 0.3], [x + 1.9, y - 0.3], [x + 1.9, y + 2.1], [x - 0.3, y + 2.1]), fill: selected ? color : "transparent", "fill-opacity": selected ? 0.16 : 0 }));
+    g.append(box(x, y, 0, 1.6, 0.9, 0.72, WOOD));
+    g.append(box(x + 0.45, y + 0.15, 0.72, 0.7, 0.08, 0.5, DARK));
+    g.append(sv("polygon", { class: "screen", points: pts([x + 0.5, y + 0.23, 0.77], [x + 1.1, y + 0.23, 0.77], [x + 1.1, y + 0.23, 1.17], [x + 0.5, y + 0.23, 1.17]), fill: working ? color : "#15151b" }));
+    // kursi + karyawan (terlihat dari belakang, menghadap monitor)
+    g.append(box(x + 0.55, y + 1.25, 0, 0.5, 0.5, 0.42, DARK));
+    const body = sv("g", { class: "person" },
+      sv("rect", { x: px - 11, y: py - 46, width: 22, height: 28, rx: 9, fill: color }),
+      sv("circle", { cx: px, cy: py - 55, r: 10, fill: "#e8b48a", class: "head" }),
+      sv("path", { d: `M${px - 10} ${py - 56} a10 10 0 0 1 20 0 q-10 6 -20 0z`, fill: "#2b1d14", class: "head" }));
+    g.append(body);
+    if (!working) g.append(sv("text", { x: px + 14, y: py - 64, class: "zz" }, "z"), sv("text", { x: px + 22, y: py - 74, class: "zz zz2" }, "z"));
+    const tag = pill(px, py - 86, desk.name, desk.label, working, color, desk.tasks);
+    tag.addEventListener("click", () => pick(desk.key));
+    return [g, tag];
+  }
+  function officeSvg(d, sel, pick) {
+    const { w: W, d: D, h: H } = ROOM;
+    const [minX] = iso(0, D), [maxX] = iso(W, 0), [, minY] = iso(0, 0, H), [, maxY] = iso(W, D);
+    const svg = sv("svg", { viewBox: `${(minX - 10).toFixed(0)} ${(minY - 50).toFixed(0)} ${(maxX - minX + 20).toFixed(0)} ${(maxY - minY + 60).toFixed(0)}`, class: "office", role: "group", "aria-label": "Ruang kantor AI" });
+    svg.append(
+      sv("polygon", { points: pts([0, 0], [W, 0], [W, D], [0, D]), fill: "#22222a" }),
+      sv("polygon", { points: pts([0, 0, 0], [0, D, 0], [0, D, H], [0, 0, H]), fill: "#2b2b36" }),
+      sv("polygon", { points: pts([0, 0, 0], [W, 0, 0], [W, 0, H], [0, 0, H]), fill: "#33333f" }),
+      sv("polygon", { points: pts([0, 0, H], [W, 0, H], [W, 0, H - 0.12], [0, 0, H - 0.12]), fill: "#e32636" }));
+    for (let i = 1; i < W; i++) svg.append(sv("polyline", { points: pts([i, 0], [i, D]), stroke: "#2a2a33", "stroke-width": 1, fill: "none" }));
+    for (let j = 1; j < D; j++) svg.append(sv("polyline", { points: pts([0, j], [W, j]), stroke: "#2a2a33", "stroke-width": 1, fill: "none" }));
+    // papan ide (dinding belakang): satu catatan per ide baru
+    const fresh = ((d.ideas && d.ideas.ideas) || []).filter((x) => x.status === "baru").length;
+    const board = sv("g", { class: "board", role: "button", tabindex: "0", "aria-label": `Papan ide minggu ini: ${fresh} ide baru. Buka daftar ide.`,
+      onclick: () => $("kantor-ideas").scrollIntoView({ behavior: "smooth" }), onkeydown: (e) => { if (e.key === "Enter") $("kantor-ideas").scrollIntoView({ behavior: "smooth" }); } },
+      sv("polygon", { points: pts([0.9, 0, 0.9], [3.2, 0, 0.9], [3.2, 0, 2.1], [0.9, 0, 2.1]), fill: "#f3f3f3" }));
+    const NOTE = ["#ffd166", "#ff8fa3", "#8ecae6", "#b9fbc0", "#ffd166", "#ff8fa3"];
+    for (let i = 0; i < Math.min(fresh, 6); i++) { const nx = 1.1 + (i % 3) * 0.7, nz = 1.95 - Math.floor(i / 3) * 0.5; board.append(sv("polygon", { points: pts([nx, 0, nz - 0.4], [nx + 0.45, 0, nz - 0.4], [nx + 0.45, 0, nz], [nx, 0, nz]), fill: NOTE[i] })); }
+    const [bx] = iso(2.05, 0, 2.1), [, topY] = iso(0.9, 0, 2.1), bl = `IDE MINGGU INI · ${fresh}`, bw = bl.length * 8 + 20;
+    const boardTag = sv("g", { class: "pill", transform: `translate(${(bx - bw / 2).toFixed(1)},${(topY - 30).toFixed(1)})` },
+      sv("rect", { width: bw, height: 22, rx: 11, fill: "#0d0d10", stroke: "#ffd166", "stroke-width": 1.5 }),
+      sv("text", { x: bw / 2, y: 15.5, class: "wall-label", "text-anchor": "middle" }, bl));
+    svg.append(board,
+      sv("polygon", { points: pts([4.2, 0, 1.0], [5.8, 0, 1.0], [5.8, 0, 2.3], [4.2, 0, 2.3]), fill: "#6fa8dc", "fill-opacity": 0.55 }),
+      sv("polyline", { points: pts([5.0, 0, 1.0], [5.0, 0, 2.3]), stroke: "#33333f", "stroke-width": 3, fill: "none" }),
+      box(0, 2.6, 0, 0.35, 1.1, 1.6, ["#6b4b2f", "#57391f", "#3f2814"]));
+    // meja Alvino (bos): menghadap ke depan
+    const [ax, ay] = iso(7.65, 1.0);
+    const boss = sv("g", { class: "desk boss", role: "button", tabindex: "0", "aria-label": `Meja Alvino: ${d.inbox.length} draft menunggu persetujuan. Buka Kotak Persetujuan.`,
+      onclick: () => $("kantor-inbox").scrollIntoView({ behavior: "smooth" }), onkeydown: (e) => { if (e.key === "Enter") $("kantor-inbox").scrollIntoView({ behavior: "smooth" }); } },
+      sv("defs", {}, sv("clipPath", { id: "alv-clip" }, sv("circle", { cx: ax, cy: ay - 52, r: 21 }))),
+      sv("circle", { cx: ax, cy: ay - 52, r: 23, fill: "#e32636" }),
+      sv("image", { href: "/assets/alvino-santai.webp", x: ax - 21, y: ay - 73, width: 42, height: 42, "clip-path": "url(#alv-clip)", preserveAspectRatio: "xMidYMid slice" }),
+      box(6.7, 1.35, 0, 1.9, 0.9, 0.75, ["#4a4a58", "#383844", "#2b2b35"]));
+    const bossTag = pill(ax, ay - 92, "Alvino", "Bos", true, "#ffffff", d.inbox.length);
+    const workers = d.desks.map((x) => [worker(x, sel === x.key, pick), (([a, b]) => a + b)(DESK_POS[x.key])]);
+    // urutan gambar: belakang → depan; label nama di lapisan paling atas
+    [[[boss, bossTag], 7.65 + 1.0], ...workers].sort((a, b) => a[1] - b[1]).forEach(([[g]]) => svg.append(g));
+    svg.append(box(8.6, 6.4, 0, 0.45, 0.45, 0.45, ["#c7663a", "#a9532d", "#8a4123"]), sv("circle", { cx: iso(8.82, 6.62, 0.75)[0], cy: iso(8.82, 6.62, 0.75)[1], r: 16, fill: "#2f8f4e" }));
+    svg.append(boardTag, bossTag, ...workers.map(([[, t]]) => t));
+    return svg;
+  }
+  const DESK_ACTIONS = {
+    perencana: (d) => [["Susun ide sekarang", "/api/admin/kantor/ideas", "Ide konten disusun."], ["Susun laporan", "/api/admin/kantor/report", "Laporan disusun."]],
+    periset: (d) => d.tasks ? [["Riset 1 sekarang", "/api/admin/kantor/research-next", "Periset selesai."]] : [],
+    pemeriksa: (d) => d.tasks ? [["Cek 1 draft sekarang", "/api/admin/kantor/check-next", "Cek fakta selesai."]] : [],
+    penulis: () => [],
+    sosmed: () => [["Cek YouTube sekarang", "/api/admin/youtube/sync", "YouTube dicek."]],
+  };
+  const DESK_JUMP = { periset: ["Lihat antrean", "kantor-queue"], penulis: ["Tulis naskah", "kantor-scripts"], perencana: ["Lihat ide", "kantor-ideas"], pemeriksa: ["Kotak Persetujuan", "kantor-inbox"] };
+  function officeView(box, d) {
+    let sel = state.kantorDesk || "perencana";
+    const detail = h("div", { class: "desk-detail", "aria-live": "polite" });
+    const draw = () => {
+      const svg = officeSvg(d, sel, (k) => { sel = state.kantorDesk = k; draw(); });
+      const desk = d.desks.find((x) => x.key === sel) || d.desks[0];
+      const acts = DESK_ACTIONS[desk.key](desk).map(([label, path, ok]) => h("button", { class: "btn sm", type: "button", text: label, onclick: async (e) => {
+        busy(e.target, true);
+        try { await api(path, "POST", {}); await loadAll(); toast(ok); renderKantor(); } catch (er) { toast(er.message); busy(e.target, false, label); } } }));
+      const jump = DESK_JUMP[desk.key] ? h("button", { class: "btn ghost sm", type: "button", text: DESK_JUMP[desk.key][0], onclick: () => $(DESK_JUMP[desk.key][1]).scrollIntoView({ behavior: "smooth" }) }) : null;
+      detail.replaceChildren(...[
+        h("div", { class: "desk-head" }, h("span", { class: `dot d-${desk.key}` }), h("b", { text: `${desk.name} · ${desk.role}` }),
+          h("span", { class: "badge " + (desk.status === "kerja" ? "published" : "archived"), text: desk.label })),
+        h("p", { class: "muted small", text: `${desk.job}. ${desk.week} tugas dalam 7 hari${desk.tasks ? ` · ${desk.tasks} menunggu` : ""}.` }),
+        desk.recent.length ? h("ul", { class: "log" }, ...desk.recent.map((e) => h("li", {}, e.text, " ", h("span", { class: "muted small", text: ago(e.at) }))))
+          : h("p", { class: "muted small", text: "Belum ada pekerjaan tercatat." }),
+        acts.length || jump ? h("div", { class: "toolbar" }, ...acts, jump) : null].filter(Boolean));
+      box.replaceChildren(h("div", { class: "office-wrap" }, svg), detail,
+        h("p", { class: "muted small", text: "Status dari catatan kerja nyata: “sedang kerja” bila ada pekerjaan dalam 60 menit terakhir. Karyawan bekerja otomatis tiap jam (menit ke-17) dan saat Anda menekan tombol. Ketuk meja untuk detail." }));
+    };
+    draw();
+  }
+
+  // ---------- Ide konten (Perencana) ----------
+  const KIND = { video: "Video", artikel: "Artikel", profil: "Profil" };
+  const ISTAT = { baru: "draft", dipakai: "published", diabaikan: "archived" };
+  function ideasView(box, d) {
+    const doc = d.ideas || { ideas: [] };
+    const run = h("button", { class: "btn ghost sm", type: "button", text: "Susun ide sekarang" });
+    run.onclick = async () => { busy(run, true); try { await api("/api/admin/kantor/ideas", "POST", {}); toast("Ide konten disusun."); renderKantor(); } catch (e) { toast(e.message); busy(run, false, "Susun ide sekarang"); } };
+    const act = (it, action, label, okMsg) => h("button", { class: "btn ghost sm", type: "button", text: label, onclick: async (e) => {
+      e.target.disabled = true; try { await api("/api/admin/kantor/idea", "POST", { id: it.id, action }); toast(okMsg); renderKantor(); } catch (er) { toast(er.message); e.target.disabled = false; } } });
+    const main = (it) => {
+      if (it.kind === "profil") return act(it, "riset", "Riset profilnya", "Masuk antrean Periset.");
+      if (it.kind === "artikel") return h("button", { class: "btn sm", type: "button", text: "Draft artikel", onclick: async (e) => {
+        busy(e.target, true);
+        try { const a = (await api("/api/admin/youtube/article", "POST", { video: it.video })).data; await api("/api/admin/kantor/idea", "POST", { id: it.id, action: "pakai" }); await loadAll(); toast(`Draft artikel: ${a.title}`); renderKantor(); }
+        catch (er) { toast(er.message); busy(e.target, false, "Draft artikel"); } } });
+      return h("button", { class: "btn sm", type: "button", text: "Jadikan naskah", onclick: async (e) => {
+        busy(e.target, true);
+        try { await api("/api/admin/kantor/script", "POST", { company: it.company_id, angle: it.angle || it.title, idea: it.id }); toast("Naskah ditulis."); renderKantor(); }
+        catch (er) { toast(er.message); busy(e.target, false, "Jadikan naskah"); } } });
+    };
+    const list = (doc.ideas || []).slice().sort((a, b) => (a.status === "baru" ? 0 : 1) - (b.status === "baru" ? 0 : 1));
+    box.replaceChildren(...[h("h3", { text: "Ide konten minggu ini" }),
+      h("p", { class: "muted small", text: doc.at ? `Disusun Perencana ${ago(doc.at)} · ${doc.by === "ai" ? "judul diusulkan AI dari profil bersumber" : "judul bawaan"} · otomatis tiap Senin 08.17 WIB` : "Belum ada ide. Perencana menyusunnya tiap Senin 08.17 WIB dari views YouTube, halaman situs yang paling dibuka, profil yang belum punya video/artikel, dan jumlah pembaca di Wikipedia." }),
+      list.length ? h("div", { class: "cat-list" }, ...list.map((it) => h("div", { class: "cat-row idea-row" + (it.status === "baru" ? "" : " done") },
+        h("div", {}, h("span", { class: "tag-type", text: KIND[it.kind] || it.kind }), " ", h("b", { text: it.title }), " ", it.status !== "baru" ? h("span", { class: "badge " + ISTAT[it.status], text: it.status }) : null,
+          h("p", { class: "small", text: it.company }),
+          it.angle ? h("p", { class: "small", text: it.angle }) : null,
+          h("p", { class: "muted small", text: "Alasan: " + it.reason })),
+        h("div", { class: "acts" }, ...(it.status === "baru" ? [main(it), act(it, "abaikan", "Abaikan", "Ide diabaikan.")] : it.status === "diabaikan" ? [act(it, "kembalikan", "Kembalikan", "Ide dikembalikan.")] : [])))))
+        : doc.at ? h("p", { class: "muted small", text: "Tidak ada ide baru: semua profil sudah punya video dan artikel. Tambahkan perusahaan lewat antrean Periset." }) : null,
+      h("div", { class: "toolbar" }, run)].filter(Boolean));
+  }
+
+  // ---------- Naskah Shorts/TikTok (Penulis) ----------
+  const scriptText = (x) => [x.title, "", `HOOK: ${x.hook}`, "", ...x.points.map((p, i) => `${i + 1}. ${p}`), "", `PENUTUP: ${x.closing}`,
+    x.onscreen.length ? `\nTEKS LAYAR: ${x.onscreen.join(" | ")}` : "", x.caption ? `\nCAPTION: ${x.caption}` : ""].join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  function scriptCard(x) {
+    return h("div", { class: "script-card" }, ...[
+      h("div", { class: "agent-block-head" }, h("b", { text: x.title }), copyBtn(() => scriptText(x))),
+      h("p", { class: "muted small", text: `${x.company} · ${x.words} kata (±${Math.round(x.words / 2.5)} detik) · ${ago(x.at)}` }),
+      x.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di profil): ${x.unverified.join(", ")}` }) : null,
+      h("p", {}, h("b", { text: "Hook: " }), x.hook),
+      h("ol", {}, ...x.points.map((p) => h("li", { text: p }))),
+      h("p", {}, h("b", { text: "Penutup: " }), x.closing),
+      x.onscreen.length ? h("div", { class: "team" }, ...x.onscreen.map((t) => h("span", { class: "chip", text: t }))) : null,
+      x.caption ? h("p", { class: "muted small", text: "Caption: " + x.caption }) : null].filter(Boolean));
+  }
+  function scriptsView(box, d) {
+    const cos = state.data.companies.filter((c) => c.status !== "archived");
+    const sel = h("select", { "aria-label": "Profil perusahaan untuk naskah" }, h("option", { value: "", text: "— pilih profil perusahaan —" }),
+      ...cos.map((c) => h("option", { value: c.id, text: c.name + (c.status === "draft" ? " (draft)" : "") })));
+    const angle = h("input", { type: "text", placeholder: "Sudut cerita (opsional), mis. bangkit setelah krisis 1998", autocomplete: "off" });
+    const out = h("div", { class: "agent-out", "aria-live": "polite" });
+    const btn = h("button", { class: "btn", type: "button", text: "Tulis naskah" });
+    btn.onclick = async () => {
+      if (!sel.value) { toast("Pilih profil perusahaan dulu."); return; }
+      busy(btn, true); out.replaceChildren();
+      try { const x = (await api("/api/admin/kantor/script", "POST", { company: sel.value, angle: angle.value })).data; out.replaceChildren(scriptCard(x)); toast("Naskah ditulis."); }
+      catch (e) { out.replaceChildren(h("p", { class: "err", text: e.message })); }
+      finally { busy(btn, false, "Tulis naskah"); }
+    };
+    box.replaceChildren(...[h("h3", { text: "Naskah Shorts / TikTok" }),
+      h("p", { class: "muted small", text: "Penulis menyusun naskah ±60 detik (hook, 3–4 poin, penutup, teks layar, caption) hanya dari isi profil bersumber. Naskah hanya teks — tidak menambahkan logo atau tulisan OnivLa ke video." }),
+      h("label", { class: "field" }, "Profil perusahaan", sel), h("label", { class: "field" }, "Sudut cerita", angle),
+      h("div", { class: "toolbar" }, btn), out,
+      d.scripts.length ? h("details", {}, h("summary", { text: `Naskah terakhir (${d.scripts.length})` }), ...d.scripts.map(scriptCard)) : null].filter(Boolean));
   }
 
   function checkView(it) {
@@ -546,7 +746,7 @@
         h("label", { class: "field" }, "Nama perusahaan", rName),
         h("label", { class: "field" }, "Tautan sumber (satu per baris, https)", rUrls),
         h("div", { class: "toolbar" }, rBtn), rOut),
-      h("div", { class: "panel agent" }, h("h3", { text: "Admin sosmed — teks unggahan YouTube & TikTok" }),
+      h("div", { class: "panel agent" }, h("h3", { text: "Admin Sosmed — teks unggahan YouTube & TikTok" }),
         h("p", { class: "muted small", text: "Judul, deskripsi, tag YouTube, hashtag, dan caption TikTok dari data video/profil yang sudah ada. Tidak menyimpan apa pun; tinggal salin." }),
         h("label", { class: "field" }, "Bahan", sel),
         h("div", { class: "toolbar" }, sBtn), sOut)];

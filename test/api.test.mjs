@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.1"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.2"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -903,7 +903,8 @@ test("Kantor AI: log karyawan, Kotak Persetujuan, laporan mingguan (angka dari d
   let advice = { summary: "Minggu ini ada 1500 views YouTube.", advice: ["Terbitkan draft yang menunggu.", "Unggah video baru.", "Bagikan artikel."] };
   const AI = { run: async (m, input) => {
     const sys = input.messages[0].content;
-    if (sys.includes("Manajer")) return { response: advice };
+    if (sys.includes("Perencana di kantor")) return { response: advice };
+    if (sys.includes("Perencana konten")) return { response: { ideas: [] } };
     return { response: { title: "Kisah BCA", summary: "s", body: "BCA berdiri 1957. ".repeat(30) } };
   } };
   try {
@@ -914,7 +915,7 @@ test("Kantor AI: log karyawan, Kotak Persetujuan, laporan mingguan (angka dari d
 
     const jobs = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-15T05:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs[0];
     let k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
-    assert.deepEqual(k.log.map((e) => e.agent).sort(), ["pemeriksa", "penulis", "youtube", "youtube"], "impor 2 video + 1 draft artikel + 1 cek fakta tercatat");
+    assert.deepEqual(k.log.map((e) => e.agent).sort(), ["pemeriksa", "penulis", "sosmed", "sosmed"], "impor 2 video + 1 draft artikel + 1 cek fakta tercatat");
     const art = k.inbox.find((x) => x.type === "insights");
     assert.equal(art.by, "Penulis"); assert.deepEqual(art.unverified, []);
     assert.equal(k.inbox.find((x) => x.id === "manual").by, "Manual");
@@ -930,6 +931,9 @@ test("Kantor AI: log karyawan, Kotak Persetujuan, laporan mingguan (angka dari d
     assert.equal(k.report.numbers.youtube.top[0].title, "BCA Bangkit");
     assert.equal(k.report.advice_by, "ai"); assert.equal(k.report.advice.tips.length, 3);
     assert.equal(k.report.pending, k.inbox.length);
+    assert.ok(k.ideas.at, "ide konten ikut disusun Senin pagi");
+    assert.deepEqual(k.desks.map((d) => d.key), ["perencana", "periset", "pemeriksa", "penulis", "sosmed"]);
+    assert.deepEqual([k.desks[0].status, k.desks[0].label, k.desks[1].label], ["kerja", "Cari ide", "Istirahat"], "status dari log 60 menit terakhir");
 
     const n = await reportNumbers(env, Date.parse("2026-12-15T05:00:00Z"));
     assert.deepEqual([n.site.views7, n.site.top[0].path], [50, "/"]);
@@ -1023,5 +1027,81 @@ test("Kantor tahap 2: antrean Periset (Wikipedia + Wikidata) dan Pemeriksa fakta
     assert.equal(k.inbox.find((x) => x.id === "bca-a").by, "Manual");
     assert.equal((await post(env, "/api/admin/kantor/check", { type: "videos", id: "x" })).status, 400);
     assert.equal((await post(env, "/api/admin/kantor/research-next", {})).status, 200, "antrean kosong tetap ok");
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("Kantor tahap 3: 5 meja, ide konten Perencana, naskah Shorts Penulis", async () => {
+  const { deskStatus, AGENTS } = await import("../src/kantor.js");
+  const { wikiTitle } = await import("../src/planner.js");
+  // log lama (manajer/analis/youtube) masuk ke meja yang sekarang
+  const now = Date.parse("2026-12-15T05:00:00Z");
+  const d = deskStatus([{ at: "2026-12-15T04:30:00.000Z", agent: "youtube", text: "x" }, { at: "2026-12-10T00:00:00.000Z", agent: "analis", text: "y" }], now, { periset: 2 });
+  assert.deepEqual(d.map((x) => [x.key, x.status]), [["perencana", "istirahat"], ["periset", "istirahat"], ["pemeriksa", "istirahat"], ["penulis", "istirahat"], ["sosmed", "kerja"]]);
+  assert.deepEqual([d[0].week, d[1].tasks, d[4].label, AGENTS.manajer, AGENTS.youtube], [1, 2, "Posting", "Perencana", "Admin Sosmed"]);
+  assert.equal(wikiTitle(JSON.stringify([{ url: "https://bca.co.id" }, { url: "https://id.wikipedia.org/wiki/Bank_Central_Asia" }])), "Bank_Central_Asia");
+
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    u = String(u);
+    if (u.includes("/pageviews/per-article/id.wikipedia.org/all-access/user/Bank_Central_Asia/")) return Response.json({ items: [{ views: 700 }, { views: 500 }] });
+    throw new Error("fetch tak terduga " + u);
+  };
+  let ideaReply = { ideas: [{ no: 1, title: "Bank yang bangkit setelah krisis", angle: "Cerita BCA berdiri 1957 dan bertahan." }] };
+  let scriptReply = { title: "Rahasia BCA", hook: "Tahu nggak, BCA berdiri tahun 1957?", points: ["- BCA berdiri 1957.", "Kini melayani 40 juta nasabah."], closing: "Ikuti kisah lainnya.", onscreen: ["Berdiri 1957", "Bertahan"], caption: "Kisah BCA." };
+  const AI = { run: async (m, input) => {
+    const sys = input.messages[0].content;
+    if (sys.includes("Perencana konten")) return { response: ideaReply };
+    if (sys.includes("Penulis naskah")) return { response: scriptReply };
+    return { response: "{}" };
+  } };
+  try {
+    const env = createEnv({ AI });
+    const src = JSON.stringify([{ title: "Wikipedia", url: "https://id.wikipedia.org/wiki/Bank_Central_Asia" }]);
+    await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Perbankan", description: "Bank swasta.", story: "BCA berdiri 1957.", sources: src, parent: "Grup Djarum", status: "published" });
+    await post(env, "/api/admin/companies", { id: "gojek", name: "Gojek", category: "Teknologi", description: "Aplikasi.", sources: SRC, status: "published" });
+    await post(env, "/api/admin/videos", { id: "gojek-v", title: "Gojek", company: "Gojek", url: "https://www.youtube.com/watch?v=BBBBBBBBBBB", status: "published" });
+    assert.equal((await call(env, "/api/admin/kantor/ideas", { method: "POST" })).status, 401);
+
+    const doc = (await j(await post(env, "/api/admin/kantor/ideas", {}))).data;
+    const by = Object.fromEntries(doc.ideas.map((x) => [x.company, x]));
+    assert.equal(by["PT Bank Central Asia Tbk"].kind, "video");
+    assert.match(by["PT Bank Central Asia Tbk"].reason, /belum ada videonya.*Wikipedia-nya dibaca 1\.200 kali/);
+    assert.equal(by["PT Bank Central Asia Tbk"].title, "Bank yang bangkit setelah krisis", "judul AI tanpa angka karangan dipakai");
+    assert.deepEqual([by.Gojek.kind, by.Gojek.video], ["artikel", "gojek-v"]);
+    assert.equal(by["Grup Djarum"].kind, "profil");
+    assert.equal(doc.ideas[0].company, "PT Bank Central Asia Tbk", "skor tertinggi dulu");
+
+    // angka karangan di judul AI → judul bawaan
+    ideaReply = { ideas: [{ no: 1, title: "BCA untung 99 triliun", angle: "x" }] };
+    const doc2 = (await j(await post(env, "/api/admin/kantor/ideas", {}))).data;
+    assert.equal(doc2.ideas.find((x) => x.company.includes("Central")).title, "Kisah PT Bank Central Asia Tbk");
+
+    // aksi ide
+    const dj = doc2.ideas.find((x) => x.kind === "profil");
+    assert.equal((await j(await post(env, "/api/admin/kantor/idea", { id: dj.id, action: "riset" }))).data.status, "dipakai");
+    let k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.equal(k.queue[0].name, "Grup Djarum", "masuk antrean Periset");
+    const gj = doc2.ideas.find((x) => x.kind === "artikel");
+    assert.equal((await j(await post(env, "/api/admin/kantor/idea", { id: gj.id, action: "abaikan" }))).data.status, "diabaikan");
+    assert.equal((await post(env, "/api/admin/kantor/idea", { id: "tidak-ada", action: "abaikan" })).status, 404);
+    assert.equal((await post(env, "/api/admin/kantor/idea", { id: gj.id, action: "hapus" })).status, 400);
+
+    // naskah: angka yang tidak ada di profil ditandai; ide jadi "dipakai"
+    const bi = doc2.ideas.find((x) => x.kind === "video");
+    const r = await post(env, "/api/admin/kantor/script", { company: "bca", angle: "Bertahan sejak 1957", idea: bi.id });
+    assert.equal(r.status, 201);
+    const sc = (await j(r)).data;
+    assert.deepEqual(sc.points, ["BCA berdiri 1957.", "Kini melayani 40 juta nasabah."], "tanda '-' dibuang");
+    assert.deepEqual(sc.unverified, ["40"]);
+    assert.ok(sc.words > 10);
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.equal(k.scripts[0].id, sc.id);
+    assert.deepEqual([k.ideas.ideas.find((x) => x.id === bi.id).status, k.ideas.ideas.find((x) => x.id === bi.id).script], ["dipakai", sc.id]);
+    assert.deepEqual(k.desks.map((x) => x.status), ["kerja", "istirahat", "istirahat", "kerja", "istirahat"]);
+    assert.equal((await post(env, "/api/admin/kantor/script", { company: "tidak-ada" })).status, 400);
+    scriptReply = { title: "x", hook: "", points: [] };
+    assert.equal((await post(env, "/api/admin/kantor/script", { company: "bca" })).status, 502);
+    assert.equal((await post(createEnv(), "/api/admin/kantor/script", { company: "bca" })).status, 503);
+    assert.equal((await j(await post(env, "/api/admin/kantor/check-next", {}))).ok, true);
   } finally { globalThis.fetch = realFetch; }
 });

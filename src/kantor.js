@@ -1,4 +1,4 @@
-// Kantor OnivLa — karyawan AI, Kotak Persetujuan, dan laporan mingguan.
+// Kantor AI OnivLa — 5 karyawan AI, Kotak Persetujuan, dan laporan mingguan.
 // Semua data kantor disimpan di R2 (_system/…, tidak dapat diakses publik): tidak perlu migrasi D1.
 // Karyawan AI tidak menerbitkan apa pun; hasil kerja masuk Kotak Persetujuan (status draft).
 import { json, fail, cleanText } from "./util.js";
@@ -11,15 +11,27 @@ const YT_KEY = "_system/youtube-sync.json";
 const MAX_LOG = 300;
 const QUEUE_KEY = "_system/kantor-queue.json";
 const CHECK_KEY = "_system/kantor-checks.json";
+export const IDEAS_KEY = "_system/kantor-ideas.json";
+export const SCRIPTS_KEY = "_system/kantor-scripts.json";
 
-export const AGENTS = {
-  manajer: "Manajer", analis: "Analis", periset: "Periset", pemeriksa: "Pemeriksa fakta", penulis: "Penulis", sosmed: "Admin sosmed", youtube: "Petugas YouTube",
+/** Lima meja karyawan AI. Nama panggilan hanya untuk tampilan kantor. */
+export const DESKS = {
+  perencana: { name: "Rani", role: "Perencana", job: "Ide konten mingguan dan laporan", busy: "Cari ide" },
+  periset: { name: "Bima", role: "Periset", job: "Draft profil perusahaan dari Wikipedia dan situs resmi", busy: "Riset" },
+  pemeriksa: { name: "Tegar", role: "Pemeriksa", job: "Cek fakta semua draft sebelum disetujui", busy: "Cek fakta" },
+  penulis: { name: "Sekar", role: "Penulis", job: "Draft artikel dan naskah Shorts/TikTok", busy: "Nulis" },
+  sosmed: { name: "Dito", role: "Admin Sosmed", job: "Pantau YouTube tiap jam, judul, deskripsi, tag, caption", busy: "Posting" },
 };
+/** Kunci lama di log (sebelum digabung jadi 5 meja) → meja sekarang. */
+const DESK_OF = { manajer: "perencana", analis: "perencana", youtube: "sosmed" };
+export const deskOf = (a) => DESK_OF[a] || a;
+export const AGENTS = Object.fromEntries([...Object.keys(DESKS), ...Object.keys(DESK_OF)].map((k) => [k, DESKS[deskOf(k)].role]));
+const BUSY_MS = 60 * 60e3;
 
-async function readJson(env, key, fallback) {
+export async function readJson(env, key, fallback) {
   try { const o = await env.MEDIA.get(key); return o ? JSON.parse(await new Response(o.body).text()) : fallback; } catch { return fallback; }
 }
-const writeJson = (env, key, v) => env.MEDIA.put(key, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
+export const writeJson = (env, key, v) => env.MEDIA.put(key, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
 
 /** Catat pekerjaan karyawan AI. ref = {type, id} untuk menautkan ke item di Kotak Persetujuan. Tidak pernah melempar galat. */
 export async function logActivity(env, agent, text, ref = null, extra = {}) {
@@ -84,7 +96,7 @@ export async function reportNumbers(env, now = Date.now()) {
   }
   const log = await readJson(env, LOG_KEY, []);
   const fromIso = new Date(now - 7 * 86400e3).toISOString();
-  for (const e of log) if (e.at >= fromIso) out.team[e.agent] = (out.team[e.agent] || 0) + 1;
+  for (const e of log) if (e.at >= fromIso) out.team[deskOf(e.agent)] = (out.team[deskOf(e.agent)] || 0) + 1;
   return out;
 }
 
@@ -101,7 +113,7 @@ function ruleAdvice(n, inboxCount) {
   return tips.slice(0, 3);
 }
 
-/** Susun laporan mingguan (Analis = angka, Manajer = ringkasan & saran). Disimpan di R2. */
+/** Susun laporan mingguan (Perencana: angka deterministik + ringkasan & saran). Disimpan di R2. */
 export async function buildReport(env, { trigger = "admin", now = Date.now() } = {}) {
   const n = await reportNumbers(env, now);
   const log = await readJson(env, LOG_KEY, []);
@@ -118,7 +130,7 @@ export async function buildReport(env, { trigger = "admin", now = Date.now() } =
   if (env.AI) {
     try {
       const j = await askJson(env,
-        `Kamu Manajer di kantor redaksi OnivLa (media edukasi bisnis Indonesia: situs, YouTube, TikTok). Dari DATA mingguan, tulis dalam Bahasa Indonesia:
+        `Kamu Perencana di kantor redaksi OnivLa (media edukasi bisnis Indonesia: situs, YouTube, TikTok). Dari DATA mingguan, tulis dalam Bahasa Indonesia:
 summary: 2 kalimat ringkasan kondisi minggu ini; advice: 3 saran tindakan konkret untuk pemilik (pendek, praktis).
 ATURAN: hanya gunakan angka yang ada di DATA; jangan mengarang angka atau fakta; tulis nama "OnivLa". Jawab JSON {"summary":"","advice":["","",""]}.`,
         `DATA:\n${lines.join("\n")}`, { max: 700, temperature: 0.3, schema: { type: "object", properties: { summary: { type: "string" }, advice: { type: "array", items: { type: "string" } } }, required: ["summary", "advice"] } });
@@ -134,15 +146,27 @@ ATURAN: hanya gunakan angka yang ada di DATA; jangan mengarang angka atau fakta;
   hist.history = [...(hist.history || []), { at: report.at, views7: n.site?.views7 ?? null, yt_views: n.youtube?.total_views ?? null, pending }].slice(-12);
   hist.latest = report;
   await writeJson(env, REPORT_KEY, hist);
-  await logActivity(env, "analis", `Laporan mingguan disusun (${n.site ? `${fmt(n.site.views7)} kunjungan situs` : "statistik situs belum aktif"}${n.youtube ? `, ${fmt(n.youtube.total_views)} views YouTube` : ""}).`);
+  await logActivity(env, "perencana", `Laporan mingguan disusun (${n.site ? `${fmt(n.site.views7)} kunjungan situs` : "statistik situs belum aktif"}${n.youtube ? `, ${fmt(n.youtube.total_views)} views YouTube` : ""}).`);
   return report;
 }
 
 /** Laporan mingguan otomatis: Senin pukul 08.17 WIB (cron tiap jam menit 17 → 01:17 UTC). */
 export const isWeeklySlot = (ms) => { const d = new Date(ms); return d.getUTCDay() === 1 && d.getUTCHours() === 1; };
 
+/** Status tiap meja dari log nyata: "kerja" bila ada catatan dalam 60 menit terakhir. */
+export function deskStatus(log, now = Date.now(), tasks = {}) {
+  const since = new Date(now - 7 * 86400e3).toISOString(), busyFrom = new Date(now - BUSY_MS).toISOString();
+  return Object.entries(DESKS).map(([key, d]) => {
+    const mine = log.filter((e) => deskOf(e.agent) === key);
+    const last = mine[mine.length - 1] || null;
+    const working = !!(last && last.at >= busyFrom);
+    return { key, ...d, status: working ? "kerja" : "istirahat", label: working ? d.busy : "Istirahat", last,
+      recent: mine.slice(-5).reverse(), week: mine.filter((e) => e.at >= since).length, tasks: tasks[key] || 0 };
+  });
+}
+
 /** Usulan Perencana: induk usaha yang disebut di profil tetapi belum punya profil sendiri. */
-async function suggestions(env, queued) {
+export async function suggestions(env, queued) {
   const rows = (await env.DB.prepare("SELECT DISTINCT parent FROM companies WHERE COALESCE(parent,'') <> ''").all().catch(() => ({ results: [] }))).results || [];
   const out = [];
   for (const { parent } of rows) {
@@ -157,10 +181,14 @@ async function suggestions(env, queued) {
 /** Rute /api/admin/kantor… */
 export async function kantorAdmin(request, env, path) {
   if (path === "/api/admin/kantor" && request.method === "GET") {
-    const [log, yt, rep, queue, checks] = await Promise.all([readJson(env, LOG_KEY, []), readJson(env, YT_KEY, {}), readJson(env, REPORT_KEY, { latest: null, history: [] }),
-      readJson(env, QUEUE_KEY, { items: [] }), readJson(env, CHECK_KEY, {})]);
+    const [log, yt, rep, queue, checks, ideas, scripts] = await Promise.all([readJson(env, LOG_KEY, []), readJson(env, YT_KEY, {}), readJson(env, REPORT_KEY, { latest: null, history: [] }),
+      readJson(env, QUEUE_KEY, { items: [] }), readJson(env, CHECK_KEY, {}), readJson(env, IDEAS_KEY, { at: null, ideas: [] }), readJson(env, SCRIPTS_KEY, [])]);
     const items = await inbox(env, log, yt, checks);
+    const unchecked = items.filter((x) => x.type !== "videos" && (!x.check || x.check.stale)).length;
+    const freshIdeas = (ideas.ideas || []).filter((x) => x.status === "baru");
+    const tasks = { perencana: freshIdeas.length, periset: (queue.items || []).filter((x) => x.status === "antre").length, pemeriksa: unchecked };
     return json({ ok: true, data: { inbox: items, log: log.slice(-40).reverse(), report: rep.latest, history: rep.history || [], agents: AGENTS, ai: !!env.AI,
+      desks: deskStatus(log, Date.now(), tasks), ideas, scripts: scripts.slice(-10).reverse(),
       queue: (queue.items || []).slice().reverse(), suggestions: await suggestions(env, queue.items || []) } });
   }
   if (path === "/api/admin/kantor/report" && request.method === "POST") {
