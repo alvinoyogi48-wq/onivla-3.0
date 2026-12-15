@@ -57,7 +57,7 @@ async function inbox(env, log, ytState, checks = {}) {
       let unverified = o?.unverified || [];
       if (type === "insights") { const a = Object.values(arts).find((x) => x.id === r.id); if (a) unverified = a.unverified || unverified; }
       const ck = checks[`${type}:${r.id}`];
-      const check = ck ? { verdict: ck.verdict, issues: ck.issues || [], numbers: ck.numbers || [], at: ck.at, stale: ck.updated_at !== (r.updated_at || r.created_at || ""), failed: ck.failed || [] } : null;
+      const check = ck ? { verdict: ck.verdict, issues: ck.issues || [], numbers: ck.numbers || [], format: ck.format || [], at: ck.at, stale: ck.updated_at !== (r.updated_at || r.created_at || ""), failed: ck.failed || [] } : null;
       items.push({ type, id: r.id, title: r.title, created_at: r.created_at, by: o ? (AGENTS[o.agent] || o.agent) : "Manual", note: o?.text || "", unverified, check });
     }
   }
@@ -193,7 +193,7 @@ export async function kantorAdmin(request, env, path) {
     const tasks = { perencana: freshIdeas.length, periset: (queue.items || []).filter((x) => x.status === "antre").length, pemeriksa: unchecked };
     return json({ ok: true, data: { inbox: items, log: log.slice(-40).reverse(), report: rep.latest, history: rep.history || [], agents: AGENTS, ai: !!env.AI,
       desks: deskStatus(log, Date.now(), tasks), ideas, scripts: scripts.slice(-10).reverse(), wa: { configured: !!(env.WA_PHONE && env.WA_APIKEY), last: waLast },
-      settings: { auto_research: true, auto_max: 2, ...settings },
+      settings: { auto_research: true, auto_max: 2, auto_scripts: true, ...settings },
       queue: (queue.items || []).slice().reverse(), suggestions: await suggestions(env, queue.items || []) } });
   }
   if (path === "/api/admin/kantor/report" && request.method === "POST") {

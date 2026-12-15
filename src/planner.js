@@ -174,7 +174,7 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
 
 // ---------- Riset otomatis: Perencana mengisi antrean Periset tiap Senin ----------
 export const SETTINGS_KEY = "_system/kantor-settings.json";
-export const readSettings = async (env) => ({ auto_research: true, auto_max: 2, ...(await readJson(env, SETTINGS_KEY, {})) });
+export const readSettings = async (env) => ({ auto_research: true, auto_max: 2, auto_scripts: true, ...(await readJson(env, SETTINGS_KEY, {})) });
 const LISTED_CAT = "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia";
 
 /** Perusahaan tercatat BEI di Wikipedia Indonesia + jumlah pembaca 30 hari. Tiap minggu mulai dari huruf berbeda (bergilir).
@@ -308,6 +308,44 @@ export async function autoQueue(env, { max, now = Date.now(), force = false, dry
   return added;
 }
 
+// ---------- Naskah otomatis: Bagong menulis tiap Senin setelah ide disusun ----------
+/** Tulis maks. `max` naskah: dulu ide "baru" yang profilnya sudah terbit, lalu profil terbit yang belum punya video
+ * maupun naskah (paling ramai dibaca di Wikipedia dulu). Naskah hanya teks; tidak ada yang terbit otomatis. */
+export async function autoScripts(env, { max, now = Date.now(), force = false } = {}) {
+  const st = await readSettings(env);
+  if ((st.auto_scripts === false && !force) || !env.AI) return [];
+  const limit = Math.max(1, Math.min(3, Number(max) || 2));
+  const ideas = await readJson(env, IDEAS_KEY, { ideas: [] });
+  const scripts = await readJson(env, SCRIPTS_KEY, []);
+  const done = new Set(scripts.map((x) => x.company_id));
+  const picks = [];
+  for (const it of ideas.ideas || []) {
+    if (picks.length >= limit) break;
+    if (it.status === "baru" && it.kind === "video" && it.company_id && !done.has(it.company_id)) { picks.push({ company: it.company_id, name: it.company, angle: it.angle || "", idea: it.id, why: `ide ${it.trend || "minggu ini"}` }); done.add(it.company_id); }
+  }
+  if (picks.length < limit) {
+    const cos = (await env.DB.prepare("SELECT id, name, sources FROM companies WHERE status='published'").all()).results || [];
+    const vids = (await env.DB.prepare("SELECT title, company FROM videos").all()).results || [];
+    const snap = (await readJson(env, SNAP_KEY, { items: {} })).items || {};
+    const reads = (c) => { const t = wikiTitle(c.sources).replace(/_/g, " "); const v = snap[t] || Object.entries(snap).find(([k]) => { const kt = tokens(k.replace(/\s*\([^)]*\)\s*$/, "")); const ct = tokens(c.name); return kt.length && kt.every((w) => ct.includes(w)); })?.[1]; return v ? v.d30 : 0; };
+    const free = cos.filter((c) => !done.has(c.id) && !vids.some((v) => low(v.company) === low(c.name) || (tokens(c.name).length && tokens(c.name).every((w) => tokens(v.title).includes(w)))))
+      .map((c) => ({ c, r: reads(c) })).sort((a, b) => b.r - a.r);
+    for (const { c, r } of free) {
+      if (picks.length >= limit) break;
+      picks.push({ company: c.id, name: c.name, angle: "", idea: "", why: r ? `profil tanpa video, dibaca ${fmt(r)} kali di Wikipedia dalam 30 hari` : "profil tanpa video" });
+    }
+  }
+  const out = [];
+  for (const p of picks) {
+    try { const d = await writeScript(env, p); out.push({ id: d.id, company: p.name, title: d.title, why: p.why }); }
+    catch (e) { out.push({ company: p.name, error: String(e && e.message || e).slice(0, 160) }); }
+  }
+  await writeJson(env, SETTINGS_KEY, { ...(await readSettings(env)), last_scripts: { at: new Date(now).toISOString(), items: out } });
+  if (!picks.length) await logActivity(env, "penulis", "Tidak ada naskah baru: semua profil terbit sudah punya video atau naskah. Terbitkan profil dari Periset agar bisa ditulis.");
+  else if (out.some((x) => x.error)) await logActivity(env, "penulis", `Naskah gagal: ${out.filter((x) => x.error).map((x) => `${x.company} (${x.error})`).join("; ")}.`);
+  return out;
+}
+
 /** Rute /api/admin/kantor/ideas|idea|script|check-next|settings|auto-queue (POST). */
 export async function plannerAdmin(request, env, path) {
   if (request.method !== "POST") return fail("Method not allowed", 405);
@@ -317,10 +355,12 @@ export async function plannerAdmin(request, env, path) {
     if (path.endsWith("/ideas")) return json({ ok: true, data: await buildIdeas(env, { trigger: "admin" }) });
     if (path.endsWith("/idea")) return json({ ok: true, data: await ideaAction(env, { id: String(b.id || ""), action: String(b.action || "") }) });
     if (path.endsWith("/script")) return json({ ok: true, data: await writeScript(env, { company: b.company, angle: b.angle, idea: b.idea }) }, 201);
+    if (path.endsWith("/auto-scripts")) return json({ ok: true, data: await autoScripts(env, { force: true }) });
     if (path.endsWith("/check-next")) return json({ ok: true, data: await factCheckPending(env, { max: 1 }) });
     if (path.endsWith("/settings")) {
       const st = await readSettings(env);
       if (typeof b.auto_research === "boolean") st.auto_research = b.auto_research;
+      if (typeof b.auto_scripts === "boolean") st.auto_scripts = b.auto_scripts;
       await writeJson(env, SETTINGS_KEY, st);
       return json({ ok: true, data: st });
     }

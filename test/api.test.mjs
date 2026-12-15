@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.4"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.5"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -969,7 +969,8 @@ test("Kantor tahap 2: antrean Periset (Wikipedia + Wikidata) dan Pemeriksa fakta
       return Response.json({ query: { search: [{ title: "Daftar perusahaan" }, { title: "Indofood Sukses Makmur" }] } });
     }
     if (u.includes("id.wikipedia.org/w/api.php") && u.includes("prop=extracts")) return Response.json({ query: { pages: [{ title: "Indofood Sukses Makmur", extract: wikiText, pageprops: { wikibase_item: "Q123" } }] } });
-    if (u === "https://www.wikidata.org/wiki/Special:EntityData/Q123.json") return Response.json({ entities: { Q123: { claims: { P856: [{ mainsnak: { datavalue: { value: "https://www.indofood.com/" } } }] } } } });
+    if (u === "https://www.wikidata.org/wiki/Special:EntityData/Q123.json") return Response.json({ entities: { Q123: { claims: { P856: [{ mainsnak: { datavalue: { value: "https://www.indofood.com/" } } }] }, sitelinks: { enwiki: { title: "Indofood" } } } } });
+    if (u.includes("en.wikipedia.org/w/api.php") && u.includes("titles=Indofood")) return Response.json({ query: { pages: [{ title: "Indofood", extract: "Indofood is an Indonesian food company founded in 1990. ".repeat(6) }] } });
     if (u === "https://www.indofood.com/") return new Response(site, { headers: { "content-type": "text/html" } });
     if (u === "https://sumber.example/bca") return new Response(`<p>${"BCA berdiri pada 1957 di Jakarta. ".repeat(10)}</p>`, { headers: { "content-type": "text/html" } });
     throw new Error("fetch tak terduga " + u);
@@ -994,7 +995,11 @@ test("Kantor tahap 2: antrean Periset (Wikipedia + Wikidata) dan Pemeriksa fakta
     k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
     assert.deepEqual(k.queue.map((x) => x.status), ["antre", "antre"]); assert.deepEqual(k.suggestions, [], "usulan hilang setelah diantrekan");
 
-    // Periset otomatis: Senin 02:17 UTC (09.17 WIB), 2 nama
+    // Periset harian 09.17 WIB: Selasa hanya 1 nama
+    const jt = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-15T02:17:00Z") }, env, { waitUntil: (p) => jt.push(p) }); await jt[0];
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.deepEqual(k.queue.map((x) => x.status).sort(), ["antre", "selesai"], "1 nama per hari");
+    // Senin 02:17 UTC (09.17 WIB): sisa antrean dikerjakan
     const jobs = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-21T02:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs[0];
     k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
     const [fail2, ok1] = k.queue;
@@ -1005,16 +1010,21 @@ test("Kantor tahap 2: antrean Periset (Wikipedia + Wikidata) dan Pemeriksa fakta
     assert.deepEqual([co.name, co.parent], ["PT Indofood Sukses Makmur Tbk", "PT Grup Contoh"], "nama dari antrean, P.T. → PT");
     assert.equal(co.key_facts, "Didirikan pada 1990.\nBagian dari kelompok usaha PT Grup Contoh.", "fakta dilengkapi dari kolom bersumber, tahun tidak diulang");
     assert.deepEqual([co.brands, co.products], ["Indomie, Chitato", ""], "products kembar dikosongkan");
-    assert.deepEqual(co.sources_list.map((s) => s.url), ["https://id.wikipedia.org/wiki/Indofood_Sukses_Makmur", "https://www.indofood.com/"]);
+    assert.deepEqual(co.sources_list.map((s) => s.url), ["https://id.wikipedia.org/wiki/Indofood_Sukses_Makmur", "https://en.wikipedia.org/wiki/Indofood", "https://www.indofood.com/"], "Wikipedia bahasa Inggris jadi sumber kedua");
     const item = k.inbox.find((x) => x.id === ok1.id);
     assert.equal(item.by, "Periset");
     assert.ok(calls.some((c) => c.includes("Special:EntityData/Q123")));
 
-    // Pemeriksa fakta: profil Periset tadi sudah dicek otomatis pada cron yang sama? (1 per jam: yang terlama dulu)
-    await worker.scheduled({ scheduledTime: Date.parse("2026-12-21T03:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs.at(-1);
-    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
-    const chk = k.inbox.find((x) => x.id === ok1.id).check;
-    assert.equal(chk.verdict, "lolos", JSON.stringify(chk)); assert.equal(chk.stale, false);
+    // Pemeriksa langsung mengecek draft Periset (tanpa menunggu jam berikutnya), termasuk format & kelengkapan
+    const chk = item.check;
+    assert.ok(chk, "sudah dicek pada putaran yang sama");
+    assert.deepEqual(chk.issues, [], "fakta didukung sumber");
+    assert.equal(chk.verdict, "perlu dicek", "tetapi ringkasan/kisah terlalu pendek");
+    assert.ok(chk.format.some((x) => /Ringkasan terlalu pendek/.test(x)) && chk.format.some((x) => /Kisah perusahaan terlalu pendek/.test(x)));
+    assert.ok(!chk.format.some((x) => /sumber/.test(x)), "3 sumber cukup"); assert.equal(chk.stale, false);
+    const { formatIssues } = await import("../src/factcheck.js");
+    assert.deepEqual(formatIssues("companies", { name: ": P.T.  Contoh Eksisting", sources: JSON.stringify(SRC), category: "", description: "x".repeat(120), story: "y".repeat(400) }),
+      ["Nama memakai \"P.T.\"; tulis \"PT\".", "Nama diawali tanda baca.", "Nama mengandung kata yang bukan bagian nama perusahaan.", "Nama berisi spasi ganda.", "Hanya 1 sumber; usahakan minimal 2 sumber berbeda.", "Kategori kosong."]);
 
     // Artikel dengan klaim tak berdasar → "perlu dicek"; diedit → stale
     await post(env, "/api/admin/insights", { id: "bca-a", title: "BCA", body: "BCA berdiri pada 1957 dan didirikan oleh Liem pada 1960.", sources: "BCA | https://sumber.example/bca" });
@@ -1365,5 +1375,47 @@ test("Ide ramai & melonjak: pantauan Wikipedia bertahap tiap jam (lanjut dari po
     s = await refreshWikiSnapshot(env, { now: Date.parse("2027-01-20T05:17:00Z") });
     assert.match(s.error, /HTTP 503/);
     assert.equal(Object.keys(JSON.parse(await new Response((await env.MEDIA.get(SNAP_KEY)).body).text()).items).length, 3);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("Bagong otomatis: 2 naskah tiap Senin (ide berprofil dulu, lalu profil terbit tanpa video); bisa dimatikan", async () => {
+  const worker = (await import("../worker.js")).default;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => { if (String(u).startsWith("https://www.youtube.com/")) return new Response("<feed></feed>"); return Response.json({ query: { pages: [] } }); };
+  const written = [];
+  const AI = { run: async (m, input) => {
+    const sys = input.messages[0].content;
+    if (sys.includes("Penulis naskah")) { const name = /Perusahaan:\n(.+)/.exec(input.messages[1].content)[1]; written.push(name); return { response: { title: `Kisah ${name}`, hook: "Tahu nggak?", points: ["Satu.", "Dua."], closing: "Ikuti.", onscreen: [], caption: "" } }; }
+    if (sys.includes("Perencana konten")) return { response: { ideas: [] } };
+    return { response: { issues: [] } };
+  } };
+  try {
+    const env = createEnv({ AI, WA_PHONE: "+62811", WA_APIKEY: "k" });
+    const sent = []; const f0 = globalThis.fetch;
+    globalThis.fetch = async (u) => { if (String(u).startsWith("https://api.callmebot.com/")) { sent.push(new URL(String(u))); return new Response("Message queued"); } return f0(u); };
+    for (const [id, name] of [["astra", "PT Astra International Tbk"], ["alfa", "PT Sumber Alfaria Trijaya Tbk"], ["bca", "PT Bank Central Asia Tbk"], ["jcc", "Jardine Cycle & Carriage Limited"]])
+      await post(env, "/api/admin/companies", { id, name, category: "X", description: "d", sources: SRC, status: "published" });
+    await post(env, "/api/admin/videos", { id: "astra-v", title: "ASTRA — dari satu langkah", company: "PT Astra International Tbk", url: "https://www.youtube.com/watch?v=AAAAAAAAAAA", status: "published" });
+    const items = { "Sumber Alfaria Trijaya": { d7: 500, d30: 3000, base: 400, at: "2026-12-20" }, "Jardine Cycle & Carriage": { d7: 50, d30: 900, base: 40, at: "2026-12-20" }, "Astra International": { d7: 900, d30: 9000, base: 900, at: "2026-12-20" } };
+    for (let i = 0; i < 30; i++) items[`Kecil ${i}`] = { d7: 1, d30: 5, base: 1, at: "2026-12-20" };
+    await env.MEDIA.put("_system/wiki-listed.json", JSON.stringify({ category: "K", items }));
+
+    const jobs = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-21T01:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs[0];
+    assert.deepEqual(written, ["PT Sumber Alfaria Trijaya Tbk", "Jardine Cycle & Carriage Limited"], "ide yang profilnya terbit; Astra sudah punya video");
+    let k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.equal(k.scripts.length, 2);
+    assert.equal(k.ideas.ideas.find((x) => x.company === "PT Sumber Alfaria Trijaya Tbk").status, "dipakai");
+    assert.deepEqual(k.settings.last_scripts.items.map((x) => x.why), ["ide ramai", "ide ramai"]);
+    assert.match(sent.at(-1).searchParams.get("text"), /Naskah siap dari Bagong: Kisah PT Sumber Alfaria Trijaya Tbk; Kisah Jardine/);
+
+    // tombol manual: tidak menulis ulang perusahaan yang sudah punya naskah
+    const r = (await j(await post(env, "/api/admin/kantor/auto-scripts", {}))).data;
+    assert.deepEqual(r.map((x) => [x.company, x.why]), [["PT Bank Central Asia Tbk", "profil tanpa video"]], "cadangan: profil terbit tanpa video & naskah");
+    // dimatikan → cron tidak menulis
+    await post(env, "/api/admin/kantor/settings", { auto_scripts: false });
+    const n = written.length;
+    await worker.scheduled({ scheduledTime: Date.parse("2026-12-28T01:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs.at(-1);
+    assert.equal(written.length, n);
+    assert.equal((await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data.settings.auto_scripts, false);
   } finally { globalThis.fetch = realFetch; }
 });

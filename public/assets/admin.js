@@ -494,6 +494,8 @@
     // Kotak Persetujuan
     const decide = async (it, status, btn) => {
       if (status === "archived" && !confirm(`Tolak "${it.title}"? Item diarsipkan (tidak dihapus) dan bisa dipulihkan dari tab ${TYPE_LABEL[it.type]}.`)) return;
+      if (status === "published" && it.type !== "videos" && !it.check && !confirm(`"${it.title}" belum dicek Tedy (Pemeriksa fakta). Tetap terbitkan?`)) return;
+      if (status === "published" && it.check && it.check.verdict !== "lolos" && !confirm(`Tedy menandai "${it.title}": ${it.check.verdict}. Sudah Anda periksa dan tetap terbitkan?`)) return;
       btn.disabled = true;
       try { await api(`/api/admin/${it.type}/${encodeURIComponent(it.id)}`, "PATCH", { status }); await loadAll(); toast(status === "published" ? "Diterbitkan." : "Diarsipkan."); renderKantor(); }
       catch (e) { toast(e.message); btn.disabled = false; }
@@ -839,8 +841,19 @@
       catch (e) { out.replaceChildren(h("p", { class: "err", text: e.message })); }
       finally { busy(btn, false, "Tulis naskah"); }
     };
+    const st = d.settings || {}, autoOn = st.auto_scripts !== false;
+    const autoTgl = h("button", { class: "btn ghost sm", type: "button", text: autoOn ? "Matikan naskah otomatis" : "Nyalakan naskah otomatis", onclick: async (e) => {
+      e.target.disabled = true;
+      try { await api("/api/admin/kantor/settings", "POST", { auto_scripts: !autoOn }); toast(autoOn ? "Naskah otomatis dimatikan." : "Naskah otomatis dinyalakan."); renderKantor(); } catch (er) { toast(er.message); e.target.disabled = false; } } });
+    const autoRun = h("button", { class: "btn ghost sm", type: "button", text: "Tulis 2 naskah otomatis sekarang", onclick: async (e) => {
+      busy(e.target, true);
+      try { const r = (await api("/api/admin/kantor/auto-scripts", "POST", {})).data; const ok = r.filter((x) => !x.error); toast(ok.length ? `Naskah ditulis: ${ok.map((x) => x.company).join(", ")}` : r.length ? `Gagal: ${r[0].error}` : "Tidak ada profil terbit tanpa video/naskah."); renderKantor(); }
+      catch (er) { toast(er.message); busy(e.target, false, "Tulis 2 naskah otomatis sekarang"); } } });
+    const lastAuto = st.last_scripts ? h("p", { class: "muted small", text: `Terakhir ${ago(st.last_scripts.at)}: ${st.last_scripts.items.length ? st.last_scripts.items.map((x) => x.error ? `${x.company} gagal` : `${x.company} (${x.why})`).join("; ") : "tidak ada yang perlu ditulis"}.` }) : null;
     box.replaceChildren(...[h("h3", { text: "Naskah Shorts / TikTok" }),
       h("p", { class: "muted small", text: "Penulis menyusun naskah ±60 detik (hook, 3–4 poin, penutup, teks layar, caption) hanya dari isi profil bersumber. Naskah hanya teks — tidak menambahkan logo atau tulisan OnivLa ke video." }),
+      h("p", { class: "small " + (autoOn ? "ok-text" : "muted"), text: autoOn ? "✓ Naskah otomatis menyala: tiap Senin 08.17 WIB Bagong menulis 2 naskah — untuk ide yang profilnya sudah terbit, lalu profil terbit yang belum punya video." : "Naskah otomatis mati: naskah hanya ditulis lewat tombol." }),
+      lastAuto, h("div", { class: "toolbar" }, autoRun, autoTgl),
       h("label", { class: "field" }, "Profil perusahaan", sel), h("label", { class: "field" }, "Sudut cerita", angle),
       h("div", { class: "toolbar" }, btn), out,
       d.scripts.length ? h("details", {}, h("summary", { text: `Naskah terakhir (${d.scripts.length})` }), ...d.scripts.map(scriptCard)) : null].filter(Boolean));
@@ -858,7 +871,7 @@
       catch (er) { toast(er.message); busy(e.target, false, "Isi antrean sekarang"); } } });
     const last = st.last_auto ? h("p", { class: "muted small", text: `Terakhir ${ago(st.last_auto.at)}: ${st.last_auto.added.length ? st.last_auto.added.map((x) => `${x.name} (${x.reason})`).join("; ") : "tidak ada yang baru"}.` }) : null;
     return h("div", { class: "auto-box" }, ...[
-      h("p", { class: "small " + (on ? "ok-text" : "muted"), text: on ? `✓ Riset otomatis menyala: tiap Senin 08.17 WIB Giman memasukkan ${st.auto_max || 2} perusahaan (induk usaha tanpa profil dan perusahaan BEI yang ramai dibaca di Wikipedia), lalu Pragos merisetnya pukul 09.17.` : "Riset otomatis mati: antrean hanya diisi manual." }),
+      h("p", { class: "small " + (on ? "ok-text" : "muted"), text: on ? `✓ Riset otomatis menyala: tiap Senin 08.17 WIB Giman memasukkan ${st.auto_max || 2} perusahaan (induk usaha tanpa profil dan perusahaan BEI yang ramai dibaca di Wikipedia), lalu Pragos meriset tiap hari pukul 09.17 WIB (1 nama per hari, Senin 2) dan Tedy langsung mengecek draftnya.` : "Riset otomatis mati: antrean hanya diisi manual. Pragos tetap mengerjakan antrean tiap hari pukul 09.17 WIB." }),
       last, h("div", { class: "toolbar" }, toggle, now)].filter(Boolean));
   }
 
@@ -880,12 +893,13 @@
   function checkView(it) {
     if (it.type === "videos") return null;
     const c = it.check;
-    if (!c) return h("p", { class: "muted small", text: "Belum dicek Pemeriksa fakta (otomatis tiap jam, atau tekan Cek fakta)." });
+    if (!c) return h("p", { class: "small warn-text", text: "⚠ Belum dicek Tedy. Draft dari Pragos dicek langsung; yang lain otomatis tiap jam, atau tekan Cek fakta." });
     const head = c.verdict === "lolos" ? h("p", { class: "small ok-text", text: "✓ Lolos cek fakta: semua klaim didukung sumber." })
       : c.verdict === "tidak bisa dicek" ? h("p", { class: "small warn-text", text: "Tidak bisa dicek: sumber tidak bisa dibaca." })
-      : h("p", { class: "small warn-text", text: `⚠ Perlu dicek: ${c.issues.length} temuan${c.numbers.length ? `, angka tak ada di sumber: ${c.numbers.join(", ")}` : ""}` });
+      : h("p", { class: "small warn-text", text: `⚠ Perlu dicek: ${c.issues.length} temuan fakta${c.format && c.format.length ? `, ${c.format.length} catatan format` : ""}${c.numbers.length ? `, angka tak ada di sumber: ${c.numbers.join(", ")}` : ""}` });
     const list = c.issues.length ? h("ul", { class: "issues" }, ...c.issues.map((x) => h("li", {}, h("q", { text: x.claim }), " — ", h("span", { class: "muted", text: x.reason })))) : null;
-    return h("div", {}, ...[head, list, c.stale ? h("p", { class: "muted small", text: "Diedit setelah dicek — akan dicek ulang otomatis." }) : null].filter(Boolean));
+    const fmtList = c.format && c.format.length ? h("ul", { class: "issues" }, ...c.format.map((x) => h("li", { text: "Format/kelengkapan: " + x }))) : null;
+    return h("div", {}, ...[head, list, fmtList, c.stale ? h("p", { class: "muted small", text: "Diedit setelah dicek — akan dicek ulang otomatis." }) : null].filter(Boolean));
   }
   async function runCheck(it, btn) {
     busy(btn, true);

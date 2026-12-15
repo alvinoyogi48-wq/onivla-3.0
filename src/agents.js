@@ -7,6 +7,7 @@ import { SECTORS } from "./sectors.js";
 import { buildRecord, insertRecord } from "./content.js";
 import { askJson, unverifiedNumbers } from "./article.js";
 import { logActivity } from "./kantor.js";
+import { factCheck } from "./factcheck.js";
 import { readSource, htmlToText } from "./sources.js";
 export { htmlToText };
 
@@ -216,6 +217,16 @@ export async function findSources(name) {
       const site = wd?.entities?.[qid]?.claims?.P856?.[0]?.mainsnak?.datavalue?.value;
       if (typeof site === "string" && /^https?:\/\//.test(site)) urls.push(site.replace(/^http:/, "https:"));
       else notes.push("Wikidata tidak mencantumkan situs resmi");
+      // Sumber kedua: Wikipedia bahasa Inggris (bila ada), agar profil tidak bergantung pada satu sumber.
+      const en = wd?.entities?.[qid]?.sitelinks?.enwiki?.title;
+      if (typeof en === "string" && en) {
+        try {
+          const ej = await (await fetch(`https://en.wikipedia.org/w/api.php?format=json&formatversion=2&origin=*&action=query&prop=extracts&explaintext=1&redirects=1&titles=${encodeURIComponent(en)}`, { headers: H, signal: AbortSignal.timeout(10000) })).json();
+          const ep = ej?.query?.pages?.[0] || {};
+          const et = cleanText(ep.extract || "", 7000);
+          if (et.length >= 200) pre.push({ url: `https://en.wikipedia.org/wiki/${encodeURIComponent(String(ep.title || en).replace(/ /g, "_"))}`, title: `${ep.title || en} — English Wikipedia`, text: et });
+        } catch (e) { notes.push(`Wikipedia bahasa Inggris tidak terbaca (${String(e && e.message || e).slice(0, 80)})`); }
+      }
     } catch (e) { notes.push(`Wikidata tidak terbaca (${String(e && e.message || e).slice(0, 80)})`); }
   }
   return { preread: pre, urls, notes, title: page.title || hit.title };
@@ -233,6 +244,8 @@ export async function runResearchQueue(env, { max = 1, cols } = {}) {
       Object.assign(it, { status: "selesai", at: new Date().toISOString(), id: r.id,
         result: `Draft profil ${r.name} dari ${r.sources.length} sumber${r.failed.length ? `; tidak terbaca: ${r.failed.map((f) => f.url).join(", ")}` : ""}${src.notes.length ? `; ${src.notes.join("; ")}` : ""}` });
       done.push({ name: it.name, ok: true, id: r.id });
+      // Pemeriksa langsung mengecek draft baru (tidak menunggu putaran per jam).
+      if (env.AI) { try { await factCheck(env, "companies", r.id); } catch (e) { console.warn("cek fakta langsung", e && e.message); } }
     } catch (e) {
       const msg = String(e && e.message || e).slice(0, 200);
       Object.assign(it, { status: "gagal", at: new Date().toISOString(), result: msg });
