@@ -1113,7 +1113,7 @@ test("Kantor tahap 3: 5 meja, ide konten Perencana, naskah Shorts Penulis", asyn
     const sc = (await j(r)).data;
     assert.deepEqual(sc.points, ["BCA berdiri 1957.", "Kini melayani 40 juta nasabah."], "tanda '-' dibuang");
     assert.deepEqual(sc.unverified, ["40"]);
-    assert.ok(sc.words > 10);
+    assert.ok(sc.words > 10); assert.match(sc.eleven, /seribu sembilan ratus lima puluh tujuh/);
     k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
     assert.equal(k.scripts[0].id, sc.id);
     assert.deepEqual([k.ideas.ideas.find((x) => x.id === bi.id).status, k.ideas.ideas.find((x) => x.id === bi.id).script], ["dipakai", sc.id]);
@@ -1436,4 +1436,22 @@ test("Bagong: naskah terlalu pendek / judul bahasa Inggris → ditulis ulang", a
   await post(env2, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Bank", description: "Bank swasta.", story: "BCA berdiri 1957.", sources: SRC, status: "published" });
   const s2 = (await j(await post(env2, "/api/admin/kantor/script", { company: "bca" }))).data;
   assert.deepEqual([s2.title, s2.short], ["Kisah PT Bank Central Asia Tbk", true]);
+});
+
+test("Narasi ElevenLabs: angka, persen, singkatan, simbol ditulis seperti diucapkan", async () => {
+  const { terbilang, speakable, elevenNarration } = await import("../src/narration.js");
+  assert.deepEqual([0, 11, 19, 100, 115, 1000, 1899, 1957, 2024, 1763, 50000, 1200000].map(terbilang),
+    ["nol", "sebelas", "sembilan belas", "seratus", "seratus lima belas", "seribu", "seribu delapan ratus sembilan puluh sembilan", "seribu sembilan ratus lima puluh tujuh",
+      "dua ribu dua puluh empat", "seribu tujuh ratus enam puluh tiga", "lima puluh ribu", "satu juta dua ratus ribu"]);
+  assert.equal(speakable("PT Bank Central Asia Tbk berdiri 1957 🚀"), "pe te Bank Central Asia te be ka berdiri seribu sembilan ratus lima puluh tujuh");
+  assert.equal(speakable("Memegang 50,1% saham Astra & kode INDF."), "Memegang lima puluh koma satu persen saham Astra dan kode i en de ef.");
+  assert.equal(speakable("Laba Rp 2,5 triliun menurut OJK, BUMN"), "Laba dua koma lima triliun rupiah menurut o je ka, BUMN");
+  assert.equal(speakable("Tonton di OnivLa dan TikTok"), "Tonton di OnivLa dan TikTok", "nama tidak dieja");
+  assert.equal(elevenNarration({ hook: "Tahu nggak?", points: ["Berdiri 1990", "Ekspor ke Asia."], closing: "Ikuti kisah lainnya!" }),
+    "Tahu nggak?\n\nBerdiri seribu sembilan ratus sembilan puluh.\n\nEkspor ke Asia.\n\nIkuti kisah lainnya!");
+  // naskah lama (tanpa kolom eleven) tetap mendapat narasi di admin
+  const env = createEnv();
+  await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "n-1", at: new Date().toISOString(), company: "X", title: "T", hook: "Sejak 1899.", points: ["A."], closing: "B.", onscreen: [], caption: "", words: 4, unverified: [] }]));
+  const k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+  assert.equal(k.scripts[0].eleven, "Sejak seribu delapan ratus sembilan puluh sembilan.\n\nA.\n\nB.");
 });

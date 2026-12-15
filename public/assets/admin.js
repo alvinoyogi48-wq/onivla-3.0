@@ -825,6 +825,10 @@
       h("p", {}, h("b", { text: "Hook: " }), x.hook),
       h("ol", {}, ...x.points.map((p) => h("li", { text: p }))),
       h("p", {}, h("b", { text: "Penutup: " }), x.closing),
+      x.eleven ? h("details", { class: "eleven" }, h("summary", { text: "Narasi untuk ElevenLabs" }),
+        h("p", { class: "muted small", text: "Angka, persen, dan singkatan sudah ditulis seperti diucapkan. Tempel di ElevenLabs (Text to Speech); baris kosong = jeda. Tanpa judul dan teks layar." }),
+        h("div", { class: "agent-block" }, h("div", { class: "agent-block-head" }, h("b", { text: `±${Math.round(x.eleven.split(/\s+/).length / 2.3)} detik` }), copyBtn(() => x.eleven)),
+          (() => { const ta = h("textarea", { rows: 8, readonly: true, "aria-label": "Narasi ElevenLabs" }); ta.value = x.eleven; return ta; })())) : null,
       x.onscreen.length ? h("div", { class: "team" }, ...x.onscreen.map((t) => h("span", { class: "chip", text: t }))) : null,
       x.caption ? h("p", { class: "muted small", text: "Caption: " + x.caption }) : null].filter(Boolean));
   }

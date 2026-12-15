@@ -9,6 +9,7 @@ import { askJson, unverifiedNumbers } from "./article.js";
 import { logActivity, readJson, writeJson, suggestions, IDEAS_KEY, SCRIPTS_KEY } from "./kantor.js";
 import { queueEdit, readQueue, tokens } from "./agents.js";
 import { factCheckPending } from "./factcheck.js";
+import { elevenNarration } from "./narration.js";
 
 const YT_KEY = "_system/youtube-sync.json";
 const WIKI_UA = "OnivLa-Perencana/1.0 (https://onivla-3-0.alvinoyogi99.workers.dev)";
@@ -172,6 +173,7 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
   const narration = [s.hook, ...s.points, s.closing].filter(Boolean).join("\n");
   const doc = { id: `n-${Date.now().toString(36)}`, at: new Date().toISOString(), company: c.name, company_id: c.id, angle: ang, idea: cleanText(idea, 40), ...s,
     words: narration.split(/\s+/).filter(Boolean).length, short: narration.split(/\s+/).filter(Boolean).length < MIN_SCRIPT_WORDS, unverified: unverifiedNumbers(`${s.title}\n${narration}\n${s.onscreen.join("\n")}\n${s.caption}`, material), source: "profil OnivLa (bersumber)" };
+  doc.eleven = elevenNarration(doc);
   const all = await readJson(env, SCRIPTS_KEY, []);
   await writeJson(env, SCRIPTS_KEY, [...all, doc].slice(-20));
   if (doc.idea) {

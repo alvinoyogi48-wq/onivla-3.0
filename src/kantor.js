@@ -1,4 +1,5 @@
 // Kantor AI OnivLa — 5 karyawan AI, Kotak Persetujuan, dan laporan mingguan.
+import { elevenNarration } from "./narration.js";
 // Semua data kantor disimpan di R2 (_system/…, tidak dapat diakses publik): tidak perlu migrasi D1.
 // Karyawan AI tidak menerbitkan apa pun; hasil kerja masuk Kotak Persetujuan (status draft).
 import { json, fail, cleanText } from "./util.js";
@@ -192,7 +193,7 @@ export async function kantorAdmin(request, env, path) {
     const freshIdeas = (ideas.ideas || []).filter((x) => x.status === "baru");
     const tasks = { perencana: freshIdeas.length, periset: (queue.items || []).filter((x) => x.status === "antre").length, pemeriksa: unchecked };
     return json({ ok: true, data: { inbox: items, log: log.slice(-40).reverse(), report: rep.latest, history: rep.history || [], agents: AGENTS, ai: !!env.AI,
-      desks: deskStatus(log, Date.now(), tasks), ideas, scripts: scripts.slice(-10).reverse(), wa: { configured: !!(env.WA_PHONE && env.WA_APIKEY), last: waLast },
+      desks: deskStatus(log, Date.now(), tasks), ideas, scripts: scripts.slice(-10).reverse().map((x) => ({ ...x, eleven: x.eleven || elevenNarration(x) })), wa: { configured: !!(env.WA_PHONE && env.WA_APIKEY), last: waLast },
       settings: { auto_research: true, auto_max: 2, auto_scripts: true, ...settings },
       queue: (queue.items || []).slice().reverse(), suggestions: await suggestions(env, queue.items || []) } });
   }
