@@ -584,3 +584,68 @@ test("inisial logo cadangan tidak lagi \"PT\" untuk semua perusahaan", async () 
   const html = await (await call(env, "/companies/astra")).text();
   assert.match(html, /<div class="logo-tile"><span>AI<\/span>/);
 });
+
+test("sinkron YouTube: video baru masuk, tertaut ke perusahaan, tidak diimpor ulang, profil tidak dibuat otomatis", async () => {
+  const { parseFeed, matchCompany, videoSlug, nameHint, cleanDescription } = await import("../src/youtube.js");
+  const worker = (await import("../worker.js")).default;
+  const CH = "UC" + "a".repeat(22);
+  const entry = (id, title, shorts, desc = "Deskripsi video.\n#shorts #bisnis") => `<entry><id>yt:video:${id}</id><yt:videoId>${id}</yt:videoId><yt:channelId>${CH}</yt:channelId><title>${title}</title><link rel="alternate" href="https://www.youtube.com/${shorts ? "shorts/" + id : "watch?v=" + id}"/><published>2026-12-20T10:00:00+00:00</published><media:group><media:description>${desc}</media:description></media:group></entry>`;
+  let feed = `<?xml version="1.0"?><feed>${[entry("AAAAAAAAAAA", "BCA: Dari Bank Kecil Jadi Raksasa | Kisah Bisnis", true), entry("BBBBBBBBBBB", "Indomie &amp; Mi Instan Indonesia 🍜", false), entry("9XUFhSs6cTY", "Lama", true)].join("")}</feed>`;
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, init = {}) => {
+    u = String(u); calls.push((init.method || "GET") + " " + u);
+    if (u === "https://www.youtube.com/@OnivLa-f3f") return new Response(`<html>"externalId":"${CH}"</html>`);
+    if (u.startsWith("https://www.youtube.com/feeds/videos.xml?channel_id=" + CH)) return new Response(feed);
+    if (u.startsWith("https://www.youtube.com/shorts/")) return new Response(null, { status: 303 });
+    throw new Error("fetch tak terduga " + u);
+  };
+  try {
+    assert.equal(parseFeed(feed).length, 3);
+    assert.equal(videoSlug("INDOMIE: DARI NOL MENJADI MENDUNIA! 🌍🇮🇩 | KISAH BISNIS INDONESIA"), "indomie-dari-nol-menjadi-mendunia");
+    assert.equal(nameHint("BCA: Dari Bank Kecil Jadi Raksasa | Kisah"), "BCA");
+    assert.equal(cleanDescription("Isi.\n#shorts #bisnis\nAkhir"), "Isi.\nAkhir");
+    const env = createEnv({ YT_HANDLE: "@OnivLa-f3f", YT_AUTO_PUBLISH: "1" });
+    await post(env, "/api/admin/companies", { id: "indofood-cbp", name: "PT Indofood CBP Sukses Makmur Tbk", category: "Makanan & Minuman", brands: "Indomie, Pop Mie", description: "d", sources: SRC, status: "published" });
+    await post(env, "/api/admin/videos", { id: "indomie-lama", title: "Lama", url: "https://youtube.com/shorts/9XUFhSs6cTY", status: "published" });
+    assert.equal((await call(env, "/api/admin/youtube/sync", { method: "POST" })).status, 401, "wajib login");
+
+    // putaran pertama lewat Cron Trigger
+    const jobs = []; await worker.scheduled({ cron: "17 * * * *" }, env, { waitUntil: (p) => jobs.push(p) }); const r1 = await jobs[0];
+    assert.equal(r1.ok, true, r1.error); assert.equal(r1.channelId, CH); assert.equal(r1.checked, 3);
+    assert.deepEqual(r1.imported.map((x) => [x.id, x.company, x.shorts]), [["indomie-mi-instan-indonesia", "PT Indofood CBP Sukses Makmur Tbk", false], ["bca-dari-bank-kecil-jadi-raksasa", "", true]]);
+    const v = (await j(await call(env, "/api/videos/indomie-mi-instan-indonesia"))).data;
+    assert.deepEqual([v.company, v.category, v.url, v.published_at, v.description], ["PT Indofood CBP Sukses Makmur Tbk", "Makanan & Minuman", "https://www.youtube.com/watch?v=BBBBBBBBBBB", "2026-12-20", "Deskripsi video."]);
+    assert.equal((await call(env, "/originals/bca-dari-bank-kecil-jadi-raksasa")).status, 200, "langsung terbit");
+    assert.equal((await j(await call(env, "/api/companies"))).data.length, 1, "profil perusahaan TIDAK dibuat otomatis");
+
+    const st = (await j(await call(env, "/api/admin/youtube", { headers: bearer }))).data;
+    assert.deepEqual(st.pending.map((x) => [x.id, x.name_hint]), [["bca-dari-bank-kecil-jadi-raksasa", "BCA"]]);
+    assert.equal(st.last.ok, true); assert.equal(st.channelId, CH);
+
+    // profil dibuat admin → putaran berikut menautkan; video yang dihapus tidak diimpor ulang
+    await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Perbankan", brands: "BCA, KlikBCA", description: "d", sources: SRC, status: "published" });
+    await call(env, "/api/admin/videos/indomie-mi-instan-indonesia", { method: "DELETE", headers: bearer });
+    calls.length = 0;
+    const r2 = await j(await call(env, "/api/admin/youtube/sync", { method: "POST", headers: bearer }));
+    assert.equal(r2.ok, true); assert.deepEqual(r2.data.imported, [], "tidak ada impor ulang");
+    assert.deepEqual(r2.data.linked, [{ id: "bca-dari-bank-kecil-jadi-raksasa", company: "PT Bank Central Asia Tbk" }]);
+    assert.equal((await j(await call(env, "/api/videos/bca-dari-bank-kecil-jadi-raksasa"))).data.category, "Perbankan");
+    assert.equal(calls.filter((c) => c.includes("/@OnivLa")).length, 0, "ID channel disimpan, tidak dicari ulang");
+    assert.equal((await call(env, "/api/videos/indomie-mi-instan-indonesia")).status, 404);
+
+    // draft bila YT_AUTO_PUBLISH = "0"; galat dilaporkan, bukan crash
+    const env2 = createEnv({ YT_HANDLE: "@OnivLa-f3f", YT_AUTO_PUBLISH: "0" });
+    await worker.scheduled({}, env2, { waitUntil: (p) => jobs.push(p) }); await jobs.at(-1);
+    assert.equal((await j(await call(env2, "/api/admin/videos", { headers: bearer }))).data.every((x) => x.status === "draft"), true);
+    feed = "<feed></feed>";
+    const env3 = createEnv({ YT_HANDLE: "" });
+    const bad = await call(env3, "/api/admin/youtube/sync", { method: "POST", headers: bearer });
+    assert.equal(bad.status, 502); assert.match((await j(bad)).error, /YT_HANDLE/);
+    const two = [{ id: "a", name: "PT Astra International Tbk" }, { id: "g", name: "PT GoTo Gojek Tokopedia Tbk", brands: "Gojek" }];
+    assert.equal(matchCompany("Kisah Astra dan Gojek", two), null, "dua perusahaan sama kuat → tidak ditautkan");
+    assert.equal(matchCompany("Astra International dan Gojek", two).id, "a", "kecocokan terpanjang menang");
+    assert.equal(matchCompany("Gojek: dari 20 pengemudi ojek", two).id, "g");
+    assert.equal(matchCompany("Indomie mendunia", two), null);
+  } finally { globalThis.fetch = realFetch; }
+});

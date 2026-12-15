@@ -181,3 +181,8 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
   .side-foot .btn{white-space:nowrap}
 }
 @media (max-width:440px){ .brand .brand-word{display:none} .side-foot .btn.sm{padding:.35em .7em} }
+
+/* YouTube otomatis */
+.yt-panel ul{margin:8px 0 12px}
+.yt-pending{margin-top:14px;display:grid;gap:8px}
+.yt-pending h4{font-size:.95rem;margin:0}

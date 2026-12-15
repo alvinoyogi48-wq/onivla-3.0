@@ -112,9 +112,10 @@
     let health = null;
     try { health = await (await fetch("/api/health")).json(); } catch { /* offline */ }
     const statsBox = h("div", { class: "panel stats-panel" }, h("h3", { text: "Statistik pengunjung" }), h("p", { class: "muted small", text: "Memuat…" }));
+    const ytBox = h("div", { class: "panel yt-panel" }, h("h3", { text: "YouTube otomatis" }), h("p", { class: "muted small", text: "Memuat…" }));
     view().replaceChildren(
       h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Control room" }), h("h2", { text: "Ringkasan" }))),
-      statsBox,
+      statsBox, ytBox,
       h("div", { class: "stats" }, ...["companies", "videos", "insights"].map((t) => h("div", { class: "stat" },
         h("small", { text: TYPES[t].label }), h("b", { text: String(state.data[t].length) }), h("span", { text: `${cnt(t, "published")} terbit · ${cnt(t, "draft")} draft · ${cnt(t, "archived")} arsip` }))),
         h("div", { class: "stat" }, h("small", { text: "API / Database" }), h("b", { text: health && health.ok ? (health.db ? "OK" : "DB ✗") : "✗" }), h("span", { text: health ? `versi ${health.version} · skema ${health.schema || "?"}` : "tidak terjangkau" }))),
@@ -126,6 +127,33 @@
           h("li", { text: "Jangan menulis angka, pendiri, atau data keuangan yang belum diverifikasi." }))),
       h("div", { class: "panel" }, h("h3", { text: "Keamanan" }), h("p", { class: "muted small", text: "Sesi berlaku 8 jam lewat cookie HttpOnly. Percobaan token salah dibatasi. Disarankan menambah Cloudflare Access pada /admin dan /api/admin/*." })));
     renderStats(statsBox);
+    renderYouTube(ytBox);
+  }
+
+  // ---------- sinkron YouTube → Originals ----------
+  const when = (iso) => { try { return new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }); } catch { return iso; } };
+  async function renderYouTube(box, fresh) {
+    let d;
+    try { d = (await api("/api/admin/youtube")).data; } catch (e) { box.replaceChildren(h("h3", { text: "YouTube otomatis" }), h("p", { class: "err", text: e.message })); return; }
+    const last = fresh || d.last;
+    const btn = h("button", { class: "btn sm", type: "button", text: "Cek sekarang" });
+    btn.onclick = async () => {
+      btn.disabled = true; btn.textContent = "Memeriksa…";
+      try { const r = await api("/api/admin/youtube/sync", "POST"); await loadAll(); toast(r.data.imported.length ? `${r.data.imported.length} video baru masuk Originals.` : "Tidak ada video baru."); renderYouTube(box, r.data); }
+      catch (e) { toast(e.message); renderYouTube(box, e.data && e.data.data); }
+    };
+    const status = !last ? h("p", { class: "small", text: "Belum pernah dicek. Pengecekan otomatis berjalan tiap jam; tekan Cek sekarang untuk mencoba." })
+      : last.ok ? h("p", { class: "small" }, h("span", { class: "badge published", text: "berjalan" }), ` Terakhir dicek ${when(last.at)} · ${last.checked} video di feed · ${last.imported.length} baru${last.linked.length ? ` · ${last.linked.length} ditautkan` : ""}.`)
+      : h("p", { class: "small" }, h("span", { class: "badge draft", text: "gagal" }), ` ${when(last.at)}: ${last.error}`);
+    const news = last && last.imported && last.imported.length ? h("ul", {}, ...last.imported.map((x) => h("li", { text: `${x.title}${x.company ? " → " + x.company : ""} (${x.status === "published" ? "terbit" : "draft"})` }))) : null;
+    const pend = d.pending.length ? h("div", { class: "yt-pending" },
+      h("h4", { text: "Video tanpa profil perusahaan" }),
+      h("p", { class: "muted small", text: "Profil tidak dibuat otomatis agar datanya tidak ditebak. Buat profil dengan sumber, lalu video tertaut otomatis." }),
+      ...d.pending.map((x) => h("div", { class: "cat-row" }, h("div", {}, h("b", { text: x.title })),
+        h("button", { class: "btn ghost sm", type: "button", text: "Buat profil perusahaan", onclick: () => openEditor("companies", null, { name: x.name_hint, status: "draft" }, x.id) })))) : null;
+    box.replaceChildren(...[h("h3", { text: "YouTube otomatis" }),
+      h("p", { class: "muted small", text: `Channel ${d.handle || "-"}${d.channelId ? " (" + d.channelId + ")" : ""}. Video baru ${d.auto_publish ? "langsung terbit" : "masuk sebagai draft"} di Originals dan ditautkan ke perusahaan bila judulnya menyebut nama atau mereknya.` }),
+      status, news, h("div", { class: "toolbar" }, btn), pend].filter(Boolean));
   }
 
   // ---------- statistik pengunjung ----------
@@ -241,7 +269,7 @@
   function fieldEl(def, item) {
     const [name, label, kind, o = {}] = def;
     if (o.v4 && state.schema < 4) return null;
-    let val = item ? item[name] ?? "" : "";
+    let val = item ? item[name] ?? "" : editorPrefill[name] ?? "";
     if (name === "sources" && item) val = sourcesText(item);
     const wrap = h("label", { class: "field" + (kind === "check" ? " check" : "") });
     if (kind === "check") { wrap.append(h("input", { type: "checkbox", name, checked: item && item[name] ? true : null }), label); return wrap; }
@@ -282,8 +310,10 @@
     }
     return wrap;
   }
-  function openEditor(type, item) {
-    editing = item || null; editType = type;
+  // prefill: isian awal formulir baru (mis. nama perusahaan dari judul video YouTube); linkVideo: video yang ditautkan setelah disimpan.
+  let editorPrefill = {}, editorLinkVideo = "";
+  function openEditor(type, item, prefill = {}, linkVideo = "") {
+    editing = item || null; editType = type; editorPrefill = item ? {} : prefill; editorLinkVideo = item ? "" : linkVideo;
     const T = TYPES[type];
     $("editor-kind").textContent = item ? "Edit " + T.label : "Tambah " + T.label;
     $("editor-h").textContent = item ? item[T.title] : "Entri baru";
@@ -319,6 +349,9 @@
     const btn = $("editor-save"); btn.disabled = true; $("editor-err").textContent = "";
     try {
       await api(`/api/admin/${editType}` + (editing ? "/" + encodeURIComponent(editing.id) : ""), editing ? "PUT" : "POST", body);
+      if (editType === "companies" && editorLinkVideo && body.name) {
+        try { await api(`/api/admin/videos/${encodeURIComponent(editorLinkVideo)}`, "PATCH", { company: body.name }); } catch (err) { toast("Profil tersimpan, tapi video belum tertaut: " + err.message); }
+      }
       $("editor").close(); await loadAll(); render(); toast("Tersimpan.");
     } catch (err) { $("editor-err").textContent = (err.data && err.data.errors ? err.data.errors.join(" • ") : err.message); }
     finally { btn.disabled = false; }

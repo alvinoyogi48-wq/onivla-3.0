@@ -15,6 +15,14 @@ enabled = true
 # lalu jalankan `SITE_URL=<nilai yang sama> npm run build:pages` sebelum deploy.
 [vars]
 SITE_URL = "https://onivla-3-0.alvinoyogi99.workers.dev"
+# Sinkron otomatis YouTube → OnivLa Originals (lihat src/youtube.js).
+# YT_CHANNEL_ID (UC…) opsional: bila kosong, ID dicari dari handle. YT_AUTO_PUBLISH = "0" → video baru masuk sebagai draft.
+YT_HANDLE = "@OnivLa-f3f"
+YT_AUTO_PUBLISH = "1"
+
+# Cek channel YouTube tiap jam (menit ke-17). Gratis di paket Workers Free.
+[triggers]
+crons = ["17 * * * *"]
 
 [assets]
 directory = "./public"

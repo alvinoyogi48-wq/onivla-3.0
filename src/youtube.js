@@ -1,0 +1,168 @@
+// Sinkron otomatis channel YouTube OnivLa → OnivLa Originals.
+// Dijalankan oleh Cron Trigger (lihat wrangler.toml) dan tombol "Cek sekarang" di Admin Studio.
+// - Membaca feed publik YouTube (tanpa API key): https://www.youtube.com/feeds/videos.xml?channel_id=UC…
+// - Video baru masuk ke tabel videos (status: published, atau draft bila YT_AUTO_PUBLISH = "0").
+// - Ditautkan ke perusahaan bila judulnya menyebut nama/merek perusahaan yang sudah ada.
+// - Profil perusahaan TIDAK pernah dibuat atau diterbitkan otomatis (data wajib bersumber, tidak ditebak).
+// Status disimpan di R2 (_system/youtube-sync.json; tidak dapat diakses publik), jadi tidak perlu migrasi D1.
+import { json, fail, cleanText, slug } from "./util.js";
+
+const STATE_KEY = "_system/youtube-sync.json";
+const UA = "Mozilla/5.0 (compatible; OnivLa-Sync/1.0; +https://onivla-3-0.alvinoyogi99.workers.dev)";
+const CHANNEL_RE = /^UC[A-Za-z0-9_-]{22}$/;
+const VID_RE = /^[A-Za-z0-9_-]{11}$/;
+const RESERVED = new Set(["sector", "facets", "import", "new"]);
+const LEGAL = /^(pt|cv|tbk|persero|perum|ud|fa)$/i;
+
+const decode = (s) => String(s || "")
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const tag = (xml, name) => { const m = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`).exec(xml); return m ? decode(m[1]).trim() : ""; };
+
+/** Mengurai feed Atom YouTube menjadi daftar video (terbaru dulu). */
+export function parseFeed(xml) {
+  const out = [];
+  for (const m of String(xml).matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+    const e = m[1];
+    const id = tag(e, "yt:videoId");
+    if (!VID_RE.test(id)) continue;
+    const link = (/<link[^>]*rel="alternate"[^>]*href="([^"]+)"/.exec(e) || [])[1] || "";
+    out.push({ id, title: tag(e, "title"), published: tag(e, "published").slice(0, 10), description: tag(e, "media:description"), shortsLink: /\/shorts\//.test(link) });
+  }
+  return out;
+}
+
+/** Deskripsi YouTube yang rapi untuk situs: tanpa baris yang hanya berisi tagar, maks. 1500 huruf. */
+export function cleanDescription(d) {
+  const lines = String(d || "").split(/\r?\n/).filter((l) => !/^\s*(#[\p{L}\p{N}_]+\s*)+$/u.test(l));
+  return cleanText(lines.join("\n").replace(/\n{3,}/g, "\n\n").trim(), 1500);
+}
+
+/** Slug video dari judul: bagian sebelum "|", tanpa emoji, maks. 60 huruf di batas kata. */
+export function videoSlug(title) {
+  let s = slug(String(title || "").split("|")[0]);
+  if (s.length > 60) s = s.slice(0, 60).replace(/-[^-]*$/, "");
+  return s || "video";
+}
+
+/** Kata kunci pencocokan per perusahaan: nama tanpa PT/Tbk, kata pertamanya, dan merek. */
+export function companyKeys(c) {
+  const words = String(c.name || "").split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}&.-]/gu, "")).filter((w) => w && !LEGAL.test(w));
+  const keys = new Set();
+  if (words.length) { keys.add(words.join(" ")); if (words[0].length >= 4) keys.add(words[0]); }
+  for (const b of String(c.brands || "").split(/[,\n]/)) { const t = b.trim(); if (t.length >= 3) keys.add(t); }
+  return [...keys];
+}
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Perusahaan yang disebut di judul (kecocokan terpanjang; ambigu → tidak ditautkan). */
+export function matchCompany(title, companies) {
+  let best = null, bestLen = 0, tie = false;
+  for (const c of companies) for (const k of companyKeys(c)) {
+    if (!new RegExp(`(^|[^\\p{L}\\p{N}])${esc(k)}($|[^\\p{L}\\p{N}])`, "iu").test(title)) continue;
+    if (k.length > bestLen) { best = c; bestLen = k.length; tie = false; } else if (k.length === bestLen && best && best.id !== c.id) tie = true;
+  }
+  return tie ? null : best;
+}
+
+/** Usulan nama perusahaan dari judul video (hanya untuk mengisi formulir; tetap diperiksa admin). */
+export const nameHint = (title) => cleanText(String(title || "").split(/[:|—–!?]| - /)[0].replace(/[^\p{L}\p{N}&.' -]/gu, " ").replace(/\s+/g, " ").trim(), 80);
+
+async function readState(env) {
+  try { const o = await env.MEDIA.get(STATE_KEY); return o ? JSON.parse(await new Response(o.body).text()) : {}; } catch { return {}; }
+}
+const writeState = (env, s) => env.MEDIA.put(STATE_KEY, JSON.stringify(s), { httpMetadata: { contentType: "application/json" } });
+
+async function resolveChannel(env, state) {
+  const fixed = String(env.YT_CHANNEL_ID || "").trim();
+  if (CHANNEL_RE.test(fixed)) return fixed;
+  if (CHANNEL_RE.test(state.channelId || "") && state.handle === env.YT_HANDLE) return state.channelId;
+  const handle = String(env.YT_HANDLE || "").trim().replace(/^@?/, "@");
+  if (!/^@[A-Za-z0-9._-]{3,30}$/.test(handle)) throw new Error("YT_HANDLE belum diisi di wrangler.toml");
+  const r = await fetch(`https://www.youtube.com/${handle}`, { headers: { "user-agent": UA, "accept-language": "id,en;q=0.8" }, redirect: "follow" });
+  const html = await r.text();
+  const id = (/"externalId":"(UC[A-Za-z0-9_-]{22})"/.exec(html) || /<link rel="canonical" href="https:\/\/www\.youtube\.com\/channel\/(UC[A-Za-z0-9_-]{22})"/.exec(html) || [])[1];
+  if (!id) throw new Error(`ID channel untuk ${handle} tidak ditemukan (HTTP ${r.status})`);
+  return id;
+}
+
+/** Shorts? Dari tautan feed, atau youtube.com/shorts/<id> yang menjawab 200 (video biasa dialihkan). */
+async function isShortsVideo(v) {
+  if (v.shortsLink) return true;
+  try { const r = await fetch(`https://www.youtube.com/shorts/${v.id}`, { method: "HEAD", redirect: "manual", headers: { "user-agent": UA } }); return r.status === 200; } catch { return false; }
+}
+
+/** Satu putaran sinkron. Mengembalikan ringkasan; status disimpan untuk Admin Studio. */
+export async function syncYouTube(env, { trigger = "cron" } = {}) {
+  const state = await readState(env);
+  const result = { at: new Date().toISOString(), trigger, ok: false, handle: env.YT_HANDLE || "", channelId: "", checked: 0, imported: [], linked: [], error: "" };
+  try {
+    if (!env.DB || !env.MEDIA) throw new Error("Binding DB/MEDIA tidak tersedia");
+    result.channelId = await resolveChannel(env, state);
+    const r = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${result.channelId}`, { headers: { "user-agent": UA } });
+    if (!r.ok) throw new Error(`Feed YouTube menjawab HTTP ${r.status}`);
+    const feed = parseFeed(await r.text());
+    result.checked = feed.length;
+    const seen = new Set(state.seen || []);
+    const companies = (await env.DB.prepare("SELECT id, name, category, brands FROM companies").all()).results || [];
+    const publish = String(env.YT_AUTO_PUBLISH ?? "1") !== "0";
+
+    for (const v of feed.slice().reverse()) {
+      if (seen.has(v.id)) continue;
+      seen.add(v.id);
+      const exists = await env.DB.prepare("SELECT id FROM videos WHERE instr(url, ?) > 0 LIMIT 1").bind(v.id).first();
+      if (exists) continue;
+      const shorts = await isShortsVideo(v);
+      const co = matchCompany(v.title, companies);
+      let id = videoSlug(v.title);
+      if (RESERVED.has(id)) id += "-video";
+      for (let n = 2; await env.DB.prepare("SELECT 1 FROM videos WHERE id=?").bind(id).first(); n++) id = `${videoSlug(v.title)}-${n}`;
+      await env.DB.prepare("INSERT INTO videos (id, title, company, category, description, url, thumbnail_url, duration, published_at, featured, status) VALUES (?,?,?,?,?,?,?,?,?,0,?)")
+        .bind(id, cleanText(v.title, 180), co ? co.name : "", co ? cleanText(co.category, 80) : "", cleanDescription(v.description),
+          shorts ? `https://www.youtube.com/shorts/${v.id}` : `https://www.youtube.com/watch?v=${v.id}`, "", "", v.published, publish ? "published" : "draft").run();
+      result.imported.push({ id, yt: v.id, title: v.title, company: co ? co.name : "", status: publish ? "published" : "draft", shorts });
+    }
+
+    // Video impor yang belum bertaut: coba tautkan lagi (mis. profil perusahaannya baru dibuat).
+    const auto = new Set([...(state.importedIds || []), ...result.imported.map((x) => x.id)]);
+    for (const id of auto) {
+      const row = await env.DB.prepare("SELECT id, title, company FROM videos WHERE id=?").bind(id).first();
+      if (!row || row.company) continue;
+      const co = matchCompany(row.title, companies);
+      if (!co) continue;
+      await env.DB.prepare("UPDATE videos SET company=?, category=CASE WHEN COALESCE(category,'')='' THEN ? ELSE category END, updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(co.name, cleanText(co.category, 80), id).run();
+      result.linked.push({ id, company: co.name });
+    }
+    state.importedIds = [...auto].filter(Boolean).slice(-200);
+    state.seen = [...seen].slice(-500);
+    state.channelId = result.channelId; state.handle = env.YT_HANDLE;
+    result.ok = true;
+  } catch (e) {
+    result.error = String(e && e.message || e).slice(0, 300);
+    console.error("youtube-sync", result.error);
+  }
+  state.last = result;
+  try { await writeState(env, state); } catch (e) { console.error("youtube-sync state", e); }
+  return result;
+}
+
+/** GET /api/admin/youtube — status sinkron + video impor yang belum punya profil perusahaan. */
+export async function youtubeStatus(env) {
+  const state = await readState(env);
+  const ids = state.importedIds || [];
+  const pending = [];
+  for (const id of ids) {
+    const row = await env.DB.prepare("SELECT id, title, company, status FROM videos WHERE id=?").bind(id).first();
+    if (row && !row.company) pending.push({ id: row.id, title: row.title, status: row.status, name_hint: nameHint(row.title) });
+  }
+  return json({ ok: true, data: { handle: env.YT_HANDLE || "", channelId: state.channelId || "", auto_publish: String(env.YT_AUTO_PUBLISH ?? "1") !== "0", last: state.last || null, pending } });
+}
+
+export async function youtubeAdmin(request, env, path) {
+  if (path === "/api/admin/youtube" && request.method === "GET") return youtubeStatus(env);
+  if (path === "/api/admin/youtube/sync" && request.method === "POST") {
+    const r = await syncYouTube(env, { trigger: "admin" });
+    return json({ ok: r.ok, data: r, error: r.ok ? undefined : r.error }, r.ok ? 200 : 502);
+  }
+  return fail("Method not allowed", 405);
+}

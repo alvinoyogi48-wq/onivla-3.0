@@ -14,6 +14,7 @@
  *   POST/DELETE/GET /api/admin/session
  *   GET/POST /api/admin/{companies|videos|insights}      PUT|PATCH|DELETE /api/admin/{...}/:id
  *   GET /api/admin/stats   GET|POST /api/admin/categories   POST /api/hit (statistik kunjungan, tanpa cookie)
+ *   GET /api/admin/youtube   POST /api/admin/youtube/sync   (sinkron channel YouTube; juga Cron Trigger tiap jam)
  *   POST /api/admin/companies/import  {rows:[...]}  (impor massal, selalu draft)
  *   GET/POST /api/admin/media                             DELETE /api/admin/media/<key>[?force=1]
  */
@@ -24,6 +25,7 @@ import { SECTORS, SECTOR_BY_SLUG, OWNERSHIP } from "./src/sectors.js";
 import { authenticate, clearFailures, clientIp, isLimited, makeSessionValue, recordFailure, secretConfigured, sessionCookie, tokenMatches } from "./src/auth.js";
 import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js";
 import { recordHit, adminStats, hasStats } from "./src/stats.js";
+import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
 const VERSION = "4.0.0-dev";
@@ -263,6 +265,7 @@ async function adminApi(request, env, url, path, method) {
   if (path === "/api/admin/session" && method === "GET") return json({ ok: true, authenticated: true, via: auth.via });
 
   if (path === "/api/admin/stats" && method === "GET") return adminStats(env, url);
+  if (path === "/api/admin/youtube" || path === "/api/admin/youtube/sync") return youtubeAdmin(request, env, path);
 
   // Kategori: daftar per jenis konten + ganti nama / gabungkan / kosongkan (massal).
   if (path === "/api/admin/categories") {
@@ -435,5 +438,9 @@ export default {
   async fetch(request, env) {
     try { return await route(request, env); }
     catch (err) { console.error("OnivLa error", err); return fail("Internal server error", 500); }
+  },
+  // Cron Trigger (wrangler.toml [triggers]): video baru di channel YouTube → OnivLa Originals.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(syncYouTube(env, { trigger: "cron" }));
   },
 };
