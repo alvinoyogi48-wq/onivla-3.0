@@ -262,5 +262,5 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 .office .mate.walk .arm-l{animation:leg .42s ease-in-out infinite alternate-reverse}
 .office .mate.walk .arm-r{animation:leg .42s ease-in-out infinite alternate}
 .office .mate.work .arm{animation:type .3s ease-in-out infinite alternate}
-.office .mate.work .face,.office .mate.nap .face{display:none}
+
 .office .mate.rest .leg{display:none}

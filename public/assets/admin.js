@@ -576,18 +576,14 @@
   function mate(desk, pick) {
     const color = DESK_COLOR[desk.key], lk = LOOK[desk.key] || LOOK.perencana;
     const part = (cls, ...kids) => sv("g", { class: cls }, ...kids);
-    const [fx, fy] = iso(0, 0.16, 1.16);
     const g = sv("g", { class: "mate", onclick: () => pick(desk.key) },
       part("leg leg-l", box(-0.17, -0.07, 0, 0.15, 0.15, 0.48, tri(lk.pants))),
       part("arm arm-l", box(-0.33, -0.06, 0.52, 0.12, 0.12, 0.46, tri(color))),
       part("leg leg-r", box(0.02, -0.07, 0, 0.15, 0.15, 0.48, tri(lk.pants))),
       part("torso", box(-0.21, -0.1, 0.48, 0.42, 0.2, 0.52, tri(color))),
       part("arm arm-r", box(0.21, -0.06, 0.52, 0.12, 0.12, 0.46, tri(color))),
-      part("headg", box(-0.16, -0.16, 1.0, 0.32, 0.32, 0.32, tri(SKIN[0])), box(-0.17, -0.17, 1.3, 0.34, 0.34, 0.07, tri(lk.hair)),
-        sv("g", { class: "face", transform: `translate(${fx.toFixed(1)} ${fy.toFixed(1)}) skewY(30)` },
-          sv("rect", { x: -6.5, y: -4, width: 3, height: 4.5, fill: "#1b1b1b" }),
-          sv("rect", { x: 2.5, y: -4, width: 3, height: 4.5, fill: "#1b1b1b" }),
-          sv("path", { d: "M-5 3.5 q4.5 3.5 9 0", stroke: "#1b1b1b", "stroke-width": 1.4, fill: "none", "stroke-linecap": "round" }))),
+      part("headg", box(-0.21, -0.21, 1.1, 0.42, 0.06, 0.26, tri(lk.hair)), box(-0.21, -0.21, 1.1, 0.06, 0.42, 0.26, tri(lk.hair)),
+        box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, tri(SKIN[0])), box(-0.21, -0.21, 1.34, 0.42, 0.42, 0.08, tri(lk.hair))),
       sv("text", { x: 16, y: -66, class: "zz" }, "z"), sv("text", { x: 24, y: -76, class: "zz zz2" }, "z"));
     const tag = sv("g", { class: "tag", onclick: () => pick(desk.key) }, pill(0, -104, desk.name, desk.label, desk.status === "kerja", color, desk.tasks));
     return { g, tag };
