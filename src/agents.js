@@ -6,6 +6,7 @@ import { cleanText, slug } from "./util.js";
 import { SECTORS } from "./sectors.js";
 import { buildRecord, insertRecord } from "./content.js";
 import { askJson, unverifiedNumbers } from "./article.js";
+import { logActivity } from "./kantor.js";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const MAX_URLS = 3, PER_SOURCE = 6000;
@@ -97,8 +98,10 @@ export async function researchCompany(env, { name, urls }, cols) {
 
   const filled = PROFILE_FIELDS.filter((k) => rec.values[k]);
   const check = PROFILE_FIELDS.filter((k) => k !== "name").map((k) => rec.values[k] || "").join("\n");
-  return { id, name: v.name, sources: read.map((s) => s.url), failed, empty: PROFILE_FIELDS.filter((k) => !filled.includes(k)),
+  const out = { id, name: v.name, sources: read.map((s) => s.url), failed, empty: PROFILE_FIELDS.filter((k) => !filled.includes(k)),
     unverified: unverifiedNumbers(check, read.map((s) => s.text).join("\n")) };
+  await logActivity(env, "periset", `Draft profil ${v.name} dari ${read.length} sumber.`, { type: "companies", id }, { unverified: out.unverified });
+  return out;
 }
 
 const SOCIAL_SYSTEM = `Kamu admin media sosial OnivLa, kanal dokumenter bisnis Indonesia (animasi 3D, tokoh Alvino). Dari BAHAN, buat teks unggahan dalam Bahasa Indonesia yang menarik untuk pelajar dan anak muda.
@@ -164,5 +167,6 @@ export async function socialCopy(env, { video, company }) {
   };
   if (!out.yt_title && !out.yt_description) throw Object.assign(new Error("Jawaban AI kosong; coba lagi"), { status: 422 });
   out.unverified = unverifiedNumbers(Object.values(out).join("\n"), material);
+  await logActivity(env, "sosmed", `Teks unggahan YouTube & TikTok untuk ${v ? v.title : c.name}.`);
   return out;
 }

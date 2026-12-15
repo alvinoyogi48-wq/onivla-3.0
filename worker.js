@@ -26,6 +26,7 @@ import { authenticate, clearFailures, clientIp, isLimited, makeSessionValue, rec
 import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js";
 import { recordHit, adminStats, hasStats } from "./src/stats.js";
 import { researchCompany, socialCopy } from "./src/agents.js";
+import { kantorAdmin, buildReport, isWeeklySlot } from "./src/kantor.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
@@ -296,6 +297,7 @@ async function adminApi(request, env, url, path, method) {
   if (path === "/api/admin/session" && method === "GET") return json({ ok: true, authenticated: true, via: auth.via });
 
   if (path === "/api/admin/stats" && method === "GET") return adminStats(env, url);
+  if (path === "/api/admin/kantor" || path === "/api/admin/kantor/report") return kantorAdmin(request, env, path);
   if (path === "/api/admin/agents/research" || path === "/api/admin/agents/social") {
     if (method !== "POST") return fail("Method not allowed", 405);
     const b = await bodyJson(request);
@@ -488,6 +490,11 @@ export default {
   },
   // Cron Trigger (wrangler.toml [triggers]): video baru di channel YouTube → OnivLa Originals.
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(syncYouTube(env, { trigger: "cron" }));
+    ctx.waitUntil((async () => {
+      const r = await syncYouTube(env, { trigger: "cron" });
+      // Laporan mingguan Analis + Manajer: Senin 08.17 WIB.
+      if (isWeeklySlot(event.scheduledTime || Date.now())) { try { await buildReport(env, { trigger: "cron" }); } catch (e) { console.error("laporan mingguan", e); } }
+      return r;
+    })());
   },
 };

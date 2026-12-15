@@ -891,3 +891,63 @@ test("askJson: mode JSON dipakai bila ada skema, cadangan tanpa mode JSON, jawab
   await assert.rejects(askJson(env(() => ({ response: "maaf" })), "s", "u"), /\(4 huruf\) Awal jawaban: maaf/);
   await assert.rejects(askJson({}, "s", "u"), /Workers AI belum aktif/);
 });
+
+test("Kantor AI: log karyawan, Kotak Persetujuan, laporan mingguan (angka dari data, saran AI tanpa angka karangan)", async () => {
+  const { isWeeklySlot, reportNumbers } = await import("../src/kantor.js");
+  const worker = (await import("../worker.js")).default;
+  const CH = "UC" + "d".repeat(22);
+  const feed = `<feed><entry><yt:videoId>AAAAAAAAAAA</yt:videoId><title>BCA Bangkit</title><link rel="alternate" href="https://www.youtube.com/shorts/AAAAAAAAAAA"/><published>2026-12-14T10:00:00+00:00</published><media:group><media:description>BCA berdiri 1957.</media:description><media:community><media:statistics views="1200"/></media:community></media:group></entry>
+    <entry><yt:videoId>BBBBBBBBBBB</yt:videoId><title>Gojek</title><link rel="alternate" href="https://www.youtube.com/shorts/BBBBBBBBBBB"/><published>2026-11-01T10:00:00+00:00</published><media:group><media:description>x</media:description><media:community><media:statistics views="300"/></media:community></media:group></entry></feed>`;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => { if (String(u).startsWith("https://www.youtube.com/feeds/")) return new Response(feed); throw new Error("fetch tak terduga " + u); };
+  let advice = { summary: "Minggu ini ada 1500 views YouTube.", advice: ["Terbitkan draft yang menunggu.", "Unggah video baru.", "Bagikan artikel."] };
+  const AI = { run: async (m, input) => {
+    const sys = input.messages[0].content;
+    if (sys.includes("Manajer")) return { response: advice };
+    return { response: { title: "Kisah BCA", summary: "s", body: "BCA berdiri 1957. ".repeat(30) } };
+  } };
+  try {
+    const env = createEnv({ YT_CHANNEL_ID: CH, AI });
+    await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Perbankan", brands: "BCA", description: "d", sources: SRC, status: "published" });
+    await post(env, "/api/admin/companies", { id: "manual", name: "PT Manual", category: "X", description: "d" });
+    assert.equal((await call(env, "/api/admin/kantor")).status, 401);
+
+    const jobs = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-15T05:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs[0];
+    let k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.deepEqual(k.log.map((e) => e.agent).sort(), ["penulis", "youtube", "youtube"], "impor 2 video + 1 draft artikel tercatat");
+    const art = k.inbox.find((x) => x.type === "insights");
+    assert.equal(art.by, "Penulis"); assert.deepEqual(art.unverified, []);
+    assert.equal(k.inbox.find((x) => x.id === "manual").by, "Manual");
+    assert.equal(k.report, null, "bukan Senin pagi → belum ada laporan");
+
+    // Senin 01:17 UTC = 08:17 WIB → laporan otomatis
+    assert.equal(isWeeklySlot(Date.parse("2026-12-14T01:17:00Z")), true); assert.equal(isWeeklySlot(Date.parse("2026-12-14T02:17:00Z")), false);
+    await env.DB.prepare("INSERT INTO page_views (day, path, views) VALUES (?, '/', 40), (?, '/originals', 10), ('2026-12-01', '/', 25)").bind("2026-12-14", "2026-12-13").run();
+    await worker.scheduled({ scheduledTime: Date.parse("2026-12-14T01:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs.at(-1);
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.ok(k.report, "laporan mingguan tersimpan");
+    assert.deepEqual([k.report.numbers.youtube.total_views, k.report.numbers.youtube.videos], [1500, 2]);
+    assert.equal(k.report.numbers.youtube.top[0].title, "BCA Bangkit");
+    assert.equal(k.report.advice_by, "ai"); assert.equal(k.report.advice.tips.length, 3);
+    assert.equal(k.report.pending, k.inbox.length);
+
+    const n = await reportNumbers(env, Date.parse("2026-12-15T05:00:00Z"));
+    assert.deepEqual([n.site.views7, n.site.top[0].path], [50, "/"]);
+    assert.equal(n.content.companies.draft, 1);
+
+    // saran AI yang mengarang angka ditolak → saran berbasis aturan
+    advice = { summary: "Views naik 999%.", advice: ["a", "b", "c"] };
+    const rep = (await j(await call(env, "/api/admin/kantor/report", { method: "POST", headers: bearer }))).data;
+    assert.equal(rep.advice_by, "aturan"); assert.match(rep.advice.tips[0], /draft menunggu/);
+    // tanpa AI tetap jalan
+    const env2 = createEnv();
+    const rep2 = (await j(await call(env2, "/api/admin/kantor/report", { method: "POST", headers: bearer }))).data;
+    assert.equal(rep2.advice_by, "aturan"); assert.equal(rep2.numbers.youtube, null);
+
+    // Tolak = arsip (tidak dihapus); keluar dari Kotak Persetujuan
+    assert.equal((await post(env, "/api/admin/companies/manual", { status: "archived" }, "PATCH")).status, 200);
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.equal(k.inbox.some((x) => x.id === "manual"), false);
+    assert.equal((await j(await call(env, "/api/admin/companies", { headers: bearer }))).data.some((x) => x.id === "manual"), true);
+  } finally { globalThis.fetch = realFetch; }
+});

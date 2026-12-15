@@ -7,6 +7,7 @@
 // Status disimpan di R2 (_system/youtube-sync.json; tidak dapat diakses publik), jadi tidak perlu migrasi D1.
 import { json, fail, cleanText, slug } from "./util.js";
 import { draftArticle } from "./article.js";
+import { logActivity } from "./kantor.js";
 
 const STATE_KEY = "_system/youtube-sync.json";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -30,7 +31,8 @@ export function parseFeed(xml) {
     const id = tag(e, "yt:videoId");
     if (!VID_RE.test(id)) continue;
     const link = (/<link[^>]*rel="alternate"[^>]*href="([^"]+)"/.exec(e) || [])[1] || "";
-    out.push({ id, title: tag(e, "title"), published: tag(e, "published").slice(0, 10), description: tag(e, "media:description"), shortsLink: /\/shorts\//.test(link) });
+    const views = /<media:statistics[^>]*\bviews="(\d+)"/.exec(e);
+    out.push({ id, title: tag(e, "title"), published: tag(e, "published").slice(0, 10), description: tag(e, "media:description"), shortsLink: /\/shorts\//.test(link), ...(views ? { views: Number(views[1]) } : {}) });
   }
   return out;
 }
@@ -147,6 +149,7 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
     const { source, feed } = await fetchVideos(env, result.channelId);
     result.source = source;
     result.checked = feed.length;
+    if (feed.some((v) => Number.isFinite(v.views))) { state.feed = feed.map((v) => ({ yt: v.id, title: v.title, published: v.published, views: v.views })); state.feedAt = result.at; }
     const seen = new Set(state.seen || []);
     const companies = (await env.DB.prepare("SELECT id, name, category, brands FROM companies").all()).results || [];
     const publish = String(env.YT_AUTO_PUBLISH ?? "1") !== "0";
@@ -191,7 +194,10 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
         const row = await env.DB.prepare("SELECT company FROM videos WHERE id=?").bind(id).first();
         if (!row || !row.company) continue;
         budget--;
-        try { const a = await draftArticle(env, id); state.articles[id] = { ...a, at: new Date().toISOString() }; result.articles.push(a); }
+        try {
+          const a = await draftArticle(env, id); state.articles[id] = { ...a, at: new Date().toISOString() }; result.articles.push(a);
+          await logActivity(env, "penulis", `Draft artikel "${a.title}" dari video baru.`, { type: "insights", id: a.id }, { unverified: a.unverified });
+        }
         catch (e) { result.article_errors.push({ video: id, error: String(e && e.message || e).slice(0, 200) }); }
       }
     }
@@ -202,6 +208,8 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
     result.error = String(e && e.message || e).slice(0, 300);
     console.error("youtube-sync", result.error);
   }
+  for (const x of result.imported) await logActivity(env, "youtube", `Video baru masuk Originals: ${x.title}${x.company ? ` (tertaut ke ${x.company})` : " (belum ada profil perusahaan)"}.`, { type: "videos", id: x.id });
+  for (const x of result.linked) await logActivity(env, "youtube", `Video ${x.id} ditautkan ke ${x.company}.`, { type: "videos", id: x.id });
   state.last = result;
   try { await writeState(env, state); } catch (e) { console.error("youtube-sync state", e); }
   return result;
@@ -241,6 +249,7 @@ export async function youtubeAdmin(request, env, path) {
       const state = await readState(env);
       state.articles = { ...(state.articles || {}), [vid]: { ...a, at: new Date().toISOString() } };
       await writeState(env, state);
+      await logActivity(env, "penulis", `Draft artikel "${a.title}" (diminta admin).`, { type: "insights", id: a.id }, { unverified: a.unverified });
       return json({ ok: true, data: a }, 201);
     } catch (e) { return fail(String(e && e.message || e).slice(0, 300), 422); }
   }

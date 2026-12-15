@@ -104,7 +104,7 @@
     if (state.view === "overview") return renderOverview();
     if (state.view === "media") return renderMedia();
     if (state.view === "categories") return renderCategories();
-    if (state.view === "agents") return renderAgents();
+    if (state.view === "agents") return renderKantor();
     return renderList(state.view);
   }
 
@@ -395,7 +395,68 @@
   } });
   const busy = (btn, on, label) => { btn.disabled = on; btn.textContent = on ? "Bekerja… (±20–40 detik)" : label; };
 
-  function renderAgents() {
+  // ---------- Kantor AI: laporan, Kotak Persetujuan, aktivitas karyawan ----------
+  const TYPE_LABEL = { companies: "Profil", videos: "Video", insights: "Artikel" };
+  const ago = (iso) => { const t = Date.parse(String(iso).replace(" ", "T") + (String(iso).includes("Z") || String(iso).includes("+") ? "" : "Z")); if (!t) return ""; const m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? "baru saja" : m < 60 ? `${m} menit lalu` : m < 1440 ? `${Math.round(m / 60)} jam lalu` : `${Math.round(m / 1440)} hari lalu`; };
+
+  async function renderKantor() {
+    const head = h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Karyawan AI" }), h("h2", { text: "Kantor AI" })));
+    const intro = h("p", { class: "muted", text: "Karyawan AI bekerja rutin dan menyiapkan bahan. Semua hasil masuk Kotak Persetujuan — tidak ada yang terbit tanpa persetujuan Anda." });
+    const repBox = h("div", { class: "panel kantor-report" }, h("h3", { text: "Laporan mingguan" }), h("p", { class: "muted small", text: "Memuat…" }));
+    const inBox = h("div", { class: "panel kantor-inbox" }, h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "muted small", text: "Memuat…" }));
+    const logBox = h("div", { class: "panel kantor-log" }, h("h3", { text: "Aktivitas karyawan" }), h("p", { class: "muted small", text: "Memuat…" }));
+    view().replaceChildren(head, intro, repBox, inBox, logBox, ...agentTools());
+    let d;
+    try { d = (await api("/api/admin/kantor")).data; } catch (e) { inBox.replaceChildren(h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "err", text: e.message })); return; }
+
+    // Laporan
+    const repBtn = h("button", { class: "btn ghost sm", type: "button", text: "Susun laporan sekarang" });
+    repBtn.onclick = async () => { busy(repBtn, true); try { await api("/api/admin/kantor/report", "POST"); toast("Laporan disusun."); renderKantor(); } catch (e) { toast(e.message); busy(repBtn, false, "Susun laporan sekarang"); } };
+    const r = d.report;
+    if (!r) repBox.replaceChildren(h("h3", { text: "Laporan mingguan" }), h("p", { class: "muted small", text: "Belum ada laporan. Analis menyusunnya otomatis tiap Senin pukul 08.17 WIB, atau tekan tombol di bawah." }), h("div", { class: "toolbar" }, repBtn));
+    else {
+      const n = r.numbers, tiles = [];
+      if (n.site) tiles.push(["Pengunjung situs (7 hari)", n.site.views7.toLocaleString("id-ID"), n.site.prev7 ? `minggu lalu ${n.site.prev7.toLocaleString("id-ID")}` : ""]);
+      if (n.youtube) tiles.push(["Views YouTube (video terbaru)", n.youtube.total_views.toLocaleString("id-ID"), `${n.youtube.new_this_week} video baru minggu ini`]);
+      tiles.push(["Menunggu persetujuan", String(r.pending), "draft"]);
+      repBox.replaceChildren(...[h("h3", { text: "Laporan mingguan" }),
+        h("p", { class: "muted small", text: `${new Date(r.at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })} · periode ${n.period.from} s.d. ${n.period.to} · oleh Analis & Manajer` }),
+        h("div", { class: "kpis" }, ...tiles.map(([k, v, s]) => h("div", { class: "kpi" }, h("span", { class: "muted small", text: k }), h("b", { text: v }), s ? h("span", { class: "muted small", text: s }) : null))),
+        r.advice.summary ? h("p", { text: r.advice.summary }) : null,
+        h("h4", { text: "Saran Manajer" }), h("ul", {}, ...r.advice.tips.map((t) => h("li", { text: t }))),
+        n.youtube && n.youtube.top.length ? h("p", { class: "muted small", text: "Video teratas: " + n.youtube.top.map((t) => `${t.title} (${t.views.toLocaleString("id-ID")} views)`).join(" · ") }) : null,
+        n.site && n.site.top.length ? h("p", { class: "muted small", text: "Halaman teratas: " + n.site.top.map((t) => `${t.path} (${t.views})`).join(" · ") }) : null,
+        h("div", { class: "toolbar" }, repBtn)].filter(Boolean));
+    }
+
+    // Kotak Persetujuan
+    const decide = async (it, status, btn) => {
+      if (status === "archived" && !confirm(`Tolak "${it.title}"? Item diarsipkan (tidak dihapus) dan bisa dipulihkan dari tab ${TYPE_LABEL[it.type]}.`)) return;
+      btn.disabled = true;
+      try { await api(`/api/admin/${it.type}/${encodeURIComponent(it.id)}`, "PATCH", { status }); await loadAll(); toast(status === "published" ? "Diterbitkan." : "Diarsipkan."); renderKantor(); }
+      catch (e) { toast(e.message); btn.disabled = false; }
+    };
+    const openItem = (it) => { const x = state.data[it.type].find((y) => y.id === it.id); if (x) openEditor(it.type, x); else toast("Muat ulang halaman untuk membuka item ini."); };
+    inBox.replaceChildren(h("h3", {}, "Kotak Persetujuan ", h("span", { class: "badge " + (d.inbox.length ? "draft" : "published"), text: String(d.inbox.length) })),
+      d.inbox.length ? h("div", { class: "cat-list" }, ...d.inbox.map((it) => h("div", { class: "cat-row inbox-row" },
+        h("div", {}, h("span", { class: "tag-type", text: TYPE_LABEL[it.type] }), " ", h("b", { text: it.title }),
+          h("p", { class: "muted small", text: `oleh ${it.by}${it.created_at ? " · " + ago(it.created_at) : ""}` }),
+          it.unverified && it.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di sumber): ${it.unverified.join(", ")}` }) : null),
+        h("div", { class: "acts" },
+          h("button", { class: "btn ghost sm", type: "button", text: "Periksa", onclick: () => openItem(it) }),
+          h("button", { class: "btn sm", type: "button", text: "Setujui & terbitkan", onclick: (e) => decide(it, "published", e.target) }),
+          h("button", { class: "btn ghost sm", type: "button", text: "Tolak", onclick: (e) => decide(it, "archived", e.target) })))))
+        : h("p", { class: "muted small", text: "Tidak ada yang menunggu. Semua beres 👍" }));
+
+    // Aktivitas
+    logBox.replaceChildren(h("h3", { text: "Aktivitas karyawan" }),
+      h("div", { class: "team" }, ...Object.entries(d.agents).map(([k, v]) => h("span", { class: "chip", text: v }))),
+      d.log.length ? h("ul", { class: "log" }, ...d.log.slice(0, 20).map((e) => h("li", {}, h("b", { text: d.agents[e.agent] || e.agent }), ` — ${e.text} `, h("span", { class: "muted small", text: ago(e.at) }))))
+        : h("p", { class: "muted small", text: "Belum ada aktivitas tercatat." }));
+  }
+
+  function agentTools() {
     // Periset
     const rName = h("input", { type: "text", placeholder: "mis. PT Telkom Indonesia (Persero) Tbk", autocomplete: "off" });
     const rUrls = h("textarea", { rows: 4, placeholder: "https://situs-resmi-perusahaan.co.id/tentang\nhttps://www.idx.co.id/...\nhttps://berita-tepercaya.com/..." });
@@ -442,9 +503,7 @@
       } finally { busy(sBtn, false, "Buat teks unggahan"); }
     };
 
-    view().replaceChildren(
-      h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Workers AI" }), h("h2", { text: "Redaksi AI" }))),
-      h("p", { class: "muted", text: "Agen AI membantu menyiapkan bahan. Hasilnya selalu draft atau teks untuk Anda periksa — tidak ada yang terbit sendiri." }),
+    return [
       h("div", { class: "panel agent" }, h("h3", { text: "Periset — profil perusahaan dari tautan" }),
         h("p", { class: "muted small", text: "Agen membaca HANYA tautan yang Anda berikan (maks. 3: situs resmi, IDX, berita tepercaya), lalu membuat draft profil beserta sumbernya. Angka yang tidak ditemukan di sumber ditandai." }),
         h("label", { class: "field" }, "Nama perusahaan", rName),
@@ -453,7 +512,7 @@
       h("div", { class: "panel agent" }, h("h3", { text: "Admin sosmed — teks unggahan YouTube & TikTok" }),
         h("p", { class: "muted small", text: "Judul, deskripsi, tag YouTube, hashtag, dan caption TikTok dari data video/profil yang sudah ada. Tidak menyimpan apa pun; tinggal salin." }),
         h("label", { class: "field" }, "Bahan", sel),
-        h("div", { class: "toolbar" }, sBtn), sOut));
+        h("div", { class: "toolbar" }, sBtn), sOut)];
   }
 
   async function renderCategories() {
