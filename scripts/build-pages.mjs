@@ -18,7 +18,7 @@ const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g
 const NAV = [["home", "/", "Home"], ["companies", "/companies", "Companies"], ["originals", "/originals", "Originals"], ["insights", "/insights", "Insights"]];
 const nav = (active) => NAV.map(([k, href, label]) => `      <a href="${href}"${k === active ? ' aria-current="page"' : ""}>${label}</a>`).join("\n");
 
-const ogImg = (m) => `${SITE}/assets/${m.og || "og-onivla.jpg"}`;
+const ogImg = (m) => `${SITE}${asset(m.og || "og-onivla.jpg")}`; // ?v= agar aplikasi chat mengambil gambar baru
 const baseHead = (m) => [
   `<title>${esc(m.title)}</title>`,
   `<meta name="description" content="${esc(m.description)}">`,
