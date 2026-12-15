@@ -4,11 +4,22 @@
     <p class="eyebrow">Business Insights</p>
     <h1>Analisis <em>bersumber</em></h1>
     <p class="lead">Artikel bisnis dengan referensi yang dapat Anda periksa sendiri. Edukatif, bukan saran investasi.</p>
+    <form class="search" role="search" id="search-form" autocomplete="off">
+      <label class="sr" for="q">Cari artikel</label>
+      <input id="q" name="q" type="search" placeholder="Cari judul, perusahaan, atau topik…" enterkeyhint="search" maxlength="100">
+    </form>
   </div>
 </section>
 <section class="section tight">
   <div class="wrap">
-    <div class="filter-row"><div class="chips-scroll" id="cats" role="group" aria-label="Filter kategori"></div><p class="count" id="count" aria-live="polite"></p></div>
+    <nav class="sector-strip" id="cat-strip" aria-label="Filter kategori" hidden><div class="chips-scroll" id="cats" role="group" aria-label="Kategori artikel"></div></nav>
+    <div class="filter-bar" id="filters">
+      <label class="sel" id="co-wrap" hidden><span>Perusahaan</span><select id="f-co"><option value="">Semua perusahaan</option></select></label>
+      <label class="sel"><span>Urutkan</span><select id="f-sort"><option value="newest">Terbaru</option><option value="oldest">Terlama</option><option value="title">Judul A–Z</option></select></label>
+      <button class="btn ghost sm" type="button" id="f-reset" hidden>Reset filter</button>
+    </div>
+    <p class="count" id="count" aria-live="polite"></p>
     <div class="grid cols-3" id="grid" aria-live="polite"><div class="skel in-skel"></div><div class="skel in-skel"></div><div class="skel in-skel"></div></div>
+    <div class="more-wrap"><button class="btn ghost" type="button" id="more" hidden>Muat lebih banyak</button></div>
   </div>
 </section>

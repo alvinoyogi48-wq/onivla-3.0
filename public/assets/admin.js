@@ -51,7 +51,7 @@
     ] },
     insights: { label: "artikel", title: "title", fields: [
       ["title", "Judul", "text", { req: 1 }], ["summary", "Ringkasan (maks 400)", "textarea"],
-      ["body", "Isi artikel", "textarea", { req: 1, tall: 1, hint: "Paragraf dipisah baris kosong. '## Subjudul', '- poin'." }],
+      ["body", "Isi artikel", "textarea", { req: 1, tall: 1, words: 1, hint: "Paragraf dipisah baris kosong. '## Subjudul', '- poin'." }],
       [["category", "Kategori", "text", { list: "cats" }], ["company", "Perusahaan terkait (nama persis)", "text", { list: "co-by-name" }]],
       ["cover_url", "Gambar sampul", "image"], ["sources", "Sumber referensi (wajib untuk terbit)", "textarea", { hint: "Satu per baris: Judul | https://url" }],
       ["source", "URL sumber utama (opsional)", "url"], ["published_at", "Tanggal terbit", "date"],
@@ -199,6 +199,12 @@
     if (o.upper) { input.setAttribute("autocapitalize", "characters"); input.setAttribute("maxlength", "4"); input.addEventListener("input", () => { input.value = input.value.toUpperCase(); }); }
     wrap.append(input);
     if (o.hint) wrap.append(h("small", { text: o.hint }));
+    if (o.words) {
+      // Perkiraan sama dengan server (src/content.js readingStats): ~200 kata per menit.
+      const out = h("small", { class: "word-count", "aria-live": "polite" });
+      const upd = () => { const w = input.value.replace(/^\s*(##|-)\s+/gm, "").split(/\s+/).filter(Boolean).length; out.textContent = `${w} kata · ± ${Math.max(1, Math.round(w / 200))} menit baca`; };
+      input.addEventListener("input", upd); upd(); wrap.append(out);
+    }
     if (kind === "image" || kind === "video") {
       const prev = h("img", { alt: "", hidden: true });
       const sync = () => { if (kind === "image" && input.value && /^(https:\/\/|\/media\/)/.test(input.value)) { prev.src = input.value; prev.hidden = false; } else prev.hidden = true; };

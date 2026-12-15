@@ -113,3 +113,4 @@ table.mini th{font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;color
 .import-out{margin:12px 0}
 .import-out ul{padding-left:1.2em;max-height:280px;overflow:auto}
 @media (max-width:620px){.head-acts{width:100%}.head-acts .btn{flex:1}}
+.field small.word-count{color:#e8e8e8;font-weight:700}

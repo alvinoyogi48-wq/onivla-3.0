@@ -454,3 +454,46 @@ test("YouTube Shorts: dikenali dari tautan, tampil vertikal, video biasa tetap h
   assert.match(b, /<div class="wrap video-main"><div class="vplayer" data-yt/);
   assert.doesNotMatch(b, /vplayer vertical/);
 });
+
+test("Business Insights: pencarian, kategori, perusahaan, urutan, halaman, facets, waktu baca", async () => {
+  const env = createEnv();
+  const words = (n) => Array.from({ length: n }, (_, i) => "kata" + i).join(" ");
+  await post(env, "/api/admin/companies", { id: "astra", name: "PT Astra", category: "Otomotif", description: "d", sources: SRC, status: "published" });
+  await post(env, "/api/admin/insights", { id: "a1", title: "Perjalanan Astra", body: "## Awal\n\n" + words(600), category: "Otomotif", company: "PT Astra", sources: SRC, status: "published", published_at: "2026-12-01" });
+  await post(env, "/api/admin/insights", { id: "a2", title: "Bengkel dan suku cadang", body: "Isi tentang onderdil.", category: "Otomotif", company: "PT Astra", sources: SRC, status: "published", published_at: "2026-12-05" });
+  await post(env, "/api/admin/insights", { id: "m1", title: "Mi instan", body: "Isi tentang Indomie.", summary: "Ringkas", category: "Makanan & Minuman", sources: SRC, status: "published", published_at: "2026-12-10" });
+  await post(env, "/api/admin/insights", { id: "d1", title: "Draf", body: "Indomie draf", category: "Otomotif" });
+  await post(env, "/api/admin/videos", { id: "v-astra", title: "Astra Shorts", company: "PT Astra", url: "https://youtube.com/shorts/AbCdEfGhIjK", status: "published" });
+
+  const old = (await j(await call(env, "/api/insights"))).data;
+  assert.deepEqual(old.map((x) => x.id), ["m1", "a2", "a1"], "tanpa ?page: format lama, urut terbaru");
+  assert.equal(old.find((x) => x.id === "a1").reading_minutes, 3, "600 kata ≈ 3 menit");
+  assert.equal(old.find((x) => x.id === "m1").reading_minutes, 1, "minimal 1 menit");
+
+  const ids = async (qs) => (await j(await call(env, "/api/insights?page=1&" + qs))).data.map((x) => x.id);
+  assert.deepEqual(await ids("q=indomie"), ["m1"], "cari isi artikel; draf tidak ikut");
+  assert.deepEqual(await ids("q=astra"), ["a2", "a1"], "cari nama perusahaan");
+  assert.deepEqual(await ids("category=Otomotif&sort=oldest"), ["a1", "a2"]);
+  assert.deepEqual(await ids("k=Otomotif&sort=title"), ["a2", "a1"]);
+  assert.deepEqual(await ids("company=pt%20astra"), ["a2", "a1"]);
+  assert.deepEqual(await ids("q=%25"), [], "wildcard LIKE di-escape");
+  const pg = await j(await call(env, "/api/insights?page=2&limit=2"));
+  assert.deepEqual([pg.data.map((x) => x.id), pg.meta], [["a1"], { total: 3, page: 2, limit: 2, pages: 2 }]);
+
+  const f = (await j(await call(env, "/api/insights/facets"))).data;
+  assert.deepEqual(f, { total: 3, categories: [{ name: "Makanan & Minuman", count: 1 }, { name: "Otomotif", count: 2 }], companies: [{ name: "PT Astra", count: 2 }] });
+
+  const t = await (await call(env, "/insights/a1")).text();
+  assert.match(t, /3 menit baca/);
+  assert.match(t, /href="\/insights\?k=Otomotif"/);
+  assert.match(t, /"timeRequired":"PT3M"/);
+  assert.match(t, /"wordCount":601/);
+  assert.match(t, /"articleSection":"Otomotif"/);
+  assert.match(t, /"about":\{"@type":"Organization","name":"PT Astra"/);
+  assert.match(t, /<h2>Tonton dokumenternya<\/h2>.*href="\/originals\/v-astra"/s);
+  const rel = t.slice(t.indexOf("Artikel terkait"));
+  assert.ok(rel.indexOf('href="/insights/a2"') < rel.indexOf('href="/insights/m1"'), "terkait: perusahaan sama lebih dulu");
+  assert.doesNotMatch(rel, /href="\/insights\/a1"|href="\/insights\/d1"/, "tidak menautkan diri sendiri atau draf");
+
+  assert.equal((await post(env, "/api/admin/insights", { id: "facets", title: "X", body: "b" })).status, 422, "ID sistem ditolak");
+});

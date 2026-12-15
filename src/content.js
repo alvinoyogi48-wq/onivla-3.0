@@ -142,9 +142,17 @@ export function allSources(r) {
   if (src && !list.some((s) => s.url === src)) list.unshift({ title: hostOf(src), url: src });
   return list;
 }
+/** Perkiraan waktu baca: ~200 kata per menit (pembaca umum, teks nonfiksi berbahasa Indonesia). */
+export function readingStats(body) {
+  const words = String(body || "").replace(/^\s*(##|-)\s+/gm, "").split(/\s+/).filter(Boolean).length;
+  return { words, minutes: Math.max(1, Math.round(words / 200)) };
+}
+
 export function mapInsight(r, full = false) {
   const body = r.body || "";
+  const rs = readingStats(body);
   const out = {
+    reading_minutes: rs.minutes, word_count: rs.words,
     id: r.id, title: r.title, summary: r.summary || "", source: r.source && hostOf(r.source) ? r.source : "", sources: allSources(r),
     category: r.category || "", company: r.company || "", cover_url: r.cover_url || "",
     published_at: r.published_at, created_at: r.created_at, updated_at: r.updated_at || "",

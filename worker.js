@@ -6,7 +6,8 @@
  *   /api/companies[?q=&category=&sector=&ownership=&featured=1&sort=&page=&limit=]   /api/companies/:id
  *   /api/companies/facets (jumlah per sektor/industri/kepemilikan)
  *   /api/videos[?category=&company=&featured=1&limit=] /api/videos/:id
- *   /api/insights[?category=&company=&limit=]          /api/insights/:id   (detail memuat body penuh)
+ *   /api/insights[?q=&category=&company=&sort=newest|oldest|title&page=&limit=]  /api/insights/facets
+ *   /api/insights/:id   (detail memuat body penuh)
  *   /media/(images|videos)/<uuid>.<ext>   (Range + ETag)
  *   /companies/:id  /companies/sector[/:slug]  /originals/:id  /insights/:id  /sitemap.xml  /robots.txt   (HTML/XML dirender server)
  * Admin (cookie sesi HttpOnly ATAU Authorization: Bearer <ADMIN_TOKEN>):
@@ -79,6 +80,26 @@ const COMPANY_SORT = {
   newest: "created_at DESC, name COLLATE NOCASE ASC",
   updated: "COALESCE(NULLIF(updated_at,''), created_at) DESC",
   founded: "(year GLOB '[12][0-9][0-9][0-9]*') DESC, substr(year,1,4) ASC, name COLLATE NOCASE ASC",
+};
+
+/** WHERE untuk daftar artikel publik. Parameter: q, category (atau k), company (atau p). */
+function insightWhere(sp) {
+  const where = ["status='published'"], args = [];
+  const q = cleanText(sp.get("q"), 100), category = cleanText(sp.get("category") || sp.get("k"), 80), company = cleanText(sp.get("company") || sp.get("p"), 120);
+  if (q) {
+    const cols = ["title", "summary", "body", "company", "category"];
+    const l = `%${escapeLike(q)}%`;
+    where.push(`(${cols.map((c) => `${c} LIKE ? ESCAPE '\\'`).join(" OR ")})`);
+    args.push(...cols.map(() => l));
+  }
+  if (category) { where.push("category = ?"); args.push(category); }
+  if (company) { where.push("lower(company) = lower(?)"); args.push(company); }
+  return { where: where.join(" AND "), args };
+}
+const INSIGHT_SORT = {
+  newest: SPECS.insights.orderPublic,
+  oldest: "COALESCE(NULLIF(published_at,''),created_at) ASC",
+  title: "title COLLATE NOCASE ASC",
 };
 
 const clamp = (v, lo, hi, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -172,14 +193,32 @@ async function publicApi(env, url, path) {
   }
 
   if (path === "/api/insights") {
-    let sql = "SELECT * FROM insights WHERE status='published'";
-    const args = [];
-    const category = cleanText(sp.get("category"), 80), company = cleanText(sp.get("company"), 120);
-    if (category) { sql += " AND category = ?"; args.push(category); }
-    if (company) { sql += " AND lower(company) = lower(?)"; args.push(company); }
-    sql += ` ORDER BY ${SPECS.insights.orderPublic} LIMIT ${clamp(sp.get("limit"), 1, 100, 100)}`;
-    const rows = await env.DB.prepare(sql).bind(...args).all();
-    return json({ ok: true, data: (rows.results || []).map((r) => mapInsight(r)) }, 200, PUBLIC_CACHE);
+    const { where, args } = insightWhere(sp);
+    const order = INSIGHT_SORT[sp.get("sort")] || INSIGHT_SORT.newest;
+    // Tanpa ?page: perilaku lama (maks. 100 baris, tanpa meta) agar klien lama (beranda) tetap jalan.
+    if (!sp.has("page")) {
+      const rows = await env.DB.prepare(`SELECT * FROM insights WHERE ${where} ORDER BY ${order} LIMIT ${clamp(sp.get("limit"), 1, 100, 100)}`).bind(...args).all();
+      return json({ ok: true, data: (rows.results || []).map((r) => mapInsight(r)) }, 200, PUBLIC_CACHE);
+    }
+    const per = clamp(sp.get("limit"), 1, 60, 12), page = clamp(sp.get("page"), 1, 10000, 1);
+    const [cnt, rows] = await Promise.all([
+      env.DB.prepare(`SELECT COUNT(*) AS n FROM insights WHERE ${where}`).bind(...args).first(),
+      env.DB.prepare(`SELECT * FROM insights WHERE ${where} ORDER BY ${order} LIMIT ${per} OFFSET ${(page - 1) * per}`).bind(...args).all(),
+    ]);
+    const total = Number(cnt && cnt.n) || 0;
+    return json({ ok: true, data: (rows.results || []).map((r) => mapInsight(r)), meta: { total, page, limit: per, pages: Math.max(1, Math.ceil(total / per)) } }, 200, PUBLIC_CACHE);
+  }
+  if (path === "/api/insights/facets") {
+    const rows = (await env.DB.prepare("SELECT category, company, COUNT(*) AS n FROM insights WHERE status='published' GROUP BY 1,2").all()).results || [];
+    const cat = new Map(), co = new Map();
+    let total = 0;
+    for (const r of rows) {
+      const n = Number(r.n) || 0; total += n;
+      if (r.category) cat.set(r.category, (cat.get(r.category) || 0) + n);
+      if (r.company) co.set(r.company, (co.get(r.company) || 0) + n);
+    }
+    const list = (m) => [...m].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, "id"));
+    return json({ ok: true, data: { total, categories: list(cat), companies: list(co) } }, 200, { "cache-control": "public, max-age=60" });
   }
   m = path.match(/^\/api\/insights\/([a-z0-9-]+)$/);
   if (m) {
@@ -244,7 +283,7 @@ async function adminApi(request, env, url, path, method) {
     if (b.tooLarge) return fail("Payload terlalu besar", 413);
     const titleField = type === "companies" ? "name" : "title";
     const newId = slug(b.id || b[titleField]) || crypto.randomUUID();
-    if (type === "companies" && RESERVED_IDS.has(newId)) return fail(`ID "${newId}" dipakai sistem; pilih ID lain`, 422);
+    if (type !== "videos" && RESERVED_IDS.has(newId)) return fail(`ID "${newId}" dipakai sistem; pilih ID lain`, 422);
     if (await env.DB.prepare(`SELECT 1 FROM ${spec.table} WHERE id=?`).bind(newId).first()) return fail(`ID "${newId}" sudah dipakai`, 409);
     const v4 = await hasV4(env);
     if (type === "companies" && !v4 && sendsV4(b)) return fail(MIGRATION_NEEDED, 503);

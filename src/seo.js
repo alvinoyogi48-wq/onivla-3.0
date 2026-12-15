@@ -278,6 +278,14 @@ ${related.length ? `<section class="wrap related"><h2>Tonton berikutnya</h2><div
   return { status: 200, html: fill(tpl, head({ title: `${v.title} | OnivLa Originals`, description, canonical, image: thumb, type: "video.other", extra }), html) };
 }
 
+/** Kartu artikel dirender server (artikel terkait). */
+export function insightCardHtml(i) {
+  const meta = [fmtDate(i.published_at || i.created_at), `${i.reading_minutes} menit baca`].filter(Boolean).join(" · ");
+  const text = i.summary || (i.body || "").replace(/^\s*(##|-)\s+/gm, "").replace(/\s+/g, " ").slice(0, 200);
+  return `<a class="in-card" href="/insights/${encodeURIComponent(i.id)}"><span class="tag">${esc(i.category || "Business Insight")}</span><h3>${esc(i.title)}</h3><p class="desc">${esc(text)}</p><div class="in-meta">${esc(meta)}</div></a>`;
+}
+
+/** /insights/:id — artikel (Article JSON-LD), waktu baca, artikel terkait, dan dokumenter perusahaan terkait. */
 export async function renderInsight(env, tpl, id, site) {
   const row = id ? await env.DB.prepare("SELECT * FROM insights WHERE id=? AND status='published'").bind(id).first() : null;
   if (!row) {
@@ -286,28 +294,39 @@ export async function renderInsight(env, tpl, id, site) {
   }
   const a = mapInsight(row, true);
   const canonical = `${site}/insights/${encodeURIComponent(a.id)}`;
-  const description = (a.summary || a.body).replace(/\s+/g, " ").slice(0, 155);
+  const description = (a.summary || a.body).replace(/^\s*(##|-)\s+/gm, "").replace(/\s+/g, " ").slice(0, 155);
   const image = absUrl(site, a.cover_url) || `${site}/assets/og-insights.jpg`;
   const date = a.published_at || a.created_at;
+
+  // Artikel terkait: perusahaan sama → kategori sama → terbaru. Video: dokumenter perusahaan yang sama.
+  const [co, rel, vids] = await Promise.all([
+    a.company ? env.DB.prepare("SELECT id,name FROM companies WHERE status='published' AND lower(name)=lower(?) LIMIT 1").bind(a.company).first() : null,
+    env.DB.prepare("SELECT * FROM insights WHERE status='published' AND id<>? ORDER BY (lower(company)=lower(?) AND company<>'') DESC, (category=? AND category<>'') DESC, COALESCE(NULLIF(published_at,''),created_at) DESC LIMIT 3").bind(a.id, a.company, a.category).all(),
+    a.company ? env.DB.prepare("SELECT * FROM videos WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC LIMIT 3").bind(a.company).all() : null,
+  ]);
+  const related = (rel.results || []).map((r) => mapInsight(r));
+  const videos = vids ? (vids.results || []).map(mapVideo) : [];
+
   const article = { "@context": "https://schema.org", "@type": "Article", headline: a.title, description, inLanguage: "id-ID",
     datePublished: dateOnly(date), dateModified: dateOnly(a.updated_at || date), mainEntityOfPage: canonical, image: [image],
+    wordCount: a.word_count, timeRequired: `PT${a.reading_minutes}M`,
     author: { "@type": "Organization", name: "OnivLa" }, publisher: { "@type": "Organization", name: "OnivLa", url: site } };
+  if (a.category) article.articleSection = a.category;
+  if (co) article.about = { "@type": "Organization", name: co.name, url: `${site}/companies/${encodeURIComponent(co.id)}` };
   if (a.sources.length) article.citation = a.sources.map((s) => ({ "@type": "CreativeWork", name: s.title, url: s.url }));
-  const crumbs = { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
-    { "@type": "ListItem", position: 1, name: "Beranda", item: site + "/" },
-    { "@type": "ListItem", position: 2, name: "Insights", item: site + "/insights" },
-    { "@type": "ListItem", position: 3, name: a.title, item: canonical } ] };
-  let companyLink = "";
-  if (a.company) {
-    const cr = await env.DB.prepare("SELECT id FROM companies WHERE status='published' AND lower(name)=lower(?)").bind(a.company).first();
-    companyLink = cr ? `<a href="/companies/${encodeURIComponent(cr.id)}">${esc(a.company)}</a>` : esc(a.company);
-  }
+  const crumbs = crumbsLd(site, [["Beranda", site + "/"], ["Insights", site + "/insights"], [a.title, canonical]]);
+
+  const companyLink = a.company ? (co ? `<a href="/companies/${encodeURIComponent(co.id)}">${esc(a.company)}</a>` : esc(a.company)) : "";
+  const catLink = a.category ? `<a href="/insights?k=${encodeURIComponent(a.category)}">${esc(a.category)}</a>` : "Business Insight";
+  const byline = [esc(fmtDate(date)), `${a.reading_minutes} menit baca`, companyLink, "Redaksi OnivLa"].filter(Boolean).join(" · ");
   const html = `<article class="detail article">
 <header class="wrap article-head"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">Beranda</a><span aria-hidden="true">/</span><a href="/insights">Insights</a><span aria-hidden="true">/</span><span>Artikel</span></nav>
-<p class="eyebrow">${esc(a.category || "Business Insight")}</p><h1>${esc(a.title)}</h1>${a.summary ? `<p class="lead">${esc(a.summary)}</p>` : ""}
-<p class="byline">${esc(fmtDate(date))}${companyLink ? ` · ${companyLink}` : ""} · Redaksi OnivLa</p></header>
+<p class="eyebrow">${catLink}</p><h1>${esc(a.title)}</h1>${a.summary ? `<p class="lead">${esc(a.summary)}</p>` : ""}
+<p class="byline">${byline}</p></header>
 ${a.cover_url ? `<div class="wrap"><img class="article-cover" src="${esc(a.cover_url)}" alt="" decoding="async"></div>` : ""}
-<div class="wrap article-body"><div class="prose">${textToHtml(a.body)}${sourcesHtml(a.sources)}</div></div></article>`;
+<div class="wrap article-body"><div class="prose">${textToHtml(a.body)}${sourcesHtml(a.sources)}</div></div></article>
+${videos.length ? `<section class="wrap related"><h2>Tonton dokumenternya</h2><div class="grid cols-3">${videos.map(videoCardHtml).join("")}</div></section>` : ""}
+${related.length ? `<section class="wrap related"><h2>Artikel terkait</h2><div class="grid cols-3">${related.map(insightCardHtml).join("")}</div></section>` : ""}`;
   return { status: 200, html: fill(tpl, head({ title: `${a.title} | OnivLa Insights`, description, canonical, image, type: "article", extra: ld(article) + ld(crumbs) }), html) };
 }
 

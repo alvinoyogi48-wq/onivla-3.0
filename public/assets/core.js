@@ -89,11 +89,13 @@
   };
 
   O.insightCard = (i) => {
-    const text = i.summary || (i.body || "").replace(/\s+/g, " ").slice(0, 200);
+    const text = i.summary || (i.body || "").replace(/^\s*(##|-)\s+/gm, "").replace(/\s+/g, " ").slice(0, 200);
     const n = (i.sources || []).length;
+    const meta = [O.fmtDate(i.published_at || i.created_at), i.reading_minutes ? `${i.reading_minutes} menit baca` : "", n ? `${n} sumber` : ""];
     return h("a", { class: "in-card", href: "/insights/" + encodeURIComponent(i.id) },
-      h("span", { class: "tag", text: i.category || "Business Insight" }), h("h3", { text: i.title }), h("p", { class: "desc", text: text }),
-      h("div", { class: "in-meta", text: [O.fmtDate(i.published_at || i.created_at), n ? `${n} sumber` : ""].filter(Boolean).join(" · ") }));
+      h("span", { class: "tag", text: i.category || "Business Insight" }), h("h3", { text: i.title }),
+      i.company ? h("p", { class: "in-co", text: i.company }) : null, h("p", { class: "desc", text: text }),
+      h("div", { class: "in-meta", text: meta.filter(Boolean).join(" · ") }));
   };
 
   /** Chip filter: render ke container, panggil onChange(value). */
