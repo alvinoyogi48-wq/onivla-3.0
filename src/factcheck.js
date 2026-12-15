@@ -30,7 +30,7 @@ export async function factCheck(env, type, id) {
     const yt = YT.exec(s.url || "");
     if (yt) {
       const v = await env.DB.prepare("SELECT title, description FROM videos WHERE instr(url, ?) > 0 LIMIT 1").bind(yt[1]).first();
-      if (v && v.description) { evidence.push(`VIDEO ONIVLA "${v.title}" — deskripsi:\n${v.description}`); read.push(s.url); }
+      if (v && v.description) { evidence.push(`VIDEO OnivLa "${v.title}" — deskripsi:\n${v.description}`); read.push(s.url); }
       continue;
     }
     if (web >= 3) break;
