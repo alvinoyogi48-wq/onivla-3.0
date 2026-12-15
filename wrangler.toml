@@ -21,6 +21,8 @@ YT_HANDLE = "@OnivLa-f3f"
 # ID channel @OnivLa-f3f (ditemukan Worker 15 Des 2026); bila diisi, handle tidak perlu dicari ulang.
 YT_CHANNEL_ID = "UCBA3yQ-h9hpCGC3sGoXvPDg"
 YT_AUTO_PUBLISH = "1"
+# Draft artikel otomatis dari video baru (Workers AI, lihat src/article.js). "0" = mati. Artikel SELALU draft.
+YT_AUTO_ARTICLE = "1"
 
 # Cek channel YouTube tiap jam (menit ke-17). Gratis di paket Workers Free.
 [triggers]
@@ -33,6 +35,10 @@ html_handling = "drop-trailing-slash"
 not_found_handling = "404-page"
 # Hanya rute ini yang menjalankan Worker lebih dulu; sisanya disajikan langsung dari aset (gratis, tanpa CPU Worker).
 run_worker_first = ["/api/*", "/media/*", "/sitemap.xml", "/robots.txt", "/companies/*", "/originals/*", "/insights/*", "/company.html", "/_tpl/*"]
+
+# Workers AI (gratis dalam batas harian) untuk draft artikel otomatis.
+[ai]
+binding = "AI"
 
 [[d1_databases]]
 binding = "DB"

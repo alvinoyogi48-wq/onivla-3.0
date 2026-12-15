@@ -6,6 +6,7 @@
 // - Profil perusahaan TIDAK pernah dibuat atau diterbitkan otomatis (data wajib bersumber, tidak ditebak).
 // Status disimpan di R2 (_system/youtube-sync.json; tidak dapat diakses publik), jadi tidak perlu migrasi D1.
 import { json, fail, cleanText, slug } from "./util.js";
+import { draftArticle } from "./article.js";
 
 const STATE_KEY = "_system/youtube-sync.json";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -139,7 +140,7 @@ async function isShortsVideo(v) {
 /** Satu putaran sinkron. Mengembalikan ringkasan; status disimpan untuk Admin Studio. */
 export async function syncYouTube(env, { trigger = "cron" } = {}) {
   const state = await readState(env);
-  const result = { at: new Date().toISOString(), trigger, ok: false, handle: env.YT_HANDLE || "", channelId: "", source: "", checked: 0, imported: [], linked: [], error: "" };
+  const result = { at: new Date().toISOString(), trigger, ok: false, handle: env.YT_HANDLE || "", channelId: "", source: "", checked: 0, imported: [], linked: [], articles: [], article_errors: [], error: "" };
   try {
     if (!env.DB || !env.MEDIA) throw new Error("Binding DB/MEDIA tidak tersedia");
     result.channelId = await resolveChannel(env, state);
@@ -178,6 +179,22 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
       result.linked.push({ id, company: co.name });
     }
     state.importedIds = [...auto].filter(Boolean).slice(-200);
+
+    // Draft artikel otomatis (Workers AI) untuk video impor yang sudah bertaut ke profil perusahaan.
+    // Selalu draft; dibatasi per putaran agar ringan. YT_AUTO_ARTICLE = "0" mematikannya.
+    if (env.AI && String(env.YT_AUTO_ARTICLE ?? "1") !== "0") {
+      state.articles = state.articles || {};
+      let budget = trigger === "cron" ? 2 : 1;
+      for (const id of state.importedIds) {
+        if (budget <= 0) break;
+        if (state.articles[id]) continue;
+        const row = await env.DB.prepare("SELECT company FROM videos WHERE id=?").bind(id).first();
+        if (!row || !row.company) continue;
+        budget--;
+        try { const a = await draftArticle(env, id); state.articles[id] = { ...a, at: new Date().toISOString() }; result.articles.push(a); }
+        catch (e) { result.article_errors.push({ video: id, error: String(e && e.message || e).slice(0, 200) }); }
+      }
+    }
     state.seen = [...seen].slice(-500);
     state.channelId = result.channelId; state.handle = env.YT_HANDLE;
     result.ok = true;
@@ -199,7 +216,14 @@ export async function youtubeStatus(env) {
     const row = await env.DB.prepare("SELECT id, title, company, status FROM videos WHERE id=?").bind(id).first();
     if (row && !row.company) pending.push({ id: row.id, title: row.title, status: row.status, name_hint: nameHint(row.title) });
   }
-  return json({ ok: true, data: { handle: env.YT_HANDLE || "", channelId: state.channelId || "", auto_publish: String(env.YT_AUTO_PUBLISH ?? "1") !== "0", last: state.last || null, pending } });
+  const arts = state.articles || {};
+  const articles = [];
+  for (const a of Object.values(arts).sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 10)) {
+    const row = await env.DB.prepare("SELECT id, title, status FROM insights WHERE id=?").bind(a.id).first();
+    if (row) articles.push({ id: row.id, title: row.title, status: row.status, video: a.video, at: a.at, unverified: a.unverified || [] });
+  }
+  return json({ ok: true, data: { handle: env.YT_HANDLE || "", channelId: state.channelId || "", auto_publish: String(env.YT_AUTO_PUBLISH ?? "1") !== "0",
+    ai: !!env.AI, auto_article: !!env.AI && String(env.YT_AUTO_ARTICLE ?? "1") !== "0", last: state.last || null, pending, articles } });
 }
 
 export async function youtubeAdmin(request, env, path) {
@@ -207,6 +231,18 @@ export async function youtubeAdmin(request, env, path) {
   if (path === "/api/admin/youtube/sync" && request.method === "POST") {
     const r = await syncYouTube(env, { trigger: "admin" });
     return json({ ok: r.ok, data: r, error: r.ok ? undefined : r.error }, r.ok ? 200 : 502);
+  }
+  if (path === "/api/admin/youtube/article" && request.method === "POST") {
+    let b; try { b = await request.json(); } catch { b = null; }
+    const vid = b && cleanText(b.video, 120);
+    if (!vid) return fail("video wajib diisi");
+    try {
+      const a = await draftArticle(env, vid);
+      const state = await readState(env);
+      state.articles = { ...(state.articles || {}), [vid]: { ...a, at: new Date().toISOString() } };
+      await writeState(env, state);
+      return json({ ok: true, data: a }, 201);
+    } catch (e) { return fail(String(e && e.message || e).slice(0, 300), 422); }
   }
   return fail("Method not allowed", 405);
 }

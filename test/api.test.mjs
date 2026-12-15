@@ -737,3 +737,70 @@ test("migrasi 0006 dari Admin: wajib login, menambah kolom sekali, data lama utu
   assert.equal((await post(env, "/api/admin/videos/lama", { tiktok_url: "https://vt.tiktok.com/ZSabc123/" }, "PATCH")).status, 200);
   assert.equal((await j(await call(env, "/api/videos/lama"))).data.tiktok_url, "https://vt.tiktok.com/ZSabc123/");
 });
+
+test("draft artikel otomatis (Workers AI): hanya draft, bersumber, angka karangan ditandai", async () => {
+  const { unverifiedNumbers, parseModelJson } = await import("../src/article.js");
+  const worker = (await import("../worker.js")).default;
+  const CH = "UC" + "c".repeat(22);
+  const entry = (id, title, desc) => `<entry><yt:videoId>${id}</yt:videoId><title>${title}</title><link rel="alternate" href="https://www.youtube.com/shorts/${id}"/><published>2026-12-20T10:00:00+00:00</published><media:group><media:description>${desc}</media:description></media:group></entry>`;
+  const feed = `<feed>${entry("AAAAAAAAAAA", "BCA Pernah Hampir Runtuh?!", "Berdiri sejak 1957, BCA diselamatkan saat krisis 1998.")}${entry("BBBBBBBBBBB", "Kisah Warung Kopi", "Tanpa perusahaan.")}</feed>`;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    u = String(u);
+    if (u.startsWith("https://www.youtube.com/feeds/")) return new Response(feed);
+    throw new Error("fetch tak terduga " + u);
+  };
+  const prompts = [];
+  let reply = { title: "Kisah onivla: BCA Bangkit dari Krisis 🏦", summary: "BCA berdiri 1957 dan bangkit setelah 1998.",
+    body: "Pembuka tentang **BCA** yang dikenal luas oleh masyarakat Indonesia sebagai bank swasta besar.\n\n### Awal berdiri\n\nBCA mulai beroperasi pada 1957 di Jakarta dan terus tumbuh.\n\n## Krisis\n\nPada 1998 krisis moneter melanda dan pemerintah turun tangan. Pada 1965 terjadi hal lain yang dikarang.\n\n- Poin satu tentang pemulihan.\n- Poin dua tentang kepercayaan nasabah.\n\n## Penutup\n\nKisah ini menunjukkan pentingnya kepercayaan dalam bisnis perbankan bagi semua orang." };
+  const AI = { run: async (model, input) => { prompts.push({ model, input }); return { response: typeof reply === "string" ? reply : "```json\n" + JSON.stringify(reply) + "\n```" }; } };
+  try {
+    assert.deepEqual(unverifiedNumbers("Tahun 1957, 1998, dan 1965; Rp1.500", "1957 dan 1998 serta 1500"), ["1965"]);
+    assert.equal(parseModelJson('teks {"title":"a","body":"b"} akhir').title, "a");
+    const env = createEnv({ YT_CHANNEL_ID: CH, AI });
+    await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Perbankan", brands: "BCA", year: "1957", description: "Bank swasta.", key_facts: "Diambil alih BPPN pada 1998.", sources: SRC, status: "published" });
+    assert.equal((await call(env, "/api/admin/youtube/article", { method: "POST", body: { video: "x" } })).status, 401);
+
+    const jobs = []; await worker.scheduled({}, env, { waitUntil: (p) => jobs.push(p) }); const r = await jobs[0];
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.articles.length, 1, "hanya video yang tertaut perusahaan");
+    const a = r.articles[0];
+    assert.deepEqual(a.unverified, ["1965"], "angka karangan ditandai");
+    assert.equal(prompts[0].model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+    const material = prompts[0].input.messages[1].content;
+    assert.match(material, /Berdiri sejak 1957/); assert.match(material, /BPPN/);
+
+    const ins = (await j(await call(env, "/api/admin/insights", { headers: bearer }))).data.find((x) => x.id === a.id);
+    assert.equal(ins.status, "draft", "tidak pernah terbit sendiri");
+    assert.equal(ins.title, "Kisah OnivLa: BCA Bangkit dari Krisis");
+    assert.equal(ins.company, "PT Bank Central Asia Tbk"); assert.equal(ins.category, "Perbankan");
+    assert.doesNotMatch(ins.body, /\*\*|###/); assert.match(ins.body, /## Awal berdiri/);
+    assert.ok(ins.sources_list.some((s) => s.url === "https://www.youtube.com/shorts/AAAAAAAAAAA"), "video ikut jadi sumber");
+    assert.ok(ins.sources_list.length >= 2);
+    assert.equal((await call(env, `/insights/${a.id}`)).status, 404, "draft tidak tampil publik");
+
+    // tidak dibuat ulang; status admin menampilkan draft
+    const r2 = await j(await call(env, "/api/admin/youtube/sync", { method: "POST", headers: bearer }));
+    assert.deepEqual(r2.data.articles, []);
+    const st = (await j(await call(env, "/api/admin/youtube", { headers: bearer }))).data;
+    assert.equal(st.ai, true); assert.deepEqual(st.articles.map((x) => [x.id, x.status, x.unverified]), [[a.id, "draft", ["1965"]]]);
+
+    // manual: video tanpa perusahaan ditolak; jawaban AI rusak → galat jelas; berhasil → id unik
+    const noCo = await post(env, "/api/admin/youtube/article", { video: "kisah-warung-kopi" });
+    assert.equal(noCo.status, 422); assert.match((await j(noCo)).error, /profil perusahaan/);
+    reply = "maaf saya tidak bisa";
+    assert.match((await j(await post(env, "/api/admin/youtube/article", { video: "bca-pernah-hampir-runtuh" }))).error, /tidak dapat dibaca/);
+    reply = { title: "Kisah OnivLa: BCA Bangkit dari Krisis", summary: "s", body: "x".repeat(400) };
+    const ok2 = await j(await post(env, "/api/admin/youtube/article", { video: "bca-pernah-hampir-runtuh" }));
+    assert.equal(ok2.ok, true); assert.equal(ok2.data.id, a.id + "-2");
+
+    // tanpa binding AI / dimatikan → tidak ada draft
+    const env2 = createEnv({ YT_CHANNEL_ID: CH });
+    await post(env2, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Perbankan", brands: "BCA", description: "d", sources: SRC, status: "published" });
+    const r3 = await j(await call(env2, "/api/admin/youtube/sync", { method: "POST", headers: bearer }));
+    assert.deepEqual(r3.data.articles, []); assert.equal((await j(await call(env2, "/api/admin/youtube", { headers: bearer }))).data.ai, false);
+    const env3 = createEnv({ YT_CHANNEL_ID: CH, AI, YT_AUTO_ARTICLE: "0" });
+    await post(env3, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Perbankan", brands: "BCA", description: "d", sources: SRC, status: "published" });
+    assert.deepEqual((await j(await call(env3, "/api/admin/youtube/sync", { method: "POST", headers: bearer }))).data.articles, []);
+  } finally { globalThis.fetch = realFetch; }
+});

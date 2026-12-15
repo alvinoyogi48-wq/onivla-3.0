@@ -296,7 +296,7 @@ async function adminApi(request, env, url, path, method) {
 
   if (path === "/api/admin/stats" && method === "GET") return adminStats(env, url);
   if (path === "/api/admin/migrate") return method === "POST" ? runMigration(request, env) : fail("Method not allowed", 405);
-  if (path === "/api/admin/youtube" || path === "/api/admin/youtube/sync") return youtubeAdmin(request, env, path);
+  if (path === "/api/admin/youtube" || path === "/api/admin/youtube/sync" || path === "/api/admin/youtube/article") return youtubeAdmin(request, env, path);
 
   // Kategori: daftar per jenis konten + ganti nama / gabungkan / kosongkan (massal).
   if (path === "/api/admin/categories") {

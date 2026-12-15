@@ -146,15 +146,39 @@
     const status = !last ? h("p", { class: "small", text: "Belum pernah dicek. Pengecekan otomatis berjalan tiap jam; tekan Cek sekarang untuk mencoba." })
       : last.ok ? h("p", { class: "small" }, h("span", { class: "badge published", text: "berjalan" }), ` Terakhir dicek ${when(last.at)} · ${last.checked} video di feed · ${last.imported.length} baru${last.linked.length ? ` · ${last.linked.length} ditautkan` : ""}.`)
       : h("p", { class: "small" }, h("span", { class: "badge draft", text: "gagal" }), ` ${when(last.at)}: ${last.error}`);
+    const artNote = last && ((last.articles || []).length || (last.article_errors || []).length) ? h("p", { class: "small" }, [
+      ...(last.articles || []).map((a) => `Draft artikel dibuat: ${a.title}. `), ...(last.article_errors || []).map((x) => `Draft artikel gagal (${x.video}): ${x.error}. `)].join("")) : null;
     const news = last && last.imported && last.imported.length ? h("ul", {}, ...last.imported.map((x) => h("li", { text: `${x.title}${x.company ? " → " + x.company : ""} (${x.status === "published" ? "terbit" : "draft"})` }))) : null;
     const pend = d.pending.length ? h("div", { class: "yt-pending" },
       h("h4", { text: "Video tanpa profil perusahaan" }),
       h("p", { class: "muted small", text: "Profil tidak dibuat otomatis agar datanya tidak ditebak. Buat profil dengan sumber, lalu video tertaut otomatis." }),
       ...d.pending.map((x) => h("div", { class: "cat-row" }, h("div", {}, h("b", { text: x.title })),
         h("button", { class: "btn ghost sm", type: "button", text: "Buat profil perusahaan", onclick: () => openEditor("companies", null, { name: x.name_hint, status: "draft" }, x.id) })))) : null;
+    // ---- draft artikel otomatis (Workers AI) ----
+    let arts = null;
+    if (d.ai) {
+      const vids = state.data.videos.filter((v) => v.company);
+      const sel = h("select", { "aria-label": "Video untuk draft artikel" }, ...vids.map((v) => h("option", { value: v.id, text: v.title.slice(0, 70) })));
+      const gen = h("button", { class: "btn ghost sm", type: "button", text: "Buat draft artikel" });
+      gen.onclick = async () => {
+        if (!sel.value) return;
+        gen.disabled = true; gen.textContent = "Menulis draft… (±30 detik)";
+        try { const r = await api("/api/admin/youtube/article", "POST", { video: sel.value }); await loadAll(); toast(`Draft "${r.data.title}" dibuat. Periksa sebelum terbit.`); renderYouTube(box); }
+        catch (e) { toast(e.message); gen.disabled = false; gen.textContent = "Buat draft artikel"; }
+      };
+      const open = (id) => { const it = state.data.insights.find((x) => x.id === id); if (it) openEditor("insights", it); else toast("Draft tidak ditemukan; muat ulang halaman."); };
+      arts = h("div", { class: "yt-pending" },
+        h("h4", { text: "Draft artikel otomatis" }),
+        h("p", { class: "muted small", text: `${d.auto_article ? "Video baru yang tertaut ke profil perusahaan otomatis dibuatkan draft artikel." : "Pembuatan otomatis dimatikan (YT_AUTO_ARTICLE = \"0\")."} Bahannya hanya deskripsi video dan profil perusahaan bersumber. Artikel tidak pernah terbit sendiri: baca, perbaiki, lalu terbitkan.` }),
+        ...d.articles.map((a) => h("div", { class: "cat-row" },
+          h("div", {}, h("b", { text: a.title }), " ", h("span", { class: "badge " + a.status, text: a.status === "published" ? "terbit" : a.status }),
+            a.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di bahan): ${a.unverified.join(", ")}` }) : h("p", { class: "muted small", text: "Semua angka ada di bahan sumber." })),
+          h("button", { class: "btn ghost sm", type: "button", text: a.status === "published" ? "Edit" : "Periksa draft", onclick: () => open(a.id) }))),
+        vids.length ? h("div", { class: "toolbar" }, sel, gen) : h("p", { class: "muted small", text: "Belum ada video yang tertaut ke profil perusahaan." }));
+    }
     box.replaceChildren(...[h("h3", { text: "YouTube otomatis" }),
       h("p", { class: "muted small", text: `Channel ${d.handle || "-"}${d.channelId ? " (" + d.channelId + ")" : ""}. Video baru ${d.auto_publish ? "langsung terbit" : "masuk sebagai draft"} di Originals dan ditautkan ke perusahaan bila judulnya menyebut nama atau mereknya.` }),
-      status, news, h("div", { class: "toolbar" }, btn), pend].filter(Boolean));
+      status, news, artNote, h("div", { class: "toolbar" }, btn), pend, arts].filter(Boolean));
   }
 
   // ---------- statistik pengunjung ----------

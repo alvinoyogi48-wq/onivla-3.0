@@ -186,3 +186,5 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 .yt-panel ul{margin:8px 0 12px}
 .yt-pending{margin-top:14px;display:grid;gap:8px}
 .yt-pending h4{font-size:.95rem;margin:0}
+.warn-text{color:var(--warn);margin-top:4px}
+.yt-panel select{max-width:100%;min-width:0;flex:1 1 220px}
