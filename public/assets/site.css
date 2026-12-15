@@ -406,7 +406,7 @@ a.vid-card .vid-info h3{font-size:1.05rem}
 .vid-thumb .portrait{position:absolute;top:0;bottom:0;left:50%;aspect-ratio:9/16;transform:translateX(-50%);overflow:hidden;box-shadow:0 0 0 2px #ffffff22,0 10px 30px #000a}
 .vid-thumb .portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .shorts-badge{position:absolute;left:10px;top:10px;padding:2px 8px;border-radius:6px;background:var(--red);color:#fff;font-size:.72rem;font-weight:900;letter-spacing:.04em}
-dialog.player.vertical{width:min(94vw,calc((92svh - 140px) * 9 / 16))}
+dialog.player.vertical{width:min(88vw,calc((86svh - 150px) * 9 / 16),380px);border:2px solid #fff;border-radius:16px}
 dialog.player.vertical .player-stage{aspect-ratio:9/16}
 .vplayer.vertical{aspect-ratio:9/16;width:min(100%,calc(72svh * 9 / 16));min-width:0}
 .video-grid.is-vertical{grid-template-columns:minmax(240px,360px) minmax(0,1fr)}
@@ -416,7 +416,7 @@ dialog.player.vertical .player-stage{aspect-ratio:9/16}
 @media (max-width:860px){
   .video-grid.is-vertical{grid-template-columns:1fr}
   .video-grid.is-vertical .video-side{grid-row:auto}
-  .video-grid.is-vertical .video-side .vplayer{width:min(100%,calc(68svh * 9 / 16))}
+  .video-grid.is-vertical .video-side .vplayer{width:min(100%,calc(58svh * 9 / 16),320px)}
   .video-grid.is-vertical .snapshot{grid-column:auto}
 }
 
@@ -463,3 +463,14 @@ dialog.player.vertical .player-stage{aspect-ratio:9/16}
   .js .manifesto-text .w{opacity:1}
   .rise{animation:none}
 }
+
+/* ===== Pemutar YouTube: sampul OnivLa menutupi gambar tunggu YouTube sampai video berputar ===== */
+.player-stage{position:relative}
+.yt-cover{position:absolute;inset:0;z-index:2;pointer-events:none;background:#000;transition:opacity .35s}
+.yt-cover.gone{opacity:0}
+.yt-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.yt-wait{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;border:4px solid #ffffff40;border-top-color:#fff;background:#0009;box-shadow:0 0 0 6px #0004;animation:ytspin .9s linear infinite}
+.yt-wait span{display:none}
+.yt-cover.tap .yt-wait{width:clamp(64px,11vw,96px);height:auto;aspect-ratio:1;margin:0;transform:translate(-50%,-50%);display:grid;place-items:center;border:3px solid #fff;background:var(--red);color:#fff;font-size:clamp(1.4rem,3vw,2.1rem);padding-left:.15em;box-shadow:0 6px 0 var(--red-lo);animation:none}
+.yt-cover.tap .yt-wait span{display:inline}
+@keyframes ytspin{to{transform:rotate(360deg)}}

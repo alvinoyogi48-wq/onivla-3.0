@@ -1,5 +1,6 @@
 // Merakit halaman statis dari site-src/ (layout + pages) ke public/. Jalankan: npm run build:pages
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,7 +9,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tomlSite = (/^SITE_URL\s*=\s*"([^"]+)"/m.exec(readFileSync(join(ROOT, "wrangler.toml"), "utf8")) || [])[1];
 const SITE = (process.env.SITE_URL || tomlSite || "https://onivla.com").replace(/\/+$/, "");
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
-const layout = read("site-src/layout.html");
+// Versi aset (hash isi berkas) agar browser tidak memakai CSS/JS lama dari cache setelah deploy.
+const ver = (f) => createHash("sha1").update(readFileSync(join(ROOT, "public/assets", f))).digest("hex").slice(0, 8);
+const asset = (f) => `/assets/${f}?v=${ver(f)}`;
+const layout = read("site-src/layout.html").replace('href="/assets/site.css"', () => `href="${asset("site.css")}"`).replace('src="/assets/core.js"', () => `src="${asset("core.js")}"`);
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 const NAV = [["home", "/", "Home"], ["companies", "/companies", "Companies"], ["originals", "/originals", "Originals"], ["insights", "/insights", "Insights"]];
@@ -45,7 +49,7 @@ const PAGES = [
 for (const p of PAGES) {
   const content = p.tpl ? "<!--CONTENT-->" : read(`site-src/pages/${p.body}.html`);
   const head = p.tpl ? "<!--SEO-->" : baseHead(p);
-  const scripts = p.scripts.map((s) => `<script src="/assets/${s}.js" defer></script>`).join("\n");
+  const scripts = p.scripts.map((s) => `<script src="${asset(s + ".js")}" defer></script>`).join("\n");
   const out = layout.replace("{{head}}", () => head).replace("{{nav}}", () => nav(p.nav)).replace("{{content}}", () => content)
     .replace("{{scripts}}", () => scripts).replace("{{bodyClass}}", p.bodyClass);
   const dest = join(ROOT, "public", p.file);

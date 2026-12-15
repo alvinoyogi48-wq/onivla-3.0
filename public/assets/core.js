@@ -112,6 +112,51 @@
   };
 
   // ---------- pemutar video ----------
+  const YT_ORIGIN = "https://www.youtube-nocookie.com";
+  /**
+   * Pasang pemutar YouTube di `box`. Selama video belum benar-benar berputar, sampul OnivLa yang tajam
+   * menutupi pemutar (pointer-events:none, jadi ketukan tetap sampai ke YouTube). Ini menyembunyikan
+   * gambar tunggu bawaan YouTube yang buram/tertarik di HP saat autoplay ditolak browser.
+   * Sampul hilang saat YouTube melapor video berputar, saat pengguna mengetuk pemutar,
+   * atau setelah 6 detik bila pemutar tidak pernah membalas.
+   */
+  O.embedYT = (box, id, { title = "Video OnivLa Originals", poster = "", portrait = "" } = {}) => {
+    const frame = h("iframe", {
+      src: `${YT_ORIGIN}/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`,
+      title, allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: true, referrerpolicy: "strict-origin-when-cross-origin",
+    });
+    const img = h("img", { src: poster || FALLBACK.src, alt: "", decoding: "async" });
+    img.addEventListener("error", () => { if (!img.src.endsWith(FALLBACK.src)) img.src = FALLBACK.src; }, { once: true });
+    if (portrait) { const hi = new Image(); hi.onload = () => { if (hi.naturalHeight > hi.naturalWidth && hi.naturalWidth >= 180) img.src = hi.src; }; hi.src = portrait; }
+    const cover = h("div", { class: "yt-cover", "aria-hidden": "true" }, img, h("span", { class: "yt-wait" }, h("span", { text: "▶" })));
+    box.replaceChildren(frame, cover);
+
+    let done = false, heard = false, tapTimer = 0;
+    const reveal = () => { if (done) return; done = true; cleanup(); cover.classList.add("gone"); setTimeout(() => cover.remove(), 400); };
+    const onMsg = (e) => {
+      if (e.origin !== YT_ORIGIN || e.source !== frame.contentWindow) return;
+      let d; try { d = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch { return; }
+      if (!d) return;
+      if (!heard) { heard = true; clearInterval(ping); }
+      const s = d.event === "onStateChange" ? d.info : (d.event === "infoDelivery" || d.event === "initialDelivery") && d.info ? d.info.playerState : undefined;
+      // 1 = berputar, 2 = dijeda, 0 = selesai. Saat buffering (3) sampul tetap tampil dengan putaran tunggu.
+      if (s === 0 || s === 1 || s === 2) reveal();
+      // Autoplay ditolak (belum mulai / cued): ganti putaran tunggu dengan tombol putar.
+      else if ((s === -1 || s === 5) && !tapTimer) tapTimer = setTimeout(() => cover.classList.add("tap"), 1200);
+    };
+    const onBlur = () => setTimeout(() => { if (document.activeElement === frame) reveal(); }, 0);
+    const ping = setInterval(() => {
+      if (!frame.isConnected) return cleanup();
+      try { frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), YT_ORIGIN); } catch { /* belum siap */ }
+    }, 400);
+    const fallback = setTimeout(() => { if (!heard) reveal(); }, 6000);
+    function cleanup() { clearInterval(ping); clearTimeout(fallback); clearTimeout(tapTimer); removeEventListener("message", onMsg); removeEventListener("blur", onBlur); }
+    addEventListener("message", onMsg);
+    addEventListener("blur", onBlur);
+    return frame;
+  };
+  const ytPortrait = (v) => (v.vertical && !v.thumbnail_url && O.ytId(v.url) ? `https://i.ytimg.com/vi/${O.ytId(v.url)}/oardefault.jpg` : "");
+
   let dlg = null, stage = null, titleEl = null, foot = null, lastFocus = null;
   function ensureDialog() {
     if (dlg) return;
@@ -134,7 +179,7 @@
     stage.replaceChildren();
     const id = O.ytId(v.url);
     const url = O.safeHttps(v.url);
-    if (id) stage.append(h("iframe", { src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`, title: v.title, allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: true, referrerpolicy: "strict-origin-when-cross-origin" }));
+    if (id) O.embedYT(stage, id, { title: v.title, poster: O.videoThumb(v), portrait: ytPortrait(v) });
     else if (/\.(mp4|webm|mov)(\?|$)/i.test(url)) stage.append(h("video", { src: url, controls: true, autoplay: true, playsinline: true, preload: "metadata", poster: O.videoThumb(v) || FALLBACK.src }));
     else { stage.append(h("div", { class: "empty" }, h("strong", { text: "Video ini dibuka di situs sumbernya" }), url ? h("a", { class: "btn sm", href: url, target: "_blank", rel: "noopener noreferrer", text: "Buka video ↗" }) : "Tautan video belum tersedia.")); }
     dlg.showModal();

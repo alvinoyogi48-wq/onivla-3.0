@@ -8,7 +8,7 @@
 <!--SEO-->
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/assets/site.css?v=b6b0a9c9">
 </head>
 <body class="page-detail page-video">
 <a class="skip" href="#main">Lewati ke konten</a>
@@ -51,7 +51,7 @@
     <div class="foot-bottom"><p class="foot-copy">© 2026 OnivLa. Semua hak dilindungi.</p><a class="to-top" href="#main">Kembali ke atas <span aria-hidden="true">↑</span></a></div>
   </div>
 </footer>
-<script src="/assets/core.js" defer></script>
-<script src="/assets/video.js" defer></script>
+<script src="/assets/core.js?v=31e8dbcf" defer></script>
+<script src="/assets/video.js?v=6ea49acd" defer></script>
 </body>
 </html>

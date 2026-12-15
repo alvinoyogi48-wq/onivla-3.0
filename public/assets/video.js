@@ -11,12 +11,9 @@
     play.addEventListener("click", (e) => {
       if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return;
       e.preventDefault();
+      const poster = box.querySelector("img");
       box.classList.add("playing");
-      box.replaceChildren(h("iframe", {
-        src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`,
-        title: box.dataset.title || "Video OnivLa Originals",
-        allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: true, referrerpolicy: "strict-origin-when-cross-origin",
-      }));
+      window.OnivLa.embedYT(box, id, { title: box.dataset.title || "Video OnivLa Originals", poster: poster ? poster.currentSrc || poster.src : "" });
     });
   }
 
