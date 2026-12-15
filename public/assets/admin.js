@@ -46,6 +46,7 @@
     videos: { label: "video", title: "title", fields: [
       ["title", "Judul video", "text", { req: 1 }], [["company", "Perusahaan", "text", { list: "co-by-name", hint: "Pilih dari daftar agar terhubung ke profil perusahaan." }], ["category", "Kategori", "text", { list: "cats" }]],
       ["description", "Deskripsi", "textarea"], ["url", "URL video (YouTube https, atau unggah MP4/WebM)", "video", { hint: "Video biasa dan YouTube Shorts (youtube.com/shorts/…) didukung. Shorts otomatis tampil vertikal." }],
+      ["tiktok_url", "Tautan TikTok (opsional)", "url", { hint: "Isi bila video yang sama juga ada di TikTok; halaman video menampilkan tombol Tonton di TikTok." }],
       ["thumbnail_url", "Thumbnail (opsional; YouTube otomatis)", "image"], [["duration", "Durasi (mis. 12:40)", "text"], ["published_at", "Tanggal tayang", "date"]],
       ["featured", "Unggulan", "check"],
     ] },

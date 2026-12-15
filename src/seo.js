@@ -273,7 +273,7 @@ ${v.vertical ? "" : `<div class="wrap video-main">${player}</div>`}
 <p class="eyebrow"><span class="ol">OnivLa</span> Originals</p><h1>${esc(v.title)}</h1>
 <p class="byline">${meta}</p>
 ${v.description ? textToHtml(v.description) : ""}
-<div class="video-acts"><button class="btn ghost sm" type="button" id="share" hidden>Bagikan</button>${yt ? `<a class="btn ghost sm" href="${ytPage}" target="_blank" rel="noopener noreferrer">Tonton di YouTube ↗</a>` : ""}</div>
+<div class="video-acts"><button class="btn ghost sm" type="button" id="share" hidden>Bagikan</button>${yt ? `<a class="btn ghost sm" href="${ytPage}" target="_blank" rel="noopener noreferrer">Tonton di YouTube ↗</a>` : ""}${v.tiktok_url ? `<a class="btn ghost sm" href="${esc(v.tiktok_url)}" target="_blank" rel="noopener noreferrer">Tonton di TikTok ↗</a>` : ""}</div>
 </div>
 <aside class="snapshot" aria-label="Tentang video"><h2>Tentang video</h2><dl>${[["Perusahaan", co ? `<a href="/companies/${encodeURIComponent(co.id)}">${esc(co.name)}</a>` : esc(v.company)], ["Kategori", esc(v.category)], ["Tayang", esc(fmtDate(date))], ["Durasi", esc(v.duration)]]
     .filter(([, x]) => x).map(([k, x]) => `<div><dt>${k}</dt><dd>${x}</dd></div>`).join("")}</dl>${co ? `<a class="btn block" href="/companies/${encodeURIComponent(co.id)}">Profil ${esc(co.name)} →</a>` : ""}</aside></div>

@@ -696,3 +696,27 @@ test("urutan publik: tanggal tayang sama → yang terakhir masuk tampil duluan",
   }
   assert.deepEqual((await j(await call(env, "/api/videos?limit=3"))).data.map((v) => v.id), ["empat", "tiga", "dua"]);
 });
+
+test("tautan TikTok: tombol di halaman video; aman bila migrasi 0006 belum dijalankan", async () => {
+  const env = createEnv();
+  const TT = "https://www.tiktok.com/@onivla/video/7400000000000000000";
+  assert.equal((await post(env, "/api/admin/videos", { id: "bca", title: "BCA", url: "https://www.youtube.com/shorts/zDl2uaQHc8k", tiktok_url: "https://example.com/x", status: "published" })).status, 422, "bukan TikTok ditolak");
+  assert.equal((await post(env, "/api/admin/videos", { id: "bca", title: "BCA", url: "https://www.youtube.com/shorts/zDl2uaQHc8k", tiktok_url: TT, status: "published" })).status, 201);
+  assert.equal((await j(await call(env, "/api/videos/bca"))).data.tiktok_url, TT);
+  let html = await (await call(env, "/originals/bca")).text();
+  assert.match(html, /href="https:\/\/www\.tiktok\.com\/@onivla\/video\/7400000000000000000"[^>]*>Tonton di TikTok/);
+  assert.match(html, /Tonton di YouTube/);
+  // PATCH lain tidak menghapus tautan TikTok; dikosongkan → tombol hilang
+  await call(env, "/api/admin/videos/bca", { method: "PATCH", headers: { ...bearer, "content-type": "application/json" }, body: JSON.stringify({ company: "BCA" }) });
+  assert.equal((await j(await call(env, "/api/videos/bca"))).data.tiktok_url, TT);
+  await call(env, "/api/admin/videos/bca", { method: "PATCH", headers: { ...bearer, "content-type": "application/json" }, body: JSON.stringify({ tiktok_url: "" }) });
+  assert.doesNotMatch(await (await call(env, "/originals/bca")).text(), /Tonton di TikTok/);
+  assert.equal((await j(await call(env, "/api/health"))).tiktok, true);
+
+  const old = createEnv({}, "0005");
+  assert.equal((await post(old, "/api/admin/videos", { id: "v1", title: "V1", url: "https://www.youtube.com/shorts/zDl2uaQHc8k", tiktok_url: "", status: "published" })).status, 201, "form tanpa TikTok tetap bisa disimpan");
+  const r = await post(old, "/api/admin/videos", { id: "v2", title: "V2", url: "https://www.youtube.com/shorts/zDl2uaQHc8k", tiktok_url: TT, status: "published" });
+  assert.equal(r.status, 503); assert.match((await j(r)).error, /0006/);
+  assert.equal((await call(old, "/originals/v1")).status, 200);
+  assert.equal((await j(await call(old, "/api/health"))).tiktok, false);
+});

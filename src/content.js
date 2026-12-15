@@ -4,6 +4,16 @@ import { SECTORS, SECTOR_BY_SLUG, OWNERSHIP, splitList } from "./sectors.js";
 
 // Kolom dari migrasi 0004. Bila migrasi belum dijalankan, kolom ini dilewati agar situs tetap berjalan.
 export const V4_FIELDS = new Set(["ticker", "sector", "ownership", "parent", "brands"]);
+// Kolom dari migrasi 0006 (videos). Sama: dilewati bila migrasinya belum dijalankan.
+export const TIKTOK_FIELDS = new Set(["tiktok_url"]);
+/** Tautan video TikTok (https, domain tiktok.com) atau "" ; null bila tidak valid. */
+export function tiktokUrl(raw) {
+  const s = cleanText(raw, 500);
+  if (!s) return "";
+  const u = validUrl(s);
+  if (!u || !/^(?:www\.|m\.|vm\.|vt\.)?tiktok\.com$/i.test(hostOf(u))) return null;
+  return u;
+}
 
 // [tipe, panjang maksimum, wajib]
 export const SPECS = {
@@ -27,6 +37,7 @@ export const SPECS = {
     fields: {
       title: ["text", 180, true], company: ["text", 120], category: ["text", 80], description: ["text", 1500],
       url: ["url"], thumbnail_url: ["url"], duration: ["text", 30], published_at: ["date"], featured: ["bool"],
+      tiktok_url: ["tiktok"],
     },
     publishRule: (v) => (v.url ? null : "Video yang dipublikasikan wajib punya URL"),
     orderPublic: "COALESCE(NULLIF(published_at,''), created_at) DESC, created_at DESC",
@@ -64,6 +75,10 @@ export function buildRecord(type, input, existing) {
     else if (kind === "url") {
       const u = validUrl(raw);
       if (u === null) errors.push(`${name}: URL tidak valid (wajib https)`);
+      values[name] = u || "";
+    } else if (kind === "tiktok") {
+      const u = tiktokUrl(raw);
+      if (u === null) errors.push(`${name}: gunakan tautan TikTok https (mis. https://www.tiktok.com/@akun/video/…)`);
       values[name] = u || "";
     } else if (kind === "date") {
       const d = validDate(raw);
@@ -133,6 +148,7 @@ export function mapVideo(r) {
     vertical: isShorts(r.url),
     id: r.id, title: r.title, company: r.company || "", category: r.category || "", description: r.description || "",
     url: r.url || "", thumbnail_url: r.thumbnail_url || "", duration: r.duration || "", featured: !!r.featured,
+    tiktok_url: r.tiktok_url || "",
     published_at: r.published_at, created_at: r.created_at, updated_at: r.updated_at,
   };
 }

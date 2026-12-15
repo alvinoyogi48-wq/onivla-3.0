@@ -20,7 +20,7 @@
  */
 import { json, fail, cleanText, escapeLike, slug, readSources } from "./src/util.js";
 import { withHeaders } from "./src/security.js";
-import { SPECS, V4_FIELDS, buildRecord, insertRecord, updateRecord, mapCompany, mapVideo, mapInsight } from "./src/content.js";
+import { SPECS, V4_FIELDS, TIKTOK_FIELDS, buildRecord, insertRecord, updateRecord, mapCompany, mapVideo, mapInsight } from "./src/content.js";
 import { SECTORS, SECTOR_BY_SLUG, OWNERSHIP } from "./src/sectors.js";
 import { authenticate, clearFailures, clientIp, isLimited, makeSessionValue, recordFailure, secretConfigured, sessionCookie, tokenMatches } from "./src/auth.js";
 import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js";
@@ -55,7 +55,22 @@ export async function hasV4(env) {
   schemaCache.set(env.DB, { ok, at: Date.now() });
   return ok;
 }
-const writableCols = (type, v4) => Object.keys(SPECS[type].fields).filter((n) => v4 || type !== "companies" || !V4_FIELDS.has(n));
+/** Apakah migrasi 0006 (videos.tiktok_url) sudah dijalankan? Cache sama seperti hasV4. */
+const tiktokCache = new WeakMap();
+export async function hasTikTok(env) {
+  const c = tiktokCache.get(env.DB);
+  if (c && (c.ok || Date.now() - c.at < 30000)) return c.ok;
+  let ok = false;
+  try { await env.DB.prepare("SELECT tiktok_url FROM videos LIMIT 0").all(); ok = true; }
+  catch { console.warn("OnivLa: migrasi 0006 belum dijalankan — kolom Tautan TikTok dinonaktifkan"); }
+  tiktokCache.set(env.DB, { ok, at: Date.now() });
+  return ok;
+}
+const writableCols = (type, v4, tt = true) => Object.keys(SPECS[type].fields)
+  .filter((n) => v4 || type !== "companies" || !V4_FIELDS.has(n))
+  .filter((n) => tt || type !== "videos" || !TIKTOK_FIELDS.has(n));
+const TIKTOK_MIGRATION = "Kolom Tautan TikTok belum tersedia: jalankan migrasi database 0006 terlebih dahulu.";
+const sendsTikTok = (b) => [...TIKTOK_FIELDS].some((k) => b[k] !== undefined && b[k] !== null && String(b[k]).trim() !== "");
 const MIGRATION_NEEDED = "Kolom baru (kode saham, sektor, kepemilikan, induk, merek) belum tersedia: jalankan migrasi database 0004 terlebih dahulu.";
 
 /** WHERE untuk daftar perusahaan publik. Parameter: q, category (atau c), sector, ownership (bumn|bumd|swasta|asing|tbk), featured. */
@@ -318,9 +333,11 @@ async function adminApi(request, env, url, path, method) {
     if (await env.DB.prepare(`SELECT 1 FROM ${spec.table} WHERE id=?`).bind(newId).first()) return fail(`ID "${newId}" sudah dipakai`, 409);
     const v4 = await hasV4(env);
     if (type === "companies" && !v4 && sendsV4(b)) return fail(MIGRATION_NEEDED, 503);
+    const tt = type === "videos" ? await hasTikTok(env) : true;
+    if (!tt && sendsTikTok(b)) return fail(TIKTOK_MIGRATION, 503);
     const rec = buildRecord(type, b, null);
     if (rec.errors.length) return json({ ok: false, error: rec.errors[0], errors: rec.errors }, 422);
-    await insertRecord(env, type, newId, rec, writableCols(type, v4));
+    await insertRecord(env, type, newId, rec, writableCols(type, v4, tt));
     return json({ ok: true, id: newId, status: rec.status }, 201);
   }
   if (id && (method === "PUT" || method === "PATCH")) {
@@ -331,9 +348,11 @@ async function adminApi(request, env, url, path, method) {
     if (!existing) return fail("Data tidak ditemukan", 404);
     const v4 = await hasV4(env);
     if (type === "companies" && !v4 && sendsV4(b)) return fail(MIGRATION_NEEDED, 503);
+    const tt = type === "videos" ? await hasTikTok(env) : true;
+    if (!tt && sendsTikTok(b)) return fail(TIKTOK_MIGRATION, 503);
     const rec = buildRecord(type, b, existing);
     if (rec.errors.length) return json({ ok: false, error: rec.errors[0], errors: rec.errors }, 422);
-    const r = await updateRecord(env, type, id, rec, writableCols(type, v4));
+    const r = await updateRecord(env, type, id, rec, writableCols(type, v4, tt));
     return json({ ok: true, changes: r.meta.changes, status: rec.status });
   }
   if (id && method === "DELETE") {
@@ -394,7 +413,7 @@ async function route(request, env) {
       let db = false;
       try { await env.DB.prepare("SELECT 1").first(); db = true; } catch (e) { console.error("health: db", e); }
       const schema = db ? ((await hasV4(env)) ? 4 : 3) : 0;
-      return json({ ok: true, service: "onivla-api", version: VERSION, db, schema, stats: db ? await hasStats(env) : false, admin_configured: secretConfigured(env) });
+      return json({ ok: true, service: "onivla-api", version: VERSION, db, schema, stats: db ? await hasStats(env) : false, tiktok: db ? await hasTikTok(env) : false, admin_configured: secretConfigured(env) });
     }
     if (path === "/api/hit") return method === "POST" ? recordHit(request, env, url) : fail("Method not allowed", 405);
     if (path.startsWith("/api/admin/") || path === "/api/admin") return adminApi(request, env, url, path, method);

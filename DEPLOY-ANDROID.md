@@ -64,6 +64,22 @@ Periksa `/api/health` → harus berisi `"stats":true` (bisa perlu ±30 detik).
 
 **Dari Termux/komputer:** `npx wrangler d1 migrations apply onivla-db --remote`.
 
+## Migrasi database 0006 — Tautan TikTok di video
+
+Migrasi ini **hanya menambah satu kolom** `tiktok_url` (default kosong) di tabel `videos`. Data lama tidak diubah.
+Sebelum dijalankan, situs tetap normal; hanya kolom "Tautan TikTok" di Admin yang belum bisa disimpan.
+
+**Dari HP:** Workers & Pages → **D1** → `onivla-db` → **Console**, jalankan:
+```sql
+ALTER TABLE videos ADD COLUMN tiktok_url TEXT NOT NULL DEFAULT '';
+```
+Lalu (hanya bila tabel `d1_migrations` ada):
+```sql
+INSERT INTO d1_migrations (name) VALUES ('0006_video_tiktok.sql');
+```
+Periksa `/api/health` → harus berisi `"tiktok":true` (bisa perlu ±30 detik).
+Jangan jalankan `ALTER TABLE` dua kali (galat "duplicate column" berarti kolomnya sudah ada — aman).
+
 ---
 
 ## Persiapan sekali (keduanya)
