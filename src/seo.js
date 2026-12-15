@@ -95,17 +95,21 @@ export async function renderCompany(env, tpl, id, site, v4 = false) {
   }
   const c = mapCompany(row);
   const canonical = `${site}/companies/${encodeURIComponent(c.id)}`;
-  const vids = (await env.DB.prepare("SELECT id,title,thumbnail_url,url FROM videos WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC, created_at DESC LIMIT 3").bind(c.name).all()).results || [];
-  const ins = (await env.DB.prepare("SELECT id,title,summary,category FROM insights WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC, created_at DESC LIMIT 3").bind(c.name).all()).results || [];
-
+  // Video, artikel, induk usaha, dan anak usaha dibaca bersamaan (lebih cepat daripada satu per satu).
+  const [vidsR, insR, p, subsR] = await Promise.all([
+    env.DB.prepare("SELECT id,title,thumbnail_url,url FROM videos WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC, created_at DESC LIMIT 3").bind(c.name).all(),
+    env.DB.prepare("SELECT id,title,summary,category FROM insights WHERE status='published' AND lower(company)=lower(?) ORDER BY COALESCE(NULLIF(published_at,''),created_at) DESC, created_at DESC LIMIT 3").bind(c.name).all(),
+    v4 && c.parent ? env.DB.prepare("SELECT id,name FROM companies WHERE status='published' AND (id=? OR lower(name)=lower(?)) LIMIT 1").bind(c.parent, c.parent).first() : null,
+    v4 ? env.DB.prepare("SELECT * FROM companies WHERE status='published' AND id<>? AND (lower(parent)=lower(?) OR lower(parent)=lower(?)) ORDER BY name COLLATE NOCASE LIMIT 24").bind(c.id, c.id, c.name).all() : null,
+  ]);
+  const vids = vidsR.results || [], ins = insR.results || [];
   // Induk usaha (tautan bila profilnya terbit) dan anak usaha (profil lain yang menunjuk ke perusahaan ini).
-  let parentHtml = "", parentLd = null, subs = [];
+  let parentHtml = "", parentLd = null;
   if (v4 && c.parent) {
-    const p = await env.DB.prepare("SELECT id,name FROM companies WHERE status='published' AND (id=? OR lower(name)=lower(?)) LIMIT 1").bind(c.parent, c.parent).first();
     parentHtml = p ? `<a href="/companies/${encodeURIComponent(p.id)}">${esc(p.name)}</a>` : esc(c.parent);
     parentLd = p ? { "@type": "Organization", name: p.name, url: `${site}/companies/${encodeURIComponent(p.id)}` } : { "@type": "Organization", name: c.parent };
   }
-  if (v4) subs = ((await env.DB.prepare("SELECT * FROM companies WHERE status='published' AND id<>? AND (lower(parent)=lower(?) OR lower(parent)=lower(?)) ORDER BY name COLLATE NOCASE LIMIT 24").bind(c.id, c.id, c.name).all()).results || []).map(mapCompany);
+  const subs = ((subsR && subsR.results) || []).map(mapCompany);
   const sector = SECTOR_BY_SLUG[c.sector];
 
   const facts = [

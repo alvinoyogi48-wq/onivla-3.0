@@ -51,7 +51,8 @@ export async function researchCompany(env, { name, urls, preread = [] }, cols) {
 
   const v = {};
   for (const k of PROFILE_FIELDS) v[k] = typeof j[k] === "string" || typeof j[k] === "number" ? fixBrand(String(j[k])).trim() : Array.isArray(j[k]) ? j[k].join(k === "key_facts" ? "\n" : ", ") : "";
-  const legal = (x) => String(x || "").replace(/\bP\.\s?T\.?(?=\s)/g, "PT").replace(/\bTbk\./g, "Tbk").replace(/\s+/g, " ").trim();
+  const legal = (x) => String(x || "").replace(/\bP\.\s?T\.?(?=\s)/g, "PT").replace(/\bTbk\./g, "Tbk").replace(/\s+/g, " ").trim()
+    .replace(/^[^\p{L}\p{N}]+/u, "").replace(/[\s:;,\-–—]+$/u, "").trim();
   // Nama yang diminta (antrean/form) diutamakan; AI kadang menambah kata ("Eksisting PT …").
   const asked = legal(want), got = legal(v.name);
   v.name = /^PT\s|\bTbk$/.test(asked) || !got || !tokens(got).some((t) => tokens(asked).includes(t)) ? asked : got;

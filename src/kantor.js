@@ -185,6 +185,10 @@ export async function kantorAdmin(request, env, path) {
       readJson(env, QUEUE_KEY, { items: [] }), readJson(env, CHECK_KEY, {}), readJson(env, IDEAS_KEY, { at: null, ideas: [] }), readJson(env, SCRIPTS_KEY, []), readJson(env, "_system/kantor-wa.json", null), readJson(env, "_system/kantor-settings.json", {})]);
     const items = await inbox(env, log, yt, checks);
     const unchecked = items.filter((x) => x.type !== "videos" && (!x.check || x.check.stale)).length;
+    // Ide "profil" yang perusahaannya kini sudah punya profil → tandai "sudah ada" (bukan tugas lagi).
+    for (const it of ideas.ideas || []) {
+      if (it.kind === "profil" && it.status === "baru" && await env.DB.prepare("SELECT 1 FROM companies WHERE status<>'archived' AND (lower(name)=lower(?) OR lower(name) LIKE lower(?) || '%' OR lower(name) LIKE '%' || lower(?))").bind(it.company, it.company, it.company).first()) it.status = "sudah ada";
+    }
     const freshIdeas = (ideas.ideas || []).filter((x) => x.status === "baru");
     const tasks = { perencana: freshIdeas.length, periset: (queue.items || []).filter((x) => x.status === "antre").length, pemeriksa: unchecked };
     return json({ ok: true, data: { inbox: items, log: log.slice(-40).reverse(), report: rep.latest, history: rep.history || [], agents: AGENTS, ai: !!env.AI,

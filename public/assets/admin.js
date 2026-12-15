@@ -729,7 +729,7 @@
 
   // ---------- Ide konten (Perencana) ----------
   const KIND = { video: "Video", artikel: "Artikel", profil: "Profil" };
-  const ISTAT = { baru: "draft", dipakai: "published", diabaikan: "archived" };
+  const ISTAT = { baru: "draft", dipakai: "published", diabaikan: "archived", "sudah ada": "published" };
   function ideasView(box, d) {
     const doc = d.ideas || { ideas: [] };
     const run = h("button", { class: "btn ghost sm", type: "button", text: "Susun ide sekarang" });

@@ -171,6 +171,17 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
       result.imported.push({ id, yt: v.id, title: v.title, company: co ? co.name : "", status: publish ? "published" : "draft", shorts });
     }
 
+    // Deskripsi video yang masih kosong diisi dari YouTube (yang sudah ada tidak ditimpa).
+    result.described = [];
+    for (const v of feed) {
+      const d = cleanDescription(v.description || "");
+      if (!d) continue;
+      const row = await env.DB.prepare("SELECT id FROM videos WHERE instr(url, ?) > 0 AND COALESCE(description,'')='' LIMIT 1").bind(v.id).first();
+      if (!row) continue;
+      await env.DB.prepare("UPDATE videos SET description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(d, row.id).run();
+      result.described.push(row.id);
+    }
+
     // Video impor yang belum bertaut: coba tautkan lagi (mis. profil perusahaannya baru dibuat).
     const auto = new Set([...(state.importedIds || []), ...result.imported.map((x) => x.id)]);
     for (const id of auto) {
@@ -210,6 +221,7 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
   }
   for (const x of result.imported) await logActivity(env, "sosmed", `Video baru masuk Originals: ${x.title}${x.company ? ` (tertaut ke ${x.company})` : " (belum ada profil perusahaan)"}.`, { type: "videos", id: x.id });
   for (const x of result.linked) await logActivity(env, "sosmed", `Video ${x.id} ditautkan ke ${x.company}.`, { type: "videos", id: x.id });
+  if (result.described && result.described.length) await logActivity(env, "sosmed", `Deskripsi diisi dari YouTube: ${result.described.join(", ")}.`);
   state.last = result;
   try { await writeState(env, state); } catch (e) { console.error("youtube-sync state", e); }
   return result;

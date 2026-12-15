@@ -1243,3 +1243,37 @@ test("Riset otomatis: kategori Wikipedia kosong → ambil kategori dari halaman 
     assert.match(d2.error, /HTTP 429/);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("Evaluasi: nama tanpa tanda baca di depan, deskripsi video kosong diisi dari YouTube, ide profil basi", async () => {
+  const realFetch = globalThis.fetch;
+  const page = `<html><head><title>JC&C</title></head><body>${"<p>Jardine Cycle & Carriage adalah perusahaan investasi Singapura.</p>".repeat(8)}</body></html>`;
+  const CH = "UC" + "e".repeat(22);
+  const feed = `<feed><entry><yt:videoId>CCCCCCCCCCC</yt:videoId><title>Astra</title><link rel="alternate" href="https://www.youtube.com/shorts/CCCCCCCCCCC"/><published>2026-12-01T10:00:00+00:00</published><media:group><media:description>Kisah Astra dari 1957.</media:description></media:group></entry>
+    <entry><yt:videoId>DDDDDDDDDDD</yt:videoId><title>BCA</title><link rel="alternate" href="https://www.youtube.com/shorts/DDDDDDDDDDD"/><published>2026-12-02T10:00:00+00:00</published><media:group><media:description>Deskripsi baru.</media:description></media:group></entry></feed>`;
+  globalThis.fetch = async (u) => {
+    u = String(u);
+    if (u === "https://jcc.example/") return new Response(page, { headers: { "content-type": "text/html" } });
+    if (u.startsWith("https://www.youtube.com/feeds/")) return new Response(feed);
+    throw new Error("fetch tak terduga " + u);
+  };
+  const AI = { run: async () => ({ response: { name: ": Jardine Cycle & Carriage Limited", category: "Investasi", description: "Perusahaan investasi Singapura." } }) };
+  try {
+    const env = createEnv({ AI, YT_CHANNEL_ID: CH, YT_AUTO_ARTICLE: "0" });
+    const r = await post(env, "/api/admin/agents/research", { name: "Jardine Cycle & Carriage", urls: ["https://jcc.example/"] });
+    assert.equal(r.status, 201);
+    assert.equal((await j(r)).data.name, "Jardine Cycle & Carriage Limited");
+
+    await post(env, "/api/admin/videos", { id: "astra-v", title: "Astra", url: "https://www.youtube.com/shorts/CCCCCCCCCCC", description: "", status: "published" });
+    await post(env, "/api/admin/videos", { id: "bca-v", title: "BCA", url: "https://www.youtube.com/shorts/DDDDDDDDDDD", description: "Ditulis manual.", status: "published" });
+    const s = (await j(await post(env, "/api/admin/youtube/sync", {}))).data;
+    assert.deepEqual(s.described, ["astra-v"]);
+    const vids = (await j(await call(env, "/api/admin/videos", { headers: bearer }))).data;
+    assert.equal(vids.find((v) => v.id === "astra-v").description, "Kisah Astra dari 1957.");
+    assert.equal(vids.find((v) => v.id === "bca-v").description, "Ditulis manual.", "tidak menimpa");
+
+    await env.MEDIA.put("_system/kantor-ideas.json", JSON.stringify({ at: new Date().toISOString(), ideas: [{ id: "1", kind: "profil", company: "Jardine Cycle & Carriage", status: "baru" }, { id: "2", kind: "profil", company: "Grup Lain", status: "baru" }] }));
+    const k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.deepEqual(k.ideas.ideas.map((x) => x.status), ["sudah ada", "baru"]);
+    assert.equal(k.desks[0].tasks, 1);
+  } finally { globalThis.fetch = realFetch; }
+});
