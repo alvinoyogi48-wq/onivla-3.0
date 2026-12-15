@@ -27,7 +27,7 @@ import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js"
 import { recordHit, adminStats, hasStats } from "./src/stats.js";
 import { researchCompany, socialCopy } from "./src/agents.js";
 import { kantorAdmin, buildReport, isWeeklySlot } from "./src/kantor.js";
-import { plannerAdmin, buildIdeas, autoQueue } from "./src/planner.js";
+import { plannerAdmin, buildIdeas, autoQueue, refreshWikiSnapshot } from "./src/planner.js";
 import { whatsappAdmin, sendWeeklyWhatsApp, waConfigured } from "./src/notify.js";
 import { siteOpsAdmin, backupDatabase, isMonthlySlot, serveGoogleVerification } from "./src/siteops.js";
 import { factCheck, factCheckPending } from "./src/factcheck.js";
@@ -35,7 +35,7 @@ import { queueEdit, runResearchQueue } from "./src/agents.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.3";
+const VERSION = "4.0.4";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -512,6 +512,8 @@ export default {
     ctx.waitUntil((async () => {
       const at = event.scheduledTime || Date.now();
       const r = await syncYouTube(env, { trigger: "cron" });
+      // Perencana: pantau pembaca Wikipedia perusahaan BEI sedikit demi sedikit (2 permintaan per jam).
+      try { await refreshWikiSnapshot(env, { now: at }); } catch (e) { console.error("pantauan wikipedia", e); }
       // Pemeriksa fakta: 1 draft per jam (yang belum dicek / berubah sejak dicek).
       try { await factCheckPending(env, { max: 1 }); } catch (e) { console.error("cek fakta", e); }
       // Perencana: laporan mingguan + ide konten + isi antrean Periset, Senin 08.17 WIB. Periset: Senin 09.17 WIB (2 nama dari antrean).

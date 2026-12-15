@@ -800,14 +800,14 @@
     };
     const list = (doc.ideas || []).slice().sort((a, b) => (a.status === "baru" ? 0 : 1) - (b.status === "baru" ? 0 : 1));
     box.replaceChildren(...[h("h3", { text: "Ide konten minggu ini" }),
-      h("p", { class: "muted small", text: doc.at ? `Disusun Perencana ${ago(doc.at)} · ${doc.by === "ai" ? "judul diusulkan AI dari profil bersumber" : "judul bawaan"} · otomatis tiap Senin 08.17 WIB` : "Belum ada ide. Perencana menyusunnya tiap Senin 08.17 WIB dari views YouTube, halaman situs yang paling dibuka, profil yang belum punya video/artikel, dan jumlah pembaca di Wikipedia." }),
+      h("p", { class: "muted small", text: doc.at ? `Disusun Perencana ${ago(doc.at)} dari Wikipedia${doc.source && doc.source.tracked ? ` (${doc.source.tracked} perusahaan BEI dipantau)` : ""} · ${doc.by === "ai" ? "judul diusulkan AI dari profil bersumber" : "judul bawaan"} · otomatis tiap Senin 08.17 WIB. Perusahaan yang sudah punya video dilewati.` : "Belum ada ide. Perencana menyusunnya tiap Senin 08.17 WIB dari perusahaan BEI yang ramai dibaca dan yang pembacanya melonjak di Wikipedia." }),
       list.length ? h("div", { class: "cat-list" }, ...list.map((it) => h("div", { class: "cat-row idea-row" + (it.status === "baru" ? "" : " done") },
-        h("div", {}, h("span", { class: "tag-type", text: KIND[it.kind] || it.kind }), " ", h("b", { text: it.title }), " ", it.status !== "baru" ? h("span", { class: "badge " + ISTAT[it.status], text: it.status }) : null,
+        h("div", {}, it.trend ? h("span", { class: "tag-type trend-" + it.trend, text: it.trend === "melonjak" ? "Melonjak" : "Ramai" }) : null, it.trend ? " " : null, h("span", { class: "tag-type", text: KIND[it.kind] || it.kind }), " ", h("b", { text: it.title }), " ", it.status !== "baru" ? h("span", { class: "badge " + ISTAT[it.status], text: it.status }) : null,
           h("p", { class: "small", text: it.company }),
           it.angle ? h("p", { class: "small", text: it.angle }) : null,
           h("p", { class: "muted small", text: "Alasan: " + it.reason })),
         h("div", { class: "acts" }, ...(it.status === "baru" ? [main(it), act(it, "abaikan", "Abaikan", "Ide diabaikan.")] : it.status === "diabaikan" ? [act(it, "kembalikan", "Kembalikan", "Ide dikembalikan.")] : [])))))
-        : doc.at ? h("p", { class: "muted small", text: "Tidak ada ide baru: semua profil sudah punya video dan artikel. Tambahkan perusahaan lewat antrean Periset." }) : null,
+        : doc.at ? h("p", { class: "muted small", text: doc.source && doc.source.error ? `Data Wikipedia belum terbaca: ${doc.source.error}. Pantauan dicoba lagi tiap jam.` : "Belum ada ide: data Wikipedia masih dikumpulkan (bertahap tiap jam). Coba Susun ide sekarang lagi nanti." }) : null,
       h("div", { class: "toolbar" }, run)].filter(Boolean));
   }
 

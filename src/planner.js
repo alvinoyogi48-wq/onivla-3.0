@@ -1,6 +1,6 @@
 // Kantor AI — Perencana (ide konten mingguan) dan Penulis (naskah Shorts/TikTok).
-// Ide disusun dari data nyata: views YouTube (feed publik), halaman situs yang paling dibuka,
-// profil yang belum punya video/artikel, dan jumlah pembaca halamannya di Wikipedia.
+// Ide disusun dari data luar yang nyata: perusahaan BEI yang ramai dibaca dan yang pembacanya melonjak
+// di Wikipedia Indonesia (dikumpulkan bertahap tiap jam). Perusahaan yang sudah punya video dilewati.
 // Alasan tiap ide ditulis deterministik dari data; AI hanya mengusulkan judul/sudut cerita.
 // Naskah hanya teks dan hanya memakai isi profil bersumber. Tidak ada yang terbit otomatis.
 import { json, fail, cleanText } from "./util.js";
@@ -41,55 +41,54 @@ export async function wikiViews(title, now = Date.now()) {
   } catch { return null; }
 }
 
-/** Kandidat ide + alasan (deterministik). */
-export async function ideaCandidates(env, now = Date.now()) {
-  const cos = (await env.DB.prepare("SELECT id, name, category, description, story, key_facts, sources FROM companies WHERE status='published'").all()).results || [];
-  const vids = (await env.DB.prepare("SELECT id, title, company, url FROM videos WHERE status='published'").all()).results || [];
-  const arts = (await env.DB.prepare("SELECT company FROM insights WHERE status IN ('published','draft')").all()).results || [];
-  const yt = await readJson(env, YT_KEY, {});
-  const feed = Array.isArray(yt.feed) ? yt.feed.filter((v) => Number.isFinite(v.views)) : [];
-  let pages = [];
-  if (await hasStats(env)) {
-    pages = ((await env.DB.prepare("SELECT path, SUM(views) AS v FROM page_views WHERE day >= ? GROUP BY path ORDER BY v DESC LIMIT 20").bind(wibDay(6, now)).all()).results || [])
-      .map((r) => ({ path: r.path, views: Number(r.v) || 0 }));
+/** Kandidat ide + alasan (deterministik). Sumbernya HANYA dari luar: perusahaan BEI yang ramai dibaca
+ * dan yang pembacanya melonjak di Wikipedia Indonesia. Perusahaan yang sudah punya video di OnivLa dilewati. */
+export async function ideaCandidates(env, now = Date.now(), info = {}) {
+  let snap = await readJson(env, SNAP_KEY, null);
+  if (!snap || Object.keys(snap.items || {}).length < 30) snap = await refreshWikiSnapshot(env, { now, pages: 8 });
+  Object.assign(info, { category: snap.category || "", tracked: Object.keys(snap.items || {}).length, error: snap.error || "" });
+  const cos = (await env.DB.prepare("SELECT id, name, status, description, story, key_facts, sources FROM companies").all()).results || [];
+  const vids = (await env.DB.prepare("SELECT title, company FROM videos").all()).results || [];
+  const queue = ((await readJson(env, "_system/kantor-queue.json", { items: [] })).items || []).map((x) => low(x.name));
+  const profileOf = (title, name) => {
+    const t = tokens(name);
+    return cos.find((c) => low(wikiTitle(c.sources).replace(/_/g, " ")) === low(title))
+      || (t.length ? cos.find((c) => { const ct = tokens(c.name); return t.every((w) => ct.includes(w)); }) : null) || null;
+  };
+  const pool = [];
+  for (const [title, v] of Object.entries(snap.items || {})) {
+    const name = title.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    if (!name || !(v.d30 > 0)) continue;
+    const co = profileOf(title, name);
+    if (co && co.status !== "published") continue; // draft sedang diperiksa / diarsipkan (ditolak)
+    const t = tokens(co ? co.name : name);
+    const hasVideo = vids.some((x) => (co && low(x.company) === low(co.name)) || (t.length && t.every((w) => tokens(x.title).includes(w))));
+    if (hasVideo) continue; // jangan ambil ide dari konten yang sudah diunggah
+    if (!co && queue.includes(low(name))) continue; // sudah antre di Periset
+    pool.push({ title, name, co, ...v, ratio: v.base > 0 ? v.d7 / v.base : 0 });
   }
-  const reads = new Map(await Promise.all(cos.slice(0, 12).map(async (c) => [c.id, await wikiViews(wikiTitle(c.sources), now)])));
-
-  const out = [];
-  for (const c of cos) {
-    const myVids = vids.filter((v) => low(v.company) === low(c.name));
-    const hasArt = arts.some((a) => low(a.company) === low(c.name));
-    const reasons = [], signals = {};
-    let score = 0, kind = null, video = null;
-    const page = pages.find((p) => p.path === `/companies/${c.id}`);
-    if (page) { signals.site_views = page.views; reasons.push(`Profilnya dibuka ${fmt(page.views)} kali di situs dalam 7 hari`); score += page.views; }
-    const wv = reads.get(c.id);
-    if (Number.isFinite(wv) && wv > 0) { signals.wiki_views = wv; reasons.push(`Halaman Wikipedia-nya dibaca ${fmt(wv)} kali dalam 30 hari terakhir`); score += wv / 100; }
-    if (!myVids.length) {
-      kind = "video"; score += 50; reasons.unshift("Profil sudah terbit tetapi belum ada videonya");
-    } else {
-      const top = myVids.map((v) => ({ v, f: feed.find((x) => String(v.url || "").includes(x.id)) })).filter((x) => x.f).sort((a, b) => b.f.views - a.f.views)[0];
-      if (top) { signals.yt_views = top.f.views; score += top.f.views / 20; }
-      if (!hasArt) { kind = "artikel"; video = myVids[0].id; score += 30; reasons.unshift(`Sudah ada video "${myVids[0].title}" tetapi belum ada artikelnya`); }
-      else if (top && top.f.views === Math.max(...feed.map((x) => x.views))) {
-        kind = "video"; reasons.unshift(`Video "${top.f.title}" paling banyak ditonton (${fmt(top.f.views)} views), cocok dibuat lanjutannya`);
-      }
-    }
-    if (!kind) continue;
-    out.push({ kind, company: c.name, company_id: c.id, video, reason: reasons.join(". ") + ".", signals, score, material: [c.description, c.story, c.key_facts].map((x) => cleanText(x, 1500)).filter(Boolean).join("\n") });
-  }
-  // Perusahaan yang disebut sebagai induk usaha tetapi belum punya profil.
-  const queue = (await readJson(env, "_system/kantor-queue.json", { items: [] })).items || [];
-  for (const s of await suggestions(env, queue)) out.push({ kind: "profil", company: s.name, company_id: "", video: null, reason: `Disebut sebagai induk usaha di profil OnivLa tetapi belum punya profil sendiri.`, signals: {}, score: 10, material: "" });
-  return out.sort((a, b) => b.score - a.score || a.company.localeCompare(b.company));
+  const pick = (x, trend) => {
+    const surge = trend === "melonjak";
+    const reason = surge
+      ? `Pembaca Wikipedia-nya melonjak: ${fmt(x.d7)} kali dalam 7 hari, ${x.ratio.toFixed(1).replace(".", ",")}× rata-rata mingguan 4 minggu sebelumnya`
+      : `Termasuk perusahaan BEI paling ramai dibaca di Wikipedia: ${fmt(x.d30)} kali dalam 30 hari`;
+    return { kind: x.co ? "video" : "profil", trend, company: x.co ? x.co.name : x.name, company_id: x.co ? x.co.id : "", video: null,
+      reason: `${reason}. ${x.co ? "Profil sudah terbit, belum ada videonya." : "Belum ada profil di OnivLa."}`,
+      signals: { wiki_7d: x.d7, wiki_30d: x.d30, ...(surge ? { ratio: Math.round(x.ratio * 10) / 10 } : {}) },
+      material: x.co ? [x.co.description, x.co.story, x.co.key_facts].map((m) => cleanText(m, 1500)).filter(Boolean).join("\n") : "" };
+  };
+  const surging = pool.filter((x) => x.d7 >= 300 && x.base >= 30 && x.ratio >= 2).sort((a, b) => b.ratio - a.ratio).slice(0, 2);
+  const busy = pool.filter((x) => !surging.includes(x)).sort((a, b) => b.d30 - a.d30).slice(0, MAX_IDEAS - surging.length);
+  return [...surging.map((x) => pick(x, "melonjak")), ...busy.map((x) => pick(x, "ramai"))];
 }
 
-const DEFAULT_TITLE = { video: (c) => `Kisah ${c}`, artikel: (c) => `Artikel: kisah ${c}`, profil: (c) => `Profil ${c}` };
+const DEFAULT_TITLE = { video: (c) => `Kisah ${c}`, artikel: (c) => `Artikel: kisah ${c}`, profil: (c) => `Kisah ${c}` };
 
 /** Perencana: susun ide konten minggu ini. Ide lama yang dipakai/diabaikan tetap tersimpan. */
 export async function buildIdeas(env, { trigger = "admin", now = Date.now() } = {}) {
-  const cands = (await ideaCandidates(env, now)).slice(0, MAX_IDEAS);
-  const ideas = cands.map((c, i) => ({ id: `${ymd(now)}-${i + 1}`, kind: c.kind, company: c.company, company_id: c.company_id, video: c.video,
+  const info = {};
+  const cands = (await ideaCandidates(env, now, info)).slice(0, MAX_IDEAS);
+  const ideas = cands.map((c, i) => ({ id: `${ymd(now)}-${i + 1}`, kind: c.kind, trend: c.trend, company: c.company, company_id: c.company_id, video: c.video,
     title: DEFAULT_TITLE[c.kind](c.company), angle: "", reason: c.reason, signals: c.signals, status: "baru" }));
   let by = "aturan";
   const forAi = cands.map((c, i) => ({ c, i })).filter((x) => x.c.kind === "video" && x.c.material);
@@ -111,9 +110,9 @@ Jawab JSON {"ideas":[{"no":1,"title":"","angle":""}]}.`,
     } catch (e) { console.warn("perencana ide", e && e.message); }
   }
   const prev = await readJson(env, IDEAS_KEY, { at: null, ideas: [], history: [] });
-  const doc = { at: new Date(now).toISOString(), trigger, by, ideas, history: [...(prev.history || []), ...(prev.ideas || []).filter((x) => x.status !== "baru")].slice(-30) };
+  const doc = { at: new Date(now).toISOString(), trigger, by, ideas, source: info, history: [...(prev.history || []), ...(prev.ideas || []).filter((x) => x.status !== "baru")].slice(-30) };
   await writeJson(env, IDEAS_KEY, doc);
-  await logActivity(env, "perencana", ideas.length ? `${ideas.length} ide konten disusun: ${ideas.map((x) => x.company).join(", ")}.` : "Belum ada ide baru: semua profil sudah punya video dan artikel.");
+  await logActivity(env, "perencana", ideas.length ? `${ideas.length} ide konten dari Wikipedia: ${ideas.map((x) => `${x.company} (${x.trend})`).join(", ")}.` : `Belum ada ide: data Wikipedia belum terkumpul${info.error ? ` (${info.error})` : ""}.`);
   return doc;
 }
 
@@ -226,6 +225,55 @@ export async function trendingCompanies(now = Date.now(), { pages = 3, diag = {}
     Object.assign(diag, { category: cat, members: r.members, with_views: [...r.views.values()].filter((v) => v > 0).length });
     return [...r.views].map(([title, v]) => ({ title, views: v })).filter((x) => x.views > 0).sort((a, b) => b.views - a.views);
   } catch (e) { diag.error = String(e && e.message || e).slice(0, 160); return []; }
+}
+
+// ---------- Pantauan Wikipedia: perusahaan BEI, dikumpulkan bertahap (2 halaman API per jam) ----------
+export const SNAP_KEY = "_system/wiki-listed.json";
+
+/** Ringkas pageviews harian (maks. 60 hari) → pembaca 7 hari, 30 hari, dan rata-rata mingguan 4 minggu sebelumnya. */
+export function viewStats(pv) {
+  const vals = Object.entries(pv || {}).filter(([, n]) => n !== null && n !== undefined).sort(([a], [b]) => a.localeCompare(b)).map(([, n]) => Number(n) || 0);
+  const sum = (a) => a.reduce((n, x) => n + x, 0);
+  const d7 = sum(vals.slice(-7)), prev = vals.slice(-35, -7);
+  return { d7, d30: sum(vals.slice(-30)), base: prev.length >= 14 ? Math.round(sum(prev) / prev.length * 7) : 0 };
+}
+
+async function wikiApi(params) {
+  const r = await fetch(`https://id.wikipedia.org/w/api.php?${new URLSearchParams({ format: "json", formatversion: "2", origin: "*", ...params })}`, { headers: { "user-agent": WIKI_UA, accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`Wikipedia HTTP ${r.status}`);
+  const j = await r.json();
+  if (j.error) throw new Error(`Wikipedia: ${j.error.info || j.error.code}`);
+  return j;
+}
+
+/** Lanjutkan pemindaian kategori perusahaan BEI dari posisi terakhir; simpan pembaca 7/30 hari tiap perusahaan. */
+export async function refreshWikiSnapshot(env, { now = Date.now(), pages = 2 } = {}) {
+  const snap = await readJson(env, SNAP_KEY, { category: "", cont: null, pass: 0, items: {} });
+  snap.items = snap.items || {};
+  try {
+    if (!snap.category) {
+      const cos = (await env.DB.prepare("SELECT sources FROM companies").all()).results || [];
+      const diag = {};
+      await trendingCompanies(now, { pages: 1, diag, seeds: cos.map((c) => wikiTitle(c.sources)).filter(Boolean) });
+      if (!diag.members) throw new Error(diag.error || "kategori perusahaan BEI tidak ditemukan");
+      snap.category = diag.category;
+    }
+    for (let i = 0; i < pages; i++) {
+      const j = await wikiApi({ action: "query", generator: "categorymembers", gcmtitle: snap.category, gcmtype: "page", gcmlimit: "50", prop: "pageviews", pvipdays: "60", ...(snap.cont || {}) });
+      for (const p of j?.query?.pages || []) {
+        if (!p || !p.title || !p.pageviews) continue;
+        snap.items[p.title] = { ...viewStats(p.pageviews), at: new Date(now).toISOString().slice(0, 10) };
+      }
+      snap.cont = j.continue || null;
+      if (!snap.cont) { snap.pass = (snap.pass || 0) + 1; snap.passed_at = new Date(now).toISOString(); break; }
+    }
+    const old = new Date(now - 21 * 86400e3).toISOString().slice(0, 10);
+    for (const [t, v] of Object.entries(snap.items)) if (v.at < old) delete snap.items[t];
+    snap.error = "";
+  } catch (e) { snap.error = String(e && e.message || e).slice(0, 160); }
+  snap.at = new Date(now).toISOString();
+  await writeJson(env, SNAP_KEY, snap);
+  return snap;
 }
 
 /** Isi antrean Periset otomatis (maks. `max`): induk usaha tanpa profil dan perusahaan BEI yang ramai dibaca, bergantian. */

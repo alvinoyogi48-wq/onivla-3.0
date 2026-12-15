@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.3"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.4"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1041,12 +1041,8 @@ test("Kantor tahap 3: 5 meja, ide konten Perencana, naskah Shorts Penulis", asyn
   assert.equal(wikiTitle(JSON.stringify([{ url: "https://bca.co.id" }, { url: "https://id.wikipedia.org/wiki/Bank_Central_Asia" }])), "Bank_Central_Asia");
 
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (u) => {
-    u = String(u);
-    if (u.includes("/pageviews/per-article/id.wikipedia.org/all-access/user/Bank_Central_Asia/")) return Response.json({ items: [{ views: 700 }, { views: 500 }] });
-    throw new Error("fetch tak terduga " + u);
-  };
-  let ideaReply = { ideas: [{ no: 1, title: "Bank yang bangkit setelah krisis", angle: "Cerita BCA berdiri 1957 dan bertahan." }] };
+  globalThis.fetch = async (u) => { throw new Error("fetch tak terduga " + u); }; // data Wikipedia diambil dari pantauan yang tersimpan
+  let ideaReply = { ideas: [{ no: 2, title: "Bank yang bangkit setelah krisis", angle: "Cerita BCA berdiri 1957 dan bertahan." }] };
   let scriptReply = { title: "Rahasia BCA", hook: "Tahu nggak, BCA berdiri tahun 1957?", points: ["- BCA berdiri 1957.", "Kini melayani 40 juta nasabah."], closing: "Ikuti kisah lainnya.", onscreen: ["Berdiri 1957", "Bertahan"], caption: "Kisah BCA." };
   const AI = { run: async (m, input) => {
     const sys = input.messages[0].content;
@@ -1062,19 +1058,31 @@ test("Kantor tahap 3: 5 meja, ide konten Perencana, naskah Shorts Penulis", asyn
     await post(env, "/api/admin/videos", { id: "gojek-v", title: "Gojek", company: "Gojek", url: "https://www.youtube.com/watch?v=BBBBBBBBBBB", status: "published" });
     assert.equal((await call(env, "/api/admin/kantor/ideas", { method: "POST" })).status, 401);
     await post(env, "/api/admin/companies", { id: "lama", name: "Draft Ditolak", category: "X", description: "d", parent: "Induk Dari Arsip", status: "archived" });
+    // pantauan Wikipedia (dikumpulkan cron tiap jam)
+    const items = { "Bank Central Asia": { d7: 900, d30: 5000, base: 1000, at: "2026-12-14" }, "Gojek": { d7: 800, d30: 9000, base: 900, at: "2026-12-14" },
+      "Draft Ditolak": { d7: 50, d30: 8000, base: 10, at: "2026-12-14" }, "Unilever Indonesia (perusahaan)": { d7: 1200, d30: 2000, base: 200, at: "2026-12-14" },
+      "Grup Antre": { d7: 10, d30: 7000, base: 10, at: "2026-12-14" } };
+    for (let i = 0; i < 30; i++) items[`Perusahaan Kecil ${i}`] = { d7: 1, d30: 10 + i, base: 1, at: "2026-12-14" };
+    await env.MEDIA.put("_system/wiki-listed.json", JSON.stringify({ category: "Kategori:Perusahaan yang terdaftar di Bursa Efek Indonesia", items }));
+    await env.MEDIA.put("_system/kantor-queue.json", JSON.stringify({ items: [{ name: "Grup Antre", status: "antre" }] }));
 
     const doc = (await j(await post(env, "/api/admin/kantor/ideas", {}))).data;
     const by = Object.fromEntries(doc.ideas.map((x) => [x.company, x]));
-    assert.equal(by["PT Bank Central Asia Tbk"].kind, "video");
-    assert.match(by["PT Bank Central Asia Tbk"].reason, /belum ada videonya.*Wikipedia-nya dibaca 1\.200 kali/);
+    assert.equal(doc.ideas.length, 5);
+    assert.deepEqual([doc.ideas[0].company, doc.ideas[0].trend, doc.ideas[0].kind], ["Unilever Indonesia", "melonjak", "profil"], "lonjakan dulu");
+    assert.match(doc.ideas[0].reason, /melonjak: 1\.200 kali dalam 7 hari, 6,0×.*Belum ada profil/);
+    assert.deepEqual([by["PT Bank Central Asia Tbk"].kind, by["PT Bank Central Asia Tbk"].trend, by["PT Bank Central Asia Tbk"].company_id], ["video", "ramai", "bca"]);
+    assert.match(by["PT Bank Central Asia Tbk"].reason, /5\.000 kali dalam 30 hari.*belum ada videonya/);
     assert.equal(by["PT Bank Central Asia Tbk"].title, "Bank yang bangkit setelah krisis", "judul AI tanpa angka karangan dipakai");
-    assert.deepEqual([by.Gojek.kind, by.Gojek.video], ["artikel", "gojek-v"]);
-    assert.equal(by["Grup Djarum"].kind, "profil");
-    assert.equal(by["Induk Dari Arsip"], undefined, "induk usaha dari profil yang diarsipkan tidak diusulkan");
-    assert.equal(doc.ideas[0].company, "PT Bank Central Asia Tbk", "skor tertinggi dulu");
+    assert.equal(by.Gojek, undefined, "sudah punya video → tidak dijadikan ide");
+    assert.equal(by["Draft Ditolak"], undefined, "profil diarsipkan dilewati");
+    assert.equal(by["Grup Antre"], undefined, "sudah antre di Periset");
+    assert.equal(by["Grup Djarum"], undefined, "tidak ada lagi ide dari isi situs sendiri");
+    assert.ok(!doc.ideas.some((x) => x.kind === "artikel"));
+    assert.equal(doc.source.tracked, 35);
 
     // angka karangan di judul AI → judul bawaan
-    ideaReply = { ideas: [{ no: 1, title: "BCA untung 99 triliun", angle: "x" }] };
+    ideaReply = { ideas: [{ no: 2, title: "BCA untung 99 triliun", angle: "x" }] };
     const doc2 = (await j(await post(env, "/api/admin/kantor/ideas", {}))).data;
     assert.equal(doc2.ideas.find((x) => x.company.includes("Central")).title, "Kisah PT Bank Central Asia Tbk");
 
@@ -1082,8 +1090,8 @@ test("Kantor tahap 3: 5 meja, ide konten Perencana, naskah Shorts Penulis", asyn
     const dj = doc2.ideas.find((x) => x.kind === "profil");
     assert.equal((await j(await post(env, "/api/admin/kantor/idea", { id: dj.id, action: "riset" }))).data.status, "dipakai");
     let k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
-    assert.equal(k.queue[0].name, "Grup Djarum", "masuk antrean Periset");
-    const gj = doc2.ideas.find((x) => x.kind === "artikel");
+    assert.ok(k.queue.some((x) => x.name === "Unilever Indonesia"), "masuk antrean Periset");
+    const gj = doc2.ideas.find((x) => x.kind === "profil" && x.id !== dj.id);
     assert.equal((await j(await post(env, "/api/admin/kantor/idea", { id: gj.id, action: "abaikan" }))).data.status, "diabaikan");
     assert.equal((await post(env, "/api/admin/kantor/idea", { id: "tidak-ada", action: "abaikan" })).status, 404);
     assert.equal((await post(env, "/api/admin/kantor/idea", { id: gj.id, action: "hapus" })).status, 400);
@@ -1135,11 +1143,14 @@ test("Kantor: laporan mingguan ke WhatsApp lewat CallMeBot (secret tidak bocor)"
 
     // cron Senin 08.17 WIB: laporan → ide → WhatsApp
     await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Perbankan", description: "d", sources: SRC, status: "published" });
+    const snapItems = { "Bank Central Asia": { d7: 900, d30: 5000, base: 1000, at: "2026-12-13" } };
+    for (let i = 0; i < 30; i++) snapItems[`Perusahaan Kecil ${i}`] = { d7: 1, d30: 10 + i, base: 1, at: "2026-12-13" };
+    await env.MEDIA.put("_system/wiki-listed.json", JSON.stringify({ category: "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia", items: snapItems }));
     const jobs = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-14T01:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs[0];
     const msg = sent.at(-1).searchParams.get("text");
     assert.match(msg, /\*Laporan mingguan OnivLa\*/);
     assert.match(msg, /Terbit: 1 profil, 0 video, 0 artikel/);
-    assert.match(msg, /Ide konten baru: 1 \(PT Bank Central Asia Tbk\)/);
+    assert.match(msg, /Ide konten baru: 5 \(PT Bank Central Asia Tbk, /);
     assert.match(msg, /\*Saran Giman\*\n1\. /);
     assert.match(msg, /Buka Kantor AI: https:\/\/contoh\.example\/admin/);
     k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
@@ -1168,7 +1179,8 @@ test("Riset otomatis: Giman mengisi antrean Periset tiap Senin (induk usaha + BE
   globalThis.fetch = async (u) => {
     u = String(u);
     if (u.startsWith("https://id.wikipedia.org/w/api.php") && u.includes("generator=categorymembers")) {
-      const url = new URL(u); wikiCalls.push(url);
+      const url = new URL(u); if (url.searchParams.get("pvipdays") === "60") return Response.json({ query: { pages: [] } }); // pantauan per jam
+      wikiCalls.push(url);
       if (url.searchParams.get("gcmtitle") !== "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia") return Response.json({ query: { pages: [] } });
       if (!url.searchParams.get("gcmcontinue")) return Response.json({ continue: { gcmcontinue: "page|X", continue: "gcmcontinue||" }, query: { pages: [
         { title: "Bank Central Asia", pageviews: { "2026-12-01": 900, "2026-12-02": null } },
@@ -1184,6 +1196,8 @@ test("Riset otomatis: Giman mengisi antrean Periset tiap Senin (induk usaha + BE
     const wiki = JSON.stringify([{ title: "Wikipedia", url: "https://id.wikipedia.org/wiki/Bank_Central_Asia" }]);
     await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Perbankan", description: "d", sources: wiki, parent: "PT Dwimuria Investama Andalan", status: "published" });
     await post(env, "/api/admin/companies", { id: "dl", name: "PT Ditolak Lama Tbk", category: "X", description: "d", parent: "Grup Arsip", status: "archived" });
+    const snapItems = {}; for (let i = 0; i < 30; i++) snapItems[`Perusahaan Kecil ${i}`] = { d7: 1, d30: 10 + i, base: 1, at: "2026-12-13" };
+    await env.MEDIA.put("_system/wiki-listed.json", JSON.stringify({ category: "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia", items: snapItems }));
     let k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
     assert.equal(k.settings.auto_research, true, "menyala bawaan");
 
@@ -1318,4 +1332,38 @@ test("Cadangan database ke R2 (manual + bulanan) dan verifikasi Google Search Co
   assert.equal(v.status, 200); assert.equal(await v.text(), "google-site-verification: google1234abcd5678ef90.html");
   assert.equal((await call(env, "/googleffffffffffffffff.html")).status, 404, "kode lain tidak dijawab");
   assert.match(await (await call(env, "/robots.txt")).text(), /Sitemap: .*\/sitemap\.xml/);
+});
+
+test("Ide ramai & melonjak: pantauan Wikipedia bertahap tiap jam (lanjut dari posisi terakhir)", async () => {
+  const { viewStats, refreshWikiSnapshot, SNAP_KEY } = await import("../src/planner.js");
+  // 35 hari: 28 hari pertama 10/hari, 7 hari terakhir 100/hari; hari ini belum ada (null)
+  const pv = {}; for (let i = 0; i < 35; i++) pv[`2026-11-${String(i + 1).padStart(2, "0")}`] = i < 28 ? 10 : 100;
+  pv["2026-12-31"] = null;
+  assert.deepEqual(viewStats(pv), { d7: 700, d30: 23 * 10 + 700, base: 70 });
+  assert.deepEqual(viewStats({ a: 5 }), { d7: 5, d30: 5, base: 0 }, "riwayat pendek → tanpa pembanding");
+
+  const realFetch = globalThis.fetch; const calls = [];
+  globalThis.fetch = async (u) => {
+    const url = new URL(String(u)); calls.push(url);
+    if (url.searchParams.get("pvipdays") === "30") return Response.json({ query: { pages: [{ title: "A", pageviews: { x: 1 } }] } }); // penemuan kategori
+    const c = url.searchParams.get("gcmcontinue");
+    if (!c) return Response.json({ continue: { gcmcontinue: "p2", continue: "gcmcontinue||" }, query: { pages: [{ title: "Astra International", pageviews: pv }] } });
+    if (c === "p2") return Response.json({ continue: { gcmcontinue: "p3", continue: "gcmcontinue||" }, query: { pages: [{ title: "Bank Mandiri", pageviews: { a: 3 } }] } });
+    return Response.json({ query: { pages: [{ title: "Telkom Indonesia", pageviews: { a: 4 } }, { title: "Tanpa Data" }] } });
+  };
+  try {
+    const env = createEnv();
+    let s = await refreshWikiSnapshot(env, { now: Date.parse("2026-12-15T05:17:00Z") });
+    assert.equal(s.category, "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia");
+    assert.deepEqual(Object.keys(s.items), ["Astra International", "Bank Mandiri"]);
+    assert.deepEqual(s.cont, { gcmcontinue: "p3", continue: "gcmcontinue||" }); assert.equal(s.pass || 0, 0);
+    s = await refreshWikiSnapshot(env, { now: Date.parse("2026-12-15T06:17:00Z") });
+    assert.deepEqual([Object.keys(s.items).length, s.cont, s.pass], [3, null, 1], "satu putaran selesai, mulai lagi dari awal jam berikutnya");
+    assert.equal(calls.filter((u) => u.searchParams.get("pvipdays") === "30").length, 1, "kategori dicari sekali saja");
+    // data lebih dari 21 hari dibuang; galat dicatat tanpa menghapus data
+    globalThis.fetch = async () => new Response("x", { status: 503 });
+    s = await refreshWikiSnapshot(env, { now: Date.parse("2027-01-20T05:17:00Z") });
+    assert.match(s.error, /HTTP 503/);
+    assert.equal(Object.keys(JSON.parse(await new Response((await env.MEDIA.get(SNAP_KEY)).body).text()).items).length, 3);
+  } finally { globalThis.fetch = realFetch; }
 });
