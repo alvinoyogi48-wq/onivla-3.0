@@ -204,3 +204,17 @@ Periksa juga secara manual:
 3. Buka admin → tab **Kantor** → Laporan mingguan → **Kirim pesan uji**.
 
 Laporan dikirim otomatis tiap Senin 08.17 WIB. Nomor dan kunci tidak disimpan di kode/GitHub; secret tetap ada walau situs di-deploy ulang.
+
+## Cadangan database (otomatis)
+
+- Tiap tanggal 1 pukul 09.17 WIB, seluruh isi database D1 disalin ke R2 `_system/backups/db-<tanggal>.json` (pribadi, tidak bisa dibuka publik).
+- Admin → Ringkasan → **Cadangan database**: tombol **Buat cadangan sekarang** dan tautan unduh tiap cadangan.
+- Cadangan hanya membaca database; tidak ada data yang dihapus atau diubah. Tabel percobaan login tidak ikut dicadangkan.
+- Pemulihan tidak otomatis (sengaja, agar data tidak tertimpa). Jika perlu, kirim file cadangan ke pengembang untuk dipulihkan dengan aman. Cloudflare D1 juga menyimpan riwayat 30 hari (Time Travel).
+
+## Google Search Console
+
+1. Buka search.google.com/search-console → **Awalan URL** → isi alamat situs (diakhiri `/`).
+2. Pilih metode **File HTML**, salin nama filenya (`google….html`).
+3. Admin → Ringkasan → **Google Search Console** → tempel nama file → **Simpan**.
+4. Kembali ke Google → **Verifikasi**. Setelah berhasil, menu **Sitemap** → kirim `sitemap.xml`.

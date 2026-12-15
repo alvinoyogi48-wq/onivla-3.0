@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.2"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.3"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1276,4 +1276,46 @@ test("Evaluasi: nama tanpa tanda baca di depan, deskripsi video kosong diisi dar
     assert.deepEqual(k.ideas.ideas.map((x) => x.status), ["sudah ada", "baru"]);
     assert.equal(k.desks[0].tasks, 1);
   } finally { globalThis.fetch = realFetch; }
+});
+
+test("Cadangan database ke R2 (manual + bulanan) dan verifikasi Google Search Console", async () => {
+  const worker = (await import("../worker.js")).default;
+  const env = createEnv();
+  const before = (await j(await call(env, "/api/companies"))).data.length;
+  assert.equal((await call(env, "/api/admin/backup")).status, 401, "tanpa login ditolak");
+  assert.deepEqual((await j(await call(env, "/api/admin/backup", { headers: bearer }))).data.items, []);
+  const made = await j(await post(env, "/api/admin/backup", {}));
+  assert.ok(made.ok && /^db-[0-9-]+\.json$/.test(made.data.name));
+  assert.ok("companies" in made.data.counts && "videos" in made.data.counts && !("auth_attempts" in made.data.counts));
+  const file = await call(env, "/api/admin/backup/file?name=" + made.data.name, { headers: bearer });
+  assert.equal(file.status, 200);
+  const dump = await file.json();
+  assert.equal(dump.tables.companies.rows.length, made.data.counts.companies);
+  assert.match(dump.tables.companies.schema, /CREATE TABLE/);
+  assert.equal((await call(env, "/api/admin/backup/file?name=" + made.data.name)).status, 401);
+  assert.equal((await call(env, "/api/admin/backup/file?name=../kantor-log.json", { headers: bearer })).status, 400);
+  assert.equal((await call(env, "/media/_system/backups/" + made.data.name)).status, 400, "tidak bisa dibuka publik");
+  assert.equal((await j(await call(env, "/api/companies"))).data.length, before, "data tidak berubah");
+
+  // Bulanan: tanggal 1, 02.17 UTC → cadangan otomatis; jam lain tidak.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("<feed></feed>");
+  try {
+    const env2 = createEnv(); const jobs = [];
+    await worker.scheduled({ scheduledTime: Date.UTC(2027, 0, 1, 3, 17) }, env2, { waitUntil: (p) => jobs.push(p) }); await jobs.at(-1);
+    assert.equal((await j(await call(env2, "/api/admin/backup", { headers: bearer }))).data.items.length, 0);
+    await worker.scheduled({ scheduledTime: Date.UTC(2027, 0, 1, 2, 17) }, env2, { waitUntil: (p) => jobs.push(p) }); await jobs.at(-1);
+    const items = (await j(await call(env2, "/api/admin/backup", { headers: bearer }))).data.items;
+    assert.equal(items.length, 1); assert.equal(items[0].trigger, "cron");
+  } finally { globalThis.fetch = realFetch; }
+
+  // Search Console: file verifikasi hanya tersedia setelah disimpan admin.
+  assert.equal((await call(env, "/google1234abcd5678ef90.html")).status, 404);
+  assert.equal((await post(env, "/api/admin/site", { google: "bukan kode" })).status, 400);
+  const s = await j(await post(env, "/api/admin/site", { google: "https://x/Google1234abcd5678ef90.html" }));
+  assert.equal(s.data.google_file, "google1234abcd5678ef90.html");
+  const v = await call(env, "/google1234abcd5678ef90.html");
+  assert.equal(v.status, 200); assert.equal(await v.text(), "google-site-verification: google1234abcd5678ef90.html");
+  assert.equal((await call(env, "/googleffffffffffffffff.html")).status, 404, "kode lain tidak dijawab");
+  assert.match(await (await call(env, "/robots.txt")).text(), /Sitemap: .*\/sitemap\.xml/);
 });

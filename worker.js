@@ -29,12 +29,13 @@ import { researchCompany, socialCopy } from "./src/agents.js";
 import { kantorAdmin, buildReport, isWeeklySlot } from "./src/kantor.js";
 import { plannerAdmin, buildIdeas, autoQueue } from "./src/planner.js";
 import { whatsappAdmin, sendWeeklyWhatsApp, waConfigured } from "./src/notify.js";
+import { siteOpsAdmin, backupDatabase, isMonthlySlot, serveGoogleVerification } from "./src/siteops.js";
 import { factCheck, factCheckPending } from "./src/factcheck.js";
 import { queueEdit, runResearchQueue } from "./src/agents.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.2";
+const VERSION = "4.0.3";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -303,6 +304,7 @@ async function adminApi(request, env, url, path, method) {
   if (path === "/api/admin/stats" && method === "GET") return adminStats(env, url);
   if (path === "/api/admin/kantor" || path === "/api/admin/kantor/report") return kantorAdmin(request, env, path);
   if (path === "/api/admin/kantor/whatsapp") return whatsappAdmin(request, env);
+  if (path === "/api/admin/backup" || path === "/api/admin/backup/file" || path === "/api/admin/site") return siteOpsAdmin(request, env, path, url);
   if (["/api/admin/kantor/ideas", "/api/admin/kantor/idea", "/api/admin/kantor/script", "/api/admin/kantor/check-next", "/api/admin/kantor/settings", "/api/admin/kantor/auto-queue"].includes(path)) return plannerAdmin(request, env, path);
   if (path === "/api/admin/kantor/check" || path === "/api/admin/kantor/queue" || path === "/api/admin/kantor/research-next") {
     if (method !== "POST") return fail("Method not allowed", 405);
@@ -481,6 +483,7 @@ async function route(request, env) {
   const site = siteUrl(env, url);
 
   if (path === "/sitemap.xml") return withHeaders(new Response(await sitemapXml(env, site, await hasV4(env)), { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=1800" } }));
+  if (/^\/google[a-z0-9]{6,64}\.html$/i.test(path)) { const r = await serveGoogleVerification(env, path); if (r) return r; }
   if (path === "/robots.txt") return withHeaders(new Response(robotsTxt(site), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } }));
   if (path.startsWith("/_tpl/")) return fail("Not found", 404);
 
@@ -518,6 +521,8 @@ export default {
         try { await autoQueue(env, { now: at }); } catch (e) { console.error("antrean otomatis", e); }
         if (waConfigured(env)) { try { await sendWeeklyWhatsApp(env, { trigger: "cron", now: at }); } catch (e) { console.error("whatsapp", e && e.message); } }
       }
+      // Cadangan database D1 → R2: tiap tanggal 1, 09.17 WIB.
+      if (isMonthlySlot(at)) { try { await backupDatabase(env, { trigger: "cron", now: at }); } catch (e) { console.error("cadangan", e); } }
       if (isWeeklySlot(at - 3600e3)) { try { await runResearchQueue(env, { max: 2, cols: writableCols("companies", await hasV4(env)) }); } catch (e) { console.error("periset", e); } }
       return r;
     })());

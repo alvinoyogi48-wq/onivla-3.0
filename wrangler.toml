@@ -34,7 +34,7 @@ binding = "ASSETS"
 html_handling = "drop-trailing-slash"
 not_found_handling = "404-page"
 # Hanya rute ini yang menjalankan Worker lebih dulu; sisanya disajikan langsung dari aset (gratis, tanpa CPU Worker).
-run_worker_first = ["/api/*", "/media/*", "/sitemap.xml", "/robots.txt", "/companies/*", "/originals/*", "/insights/*", "/company.html", "/_tpl/*"]
+run_worker_first = ["/api/*", "/media/*", "/sitemap.xml", "/robots.txt", "/google*", "/companies/*", "/originals/*", "/insights/*", "/company.html", "/_tpl/*"]
 
 # Workers AI (gratis dalam batas harian) untuk draft artikel otomatis.
 [ai]

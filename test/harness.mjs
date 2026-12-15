@@ -89,5 +89,5 @@ export async function login(env, ip = "9.9.9.9") {
 
 // Daftar rute yang memicu Worker lebih dulu (harus sama dengan wrangler.toml run_worker_first).
 export function workerFirst(path) {
-  return /^\/(api|media|companies|originals|insights|_tpl)\//.test(path) || ["/sitemap.xml", "/robots.txt", "/company.html"].includes(path);
+  return /^\/(api|media|companies|originals|insights|_tpl)\//.test(path) || ["/sitemap.xml", "/robots.txt", "/company.html"].includes(path) || path.startsWith("/google");
 }

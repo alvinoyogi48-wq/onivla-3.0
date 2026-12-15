@@ -115,9 +115,11 @@
     try { health = await (await fetch("/api/health")).json(); } catch { /* offline */ }
     const statsBox = h("div", { class: "panel stats-panel" }, h("h3", { text: "Statistik pengunjung" }), h("p", { class: "muted small", text: "Memuat…" }));
     const ytBox = h("div", { class: "panel yt-panel" }, h("h3", { text: "YouTube otomatis" }), h("p", { class: "muted small", text: "Memuat…" }));
+    const bakBox = h("div", { class: "panel" }, h("h3", { text: "Cadangan database" }), h("p", { class: "muted small", text: "Memuat…" }));
+    const gscBox = h("div", { class: "panel" }, h("h3", { text: "Google Search Console" }), h("p", { class: "muted small", text: "Memuat…" }));
     view().replaceChildren(
       h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Control room" }), h("h2", { text: "Ringkasan" }))),
-      statsBox, ytBox,
+      statsBox, ytBox, bakBox, gscBox,
       h("div", { class: "stats" }, ...["companies", "videos", "insights"].map((t) => h("div", { class: "stat" },
         h("small", { text: TYPES[t].label }), h("b", { text: String(state.data[t].length) }), h("span", { text: `${cnt(t, "published")} terbit · ${cnt(t, "draft")} draft · ${cnt(t, "archived")} arsip` }))),
         h("div", { class: "stat" }, h("small", { text: "API / Database" }), h("b", { text: health && health.ok ? (health.db ? "OK" : "DB ✗") : "✗" }), h("span", { text: health ? `versi ${health.version} · skema ${health.schema || "?"}` : "tidak terjangkau" }))),
@@ -130,6 +132,55 @@
       h("div", { class: "panel" }, h("h3", { text: "Keamanan" }), h("p", { class: "muted small", text: "Sesi berlaku 8 jam lewat cookie HttpOnly. Percobaan token salah dibatasi. Disarankan menambah Cloudflare Access pada /admin dan /api/admin/*." })));
     renderStats(statsBox);
     renderYouTube(ytBox);
+    renderBackup(bakBox);
+    renderSearchConsole(gscBox);
+  }
+
+  // ---------- cadangan database D1 → R2 ----------
+  async function renderBackup(box) {
+    const title = h("h3", { text: "Cadangan database" });
+    let d;
+    try { d = (await api("/api/admin/backup")).data; } catch (e) { box.replaceChildren(title, h("p", { class: "err", text: e.message })); return; }
+    const kb = (n) => (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB";
+    const btn = h("button", { class: "btn sm", type: "button", text: "Buat cadangan sekarang" });
+    btn.onclick = async () => {
+      btn.disabled = true; btn.textContent = "Mencadangkan…";
+      try { const r = await api("/api/admin/backup", "POST"); toast(`Cadangan dibuat (${kb(r.data.size)}).`); renderBackup(box); }
+      catch (e) { toast(e.message); btn.disabled = false; btn.textContent = "Buat cadangan sekarang"; }
+    };
+    const rows = d.items.length ? h("ul", { class: "small" }, ...d.items.slice(0, 6).map((x) => h("li", {},
+      h("a", { href: "/api/admin/backup/file?name=" + encodeURIComponent(x.name), text: when(x.at) }),
+      ` · ${kb(x.size)} · ${Object.entries(x.counts).map(([t, n]) => `${t} ${n}`).join(", ")}${x.trigger === "cron" ? " · otomatis" : ""}`)))
+      : h("p", { class: "small", text: "Belum ada cadangan. Tekan tombol di bawah untuk membuat yang pertama." });
+    box.replaceChildren(title,
+      h("p", { class: "muted small", text: `${d.schedule}. Disimpan pribadi di R2 (_system/backups/), tidak bisa dibuka publik. Ketuk tanggal untuk mengunduh. Data tidak pernah dihapus atau diubah oleh cadangan.` }),
+      rows, h("div", { class: "toolbar" }, btn));
+  }
+
+  // ---------- Google Search Console (verifikasi file HTML) ----------
+  async function renderSearchConsole(box) {
+    const title = h("h3", { text: "Google Search Console" });
+    let d;
+    try { d = (await api("/api/admin/site")).data; } catch (e) { box.replaceChildren(title, h("p", { class: "err", text: e.message })); return; }
+    const site = location.origin;
+    const input = h("input", { type: "text", placeholder: "google1234abcd5678ef90.html", "aria-label": "Nama file verifikasi Google" });
+    input.value = d.google_file || "";
+    const save = h("button", { class: "btn sm", type: "button", text: "Simpan" });
+    save.onclick = async () => {
+      save.disabled = true;
+      try { const r = await api("/api/admin/site", "POST", { google: input.value }); toast(r.data.google_file ? "Tersimpan. Kembali ke Google lalu tekan Verifikasi." : "Kode verifikasi dihapus."); renderSearchConsole(box); }
+      catch (e) { toast(e.message); save.disabled = false; }
+    };
+    const status = d.google_file
+      ? h("p", { class: "small" }, h("span", { class: "badge published", text: "aktif" }), " File verifikasi tersedia di ", h("a", { href: "/" + d.google_file, target: "_blank", rel: "noopener", text: "/" + d.google_file }), ".")
+      : h("p", { class: "small", text: "Belum ada file verifikasi." });
+    box.replaceChildren(title, status,
+      h("ol", { class: "small" },
+        h("li", { text: `Buka search.google.com/search-console, pilih Awalan URL, isi ${site}/` }),
+        h("li", { text: "Pilih metode File HTML. Salin nama filenya (google….html) dan tempel di bawah, lalu Simpan." }),
+        h("li", { text: "Kembali ke Google, tekan Verifikasi." }),
+        h("li", { text: `Setelah terverifikasi, buka menu Sitemap dan kirim: sitemap.xml` })),
+      h("div", { class: "toolbar" }, input, save));
   }
 
   // ---------- sinkron YouTube → Originals ----------
