@@ -1219,18 +1219,23 @@ test("Riset otomatis: Giman mengisi antrean Periset tiap Senin (induk usaha + BE
   } finally { globalThis.fetch = realFetch; }
 });
 
-test("Riset otomatis: kategori Wikipedia kosong → cari nama kategori yang benar; galat dilaporkan", async () => {
+test("Riset otomatis: kategori Wikipedia kosong → ambil kategori dari halaman perusahaan yang sudah ada; galat dilaporkan", async () => {
   const { trendingCompanies } = await import("../src/planner.js");
   const realFetch = globalThis.fetch;
   try {
     globalThis.fetch = async (u) => {
       const url = new URL(String(u));
-      if (url.searchParams.get("list") === "search") return Response.json({ query: { search: [{ title: "Kategori:Bursa Efek Indonesia" }, { title: "Kategori:Perusahaan yang terdaftar di Bursa Efek Indonesia" }] } });
+      if (url.searchParams.get("prop") === "categories") {
+        assert.equal(url.searchParams.get("titles"), "Bank_Central_Asia|Astra_International");
+        return Response.json({ query: { pages: [{ title: "Bank Central Asia", categories: [{ title: "Kategori:Bank di Indonesia" }, { title: "Kategori:Perusahaan yang terdaftar di Bursa Efek Indonesia" }] }] } });
+      }
+      if (url.searchParams.get("list") === "search") return Response.json({ query: { search: [] } });
       if (url.searchParams.get("gcmtitle") === "Kategori:Perusahaan yang terdaftar di Bursa Efek Indonesia") return Response.json({ query: { pages: [{ title: "Unilever Indonesia", pageviews: { a: 70 } }] } });
       return Response.json({ batchcomplete: true });
     };
     const diag = {};
-    assert.deepEqual(await trendingCompanies(Date.now(), { diag }), [{ title: "Unilever Indonesia", views: 70 }]);
+    assert.deepEqual(await trendingCompanies(Date.now(), { diag, seeds: ["Bank_Central_Asia", "Astra_International"] }), [{ title: "Unilever Indonesia", views: 70 }]);
+    assert.deepEqual(diag.categories_seen, ["Kategori:Bank di Indonesia", "Kategori:Perusahaan yang terdaftar di Bursa Efek Indonesia"]);
     assert.deepEqual([diag.category, diag.members], ["Kategori:Perusahaan yang terdaftar di Bursa Efek Indonesia", 1]);
     globalThis.fetch = async () => new Response("x", { status: 429 });
     const d2 = {};

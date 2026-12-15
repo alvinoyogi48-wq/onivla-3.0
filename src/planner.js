@@ -180,7 +180,7 @@ const LISTED_CAT = "Kategori:Perusahaan yang tercatat di Bursa Efek Indonesia";
 
 /** Perusahaan tercatat BEI di Wikipedia Indonesia + jumlah pembaca 30 hari. Tiap minggu mulai dari huruf berbeda (bergilir).
  * Bila kategori bawaan kosong, cari nama kategori yang benar lewat pencarian Wikipedia. `diag` menjelaskan apa yang terjadi. */
-export async function trendingCompanies(now = Date.now(), { pages = 3, diag = {} } = {}) {
+export async function trendingCompanies(now = Date.now(), { pages = 3, diag = {}, seeds = [] } = {}) {
   const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", start = letters[(Math.floor(now / (7 * 86400e3)) * 5) % 26];
   const H = { "user-agent": WIKI_UA, accept: "application/json" };
   const api = async (params) => {
@@ -208,6 +208,15 @@ export async function trendingCompanies(now = Date.now(), { pages = 3, diag = {}
   diag.start = start;
   try {
     let cat = LISTED_CAT, r = await scan(cat);
+    if (!r.members && seeds.length) {
+      // kategori dari halaman perusahaan yang sudah ada di OnivLa (BCA, Astra, …): pilih yang menyebut Bursa Efek Indonesia
+      const j = await api({ action: "query", prop: "categories", cllimit: "max", clshow: "!hidden", redirects: "1", titles: seeds.slice(0, 10).join("|") });
+      const count = new Map();
+      for (const p of j?.query?.pages || []) for (const c of p.categories || []) count.set(c.title, (count.get(c.title) || 0) + 1);
+      diag.categories_seen = [...count].sort((a, b) => b[1] - a[1]).map(([t]) => t).slice(0, 15);
+      const alt = diag.categories_seen.find((t) => /bursa efek indonesia|\bBEI\b|\bIDX\b/i.test(t));
+      if (alt) { cat = alt; r = await scan(cat); }
+    }
     if (!r.members) {
       const sr = await api({ action: "query", list: "search", srnamespace: "14", srlimit: "5", srsearch: "perusahaan tercatat Bursa Efek Indonesia" });
       diag.searched = (sr?.query?.search || []).map((x) => x.title);
@@ -227,14 +236,15 @@ export async function autoQueue(env, { max, now = Date.now(), force = false, dry
   const q = await readQueue(env);
   const seen = new Set((q.items || []).map((x) => low(x.name)));
   const cos = (await env.DB.prepare("SELECT name, sources FROM companies").all()).results || []; // termasuk yang diarsipkan (sudah ditolak)
-  const wikiKnown = new Set(cos.map((c) => wikiTitle(c.sources)).filter(Boolean).map((t) => t.replace(/_/g, " ").toLowerCase()));
+  const seeds = cos.map((c) => wikiTitle(c.sources)).filter(Boolean);
+  const wikiKnown = new Set(seeds.map((t) => t.replace(/_/g, " ").toLowerCase()));
   const known = (name) => {
     if (seen.has(low(name)) || wikiKnown.has(low(name))) return true;
     const t = tokens(name);
     return !t.length || cos.some((c) => { const ct = tokens(c.name); return t.every((w) => ct.includes(w)); });
   };
   const parents = (await suggestions(env, q.items || [])).map((s) => ({ name: s.name, reason: "induk usaha yang disebut di profil OnivLa" }));
-  const trend = (await trendingCompanies(now, { diag })).map((x) => ({ name: x.title, reason: `dibaca ${fmt(x.views)} kali di Wikipedia dalam 30 hari` }));
+  const trend = (await trendingCompanies(now, { diag, seeds })).map((x) => ({ name: x.title, reason: `dibaca ${fmt(x.views)} kali di Wikipedia dalam 30 hari` }));
   const mixed = [];
   for (let i = 0; i < Math.max(parents.length, trend.length); i++) { if (parents[i]) mixed.push(parents[i]); if (trend[i]) mixed.push(trend[i]); }
   const added = [];
