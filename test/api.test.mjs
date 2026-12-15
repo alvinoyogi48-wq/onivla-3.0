@@ -972,7 +972,7 @@ test("Kantor tahap 2: antrean Periset (Wikipedia + Wikidata) dan Pemeriksa fakta
   };
   const AI = { run: async (m, input) => {
     const sys = input.messages[0].content;
-    if (sys.includes("periset")) return { response: { name: "PT Indofood Sukses Makmur Tbk", category: "Makanan & Minuman", description: "Perusahaan makanan Indonesia.", year: "1990", founded_city: "Jakarta", key_facts: "Didirikan pada 1990." } };
+    if (sys.includes("periset")) return { response: { name: "P.T. Indofood Sukses Makmur Tbk.", parent: "P.T. Grup Contoh", category: "Makanan & Minuman", description: "Perusahaan makanan Indonesia.", year: "1990", founded_city: "Jakarta", key_facts: "Didirikan pada 1990." } };
     if (sys.includes("pemeriksa fakta")) return { response: { issues: input.messages[1].content.includes("Liem") ? [{ claim: "didirikan oleh Liem", reason: "tidak ada di bukti" }] : [] } };
     return { response: "{}" };
   } };
@@ -998,6 +998,7 @@ test("Kantor tahap 2: antrean Periset (Wikipedia + Wikidata) dan Pemeriksa fakta
     assert.equal(fail2.status, "gagal"); assert.match(fail2.result, /Tidak ditemukan di Wikipedia/);
     const co = (await j(await call(env, "/api/admin/companies", { headers: bearer }))).data.find((x) => x.id === ok1.id);
     assert.equal(co.status, "draft");
+    assert.deepEqual([co.name, co.parent], ["PT Indofood Sukses Makmur Tbk", "PT Grup Contoh"], "P.T. → PT");
     assert.deepEqual(co.sources_list.map((s) => s.url), ["https://id.wikipedia.org/wiki/Indofood_Sukses_Makmur", "https://www.indofood.com/"]);
     const item = k.inbox.find((x) => x.id === ok1.id);
     assert.equal(item.by, "Periset");

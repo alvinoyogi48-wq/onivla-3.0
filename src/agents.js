@@ -23,7 +23,8 @@ ATURAN WAJIB:
 3. Kolom: name (nama resmi lengkap, mis. "PT ... Tbk"), category (industri singkat, mis. "Perbankan"), description (1-2 kalimat ringkas),
    year (tahun berdiri, 4 digit), founder, country, founded_city, headquarters, website (URL https situs resmi), products (dipisah koma),
    business_model (1-2 kalimat: cara perusahaan menghasilkan uang), story (2 paragraf dipisah baris kosong), key_facts (3-6 fakta, satu per baris, tanpa tanda "-"),
-   ticker (kode saham BEI 4 huruf bila tercatat), sector (salah satu: ${SECTORS.map((s) => s.slug).join(", ")}), parent (induk usaha), brands (merek, dipisah koma).
+   ticker (kode saham BEI 4 huruf bila tercatat), sector (sektor IDX-IC, salah satu: ${SECTORS.map((s) => s.slug).join(", ")}; isi HANYA bila sumber jelas menyebut sektornya, jika ragu ""), parent (induk usaha), brands (merek milik perusahaan, dipisah koma; jangan mengulang isi products).
+Tulis bentuk badan usaha tanpa titik: "PT", bukan "P.T.".
 Jawab HANYA dengan JSON berisi kolom-kolom di atas.`;
 
 /**
@@ -50,7 +51,9 @@ export async function researchCompany(env, { name, urls, preread = [] }, cols) {
 
   const v = {};
   for (const k of PROFILE_FIELDS) v[k] = typeof j[k] === "string" || typeof j[k] === "number" ? fixBrand(String(j[k])).trim() : Array.isArray(j[k]) ? j[k].join(k === "key_facts" ? "\n" : ", ") : "";
-  v.name = v.name || want;
+  const legal = (x) => String(x || "").replace(/\bP\.\s?T\.?(?=\s)/g, "PT").replace(/\bTbk\./g, "Tbk").replace(/\s+/g, " ").trim();
+  v.name = legal(v.name) || legal(want);
+  v.parent = legal(v.parent);
   v.key_facts = v.key_facts.split("\n").map((x) => x.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean).join("\n");
   v.ticker = /^[A-Z]{4}$/.test(v.ticker.toUpperCase().replace(/\.JK$/, "")) ? v.ticker.toUpperCase().replace(/\.JK$/, "") : "";
   v.sector = SECTORS.some((s) => s.slug === v.sector.toLowerCase()) ? v.sector.toLowerCase() : "";
@@ -211,7 +214,8 @@ export async function runResearchQueue(env, { max = 1, cols } = {}) {
     try {
       const src = await findSources(it.name);
       const r = await researchCompany(env, { name: it.name, urls: src.urls, preread: src.preread }, cols);
-      Object.assign(it, { status: "selesai", at: new Date().toISOString(), id: r.id, result: `Draft profil ${r.name}` });
+      Object.assign(it, { status: "selesai", at: new Date().toISOString(), id: r.id,
+        result: `Draft profil ${r.name} dari ${r.sources.length} sumber${r.failed.length ? `; tidak terbaca: ${r.failed.map((f) => f.url).join(", ")}` : ""}` });
       done.push({ name: it.name, ok: true, id: r.id });
     } catch (e) {
       const msg = String(e && e.message || e).slice(0, 200);
