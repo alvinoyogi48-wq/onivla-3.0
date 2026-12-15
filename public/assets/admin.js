@@ -406,7 +406,8 @@
     const repBox = h("div", { class: "panel kantor-report" }, h("h3", { text: "Laporan mingguan" }), h("p", { class: "muted small", text: "Memuat…" }));
     const inBox = h("div", { class: "panel kantor-inbox" }, h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "muted small", text: "Memuat…" }));
     const logBox = h("div", { class: "panel kantor-log" }, h("h3", { text: "Aktivitas karyawan" }), h("p", { class: "muted small", text: "Memuat…" }));
-    view().replaceChildren(head, intro, repBox, inBox, logBox, ...agentTools());
+    const qBox = h("div", { class: "panel kantor-queue" }, h("h3", { text: "Antrean Periset" }), h("p", { class: "muted small", text: "Memuat…" }));
+    view().replaceChildren(head, intro, repBox, inBox, qBox, logBox, ...agentTools());
     let d;
     try { d = (await api("/api/admin/kantor")).data; } catch (e) { inBox.replaceChildren(h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "err", text: e.message })); return; }
 
@@ -442,18 +443,54 @@
       d.inbox.length ? h("div", { class: "cat-list" }, ...d.inbox.map((it) => h("div", { class: "cat-row inbox-row" },
         h("div", {}, h("span", { class: "tag-type", text: TYPE_LABEL[it.type] }), " ", h("b", { text: it.title }),
           h("p", { class: "muted small", text: `oleh ${it.by}${it.created_at ? " · " + ago(it.created_at) : ""}` }),
-          it.unverified && it.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di sumber): ${it.unverified.join(", ")}` }) : null),
+          it.unverified && it.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di sumber): ${it.unverified.join(", ")}` }) : null,
+          checkView(it)),
         h("div", { class: "acts" },
           h("button", { class: "btn ghost sm", type: "button", text: "Periksa", onclick: () => openItem(it) }),
+          it.type !== "videos" ? h("button", { class: "btn ghost sm", type: "button", text: it.check ? "Cek fakta ulang" : "Cek fakta", onclick: (e) => runCheck(it, e.target) }) : null,
           h("button", { class: "btn sm", type: "button", text: "Setujui & terbitkan", onclick: (e) => decide(it, "published", e.target) }),
           h("button", { class: "btn ghost sm", type: "button", text: "Tolak", onclick: (e) => decide(it, "archived", e.target) })))))
         : h("p", { class: "muted small", text: "Tidak ada yang menunggu. Semua beres 👍" }));
+
+    // Antrean Periset
+    const qName = h("input", { type: "text", placeholder: "mis. PT Telkom Indonesia (Persero) Tbk", autocomplete: "off", "aria-label": "Nama perusahaan untuk diriset" });
+    const qAdd = h("button", { class: "btn ghost sm", type: "button", text: "Tambah ke antrean" });
+    const addQ = async (name, btn) => { if (!name.trim()) return; btn.disabled = true; try { await api("/api/admin/kantor/queue", "POST", { name }); toast("Masuk antrean Periset."); renderKantor(); } catch (e) { toast(e.message); btn.disabled = false; } };
+    qAdd.onclick = () => addQ(qName.value, qAdd);
+    const qRun = h("button", { class: "btn sm", type: "button", text: "Riset 1 sekarang" });
+    qRun.onclick = async () => { busy(qRun, true); try { const r = (await api("/api/admin/kantor/research-next", "POST")).data; await loadAll(); toast(r.length ? (r[0].ok ? `Draft profil dibuat: ${r[0].name}` : `Gagal: ${r[0].error}`) : "Antrean kosong."); renderKantor(); } catch (e) { toast(e.message); busy(qRun, false, "Riset 1 sekarang"); } };
+    const QSTAT = { antre: "draft", selesai: "published", gagal: "archived" };
+    qBox.replaceChildren(...[h("h3", { text: "Antrean Periset" }),
+      h("p", { class: "muted small", text: "Periset mengambil 2 nama tiap Senin pukul 09.17 WIB: mencari artikelnya di Wikipedia bahasa Indonesia dan situs resmi (Wikidata), lalu membuat draft profil bersumber. Hasilnya masuk Kotak Persetujuan dan dicek Pemeriksa fakta." }),
+      h("div", { class: "toolbar" }, qName, qAdd, d.queue.some((x) => x.status === "antre") ? qRun : null),
+      d.suggestions.length ? h("div", {}, h("p", { class: "small", text: "Usulan Perencana (induk usaha yang belum punya profil):" }),
+        h("div", { class: "team" }, ...d.suggestions.map((x) => h("button", { class: "chip chip-btn", type: "button", text: "+ " + x.name, title: x.reason, onclick: (e) => addQ(x.name, e.target) })))) : null,
+      d.queue.length ? h("div", { class: "cat-list" }, ...d.queue.slice(0, 15).map((x) => h("div", { class: "cat-row" },
+        h("div", {}, h("b", { text: x.name }), " ", h("span", { class: "badge " + (QSTAT[x.status] || "draft"), text: x.status }), x.result ? h("p", { class: "muted small", text: x.result }) : null),
+        x.status !== "selesai" ? h("button", { class: "btn ghost sm", type: "button", text: "Hapus", onclick: async (e) => { e.target.disabled = true; try { await api("/api/admin/kantor/queue", "POST", { name: x.name, remove: true }); renderKantor(); } catch (er) { toast(er.message); e.target.disabled = false; } } }) : null)))
+        : h("p", { class: "muted small", text: "Antrean kosong. Tambahkan nama perusahaan untuk video berikutnya." })].filter(Boolean));
 
     // Aktivitas
     logBox.replaceChildren(h("h3", { text: "Aktivitas karyawan" }),
       h("div", { class: "team" }, ...Object.entries(d.agents).map(([k, v]) => h("span", { class: "chip", text: v }))),
       d.log.length ? h("ul", { class: "log" }, ...d.log.slice(0, 20).map((e) => h("li", {}, h("b", { text: d.agents[e.agent] || e.agent }), ` — ${e.text} `, h("span", { class: "muted small", text: ago(e.at) }))))
         : h("p", { class: "muted small", text: "Belum ada aktivitas tercatat." }));
+  }
+
+  function checkView(it) {
+    if (it.type === "videos") return null;
+    const c = it.check;
+    if (!c) return h("p", { class: "muted small", text: "Belum dicek Pemeriksa fakta (otomatis tiap jam, atau tekan Cek fakta)." });
+    const head = c.verdict === "lolos" ? h("p", { class: "small ok-text", text: "✓ Lolos cek fakta: semua klaim didukung sumber." })
+      : c.verdict === "tidak bisa dicek" ? h("p", { class: "small warn-text", text: "Tidak bisa dicek: sumber tidak bisa dibaca." })
+      : h("p", { class: "small warn-text", text: `⚠ Perlu dicek: ${c.issues.length} temuan${c.numbers.length ? `, angka tak ada di sumber: ${c.numbers.join(", ")}` : ""}` });
+    const list = c.issues.length ? h("ul", { class: "issues" }, ...c.issues.map((x) => h("li", {}, h("q", { text: x.claim }), " — ", h("span", { class: "muted", text: x.reason })))) : null;
+    return h("div", {}, ...[head, list, c.stale ? h("p", { class: "muted small", text: "Diedit setelah dicek — akan dicek ulang otomatis." }) : null].filter(Boolean));
+  }
+  async function runCheck(it, btn) {
+    busy(btn, true);
+    try { const r = (await api("/api/admin/kantor/check", "POST", { type: it.type, id: it.id })).data; toast(r.verdict === "lolos" ? "Lolos cek fakta." : `Cek fakta: ${r.verdict}.`); renderKantor(); }
+    catch (e) { toast(e.message); busy(btn, false, "Cek fakta"); }
   }
 
   function agentTools() {

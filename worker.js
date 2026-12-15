@@ -27,6 +27,8 @@ import { uploadMedia, serveMedia, listMedia, deleteMedia } from "./src/media.js"
 import { recordHit, adminStats, hasStats } from "./src/stats.js";
 import { researchCompany, socialCopy } from "./src/agents.js";
 import { kantorAdmin, buildReport, isWeeklySlot } from "./src/kantor.js";
+import { factCheck, factCheckPending } from "./src/factcheck.js";
+import { queueEdit, runResearchQueue } from "./src/agents.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
@@ -298,6 +300,16 @@ async function adminApi(request, env, url, path, method) {
 
   if (path === "/api/admin/stats" && method === "GET") return adminStats(env, url);
   if (path === "/api/admin/kantor" || path === "/api/admin/kantor/report") return kantorAdmin(request, env, path);
+  if (path === "/api/admin/kantor/check" || path === "/api/admin/kantor/queue" || path === "/api/admin/kantor/research-next") {
+    if (method !== "POST") return fail("Method not allowed", 405);
+    const b = (await bodyJson(request)) || {};
+    if (b.tooLarge) return fail("Payload terlalu besar", 413);
+    try {
+      if (path.endsWith("/check")) return json({ ok: true, data: await factCheck(env, String(b.type || ""), String(b.id || "")) });
+      if (path.endsWith("/queue")) return json({ ok: true, data: await queueEdit(env, b) });
+      return json({ ok: true, data: await runResearchQueue(env, { max: 1, cols: writableCols("companies", await hasV4(env)) }) });
+    } catch (e) { return json({ ok: false, error: String(e && e.message || e).slice(0, 400) }, (e && e.status) || 502); }
+  }
   if (path === "/api/admin/agents/research" || path === "/api/admin/agents/social") {
     if (method !== "POST") return fail("Method not allowed", 405);
     const b = await bodyJson(request);
@@ -491,9 +503,13 @@ export default {
   // Cron Trigger (wrangler.toml [triggers]): video baru di channel YouTube → OnivLa Originals.
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
+      const at = event.scheduledTime || Date.now();
       const r = await syncYouTube(env, { trigger: "cron" });
-      // Laporan mingguan Analis + Manajer: Senin 08.17 WIB.
-      if (isWeeklySlot(event.scheduledTime || Date.now())) { try { await buildReport(env, { trigger: "cron" }); } catch (e) { console.error("laporan mingguan", e); } }
+      // Pemeriksa fakta: 1 draft per jam (yang belum dicek / berubah sejak dicek).
+      try { await factCheckPending(env, { max: 1 }); } catch (e) { console.error("cek fakta", e); }
+      // Laporan mingguan Analis + Manajer: Senin 08.17 WIB. Periset: Senin 09.17 WIB (2 nama dari antrean).
+      if (isWeeklySlot(at)) { try { await buildReport(env, { trigger: "cron" }); } catch (e) { console.error("laporan mingguan", e); } }
+      if (isWeeklySlot(at - 3600e3)) { try { await runResearchQueue(env, { max: 2, cols: writableCols("companies", await hasV4(env)) }); } catch (e) { console.error("periset", e); } }
       return r;
     })());
   },

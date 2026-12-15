@@ -9,9 +9,11 @@ const LOG_KEY = "_system/kantor-log.json";
 const REPORT_KEY = "_system/kantor-report.json";
 const YT_KEY = "_system/youtube-sync.json";
 const MAX_LOG = 300;
+const QUEUE_KEY = "_system/kantor-queue.json";
+const CHECK_KEY = "_system/kantor-checks.json";
 
 export const AGENTS = {
-  manajer: "Manajer", analis: "Analis", periset: "Periset", penulis: "Penulis", sosmed: "Admin sosmed", youtube: "Petugas YouTube",
+  manajer: "Manajer", analis: "Analis", periset: "Periset", pemeriksa: "Pemeriksa fakta", penulis: "Penulis", sosmed: "Admin sosmed", youtube: "Petugas YouTube",
 };
 
 async function readJson(env, key, fallback) {
@@ -30,9 +32,10 @@ export async function logActivity(env, agent, text, ref = null, extra = {}) {
 }
 
 /** Kotak Persetujuan: semua draft (perusahaan, video, artikel), terbaru dulu, dengan asal (karyawan AI / manual). */
-async function inbox(env, log, ytState) {
+async function inbox(env, log, ytState, checks = {}) {
   const origin = new Map();
-  for (const e of log) if (e.ref) origin.set(`${e.ref.type}:${e.ref.id}`, e);
+  // Asal = catatan PERTAMA yang membuat item (cek fakta dan tautan bukan pembuat).
+  for (const e of log) if (e.ref && !["pemeriksa"].includes(e.agent) && !origin.has(`${e.ref.type}:${e.ref.id}`)) origin.set(`${e.ref.type}:${e.ref.id}`, e);
   const arts = ytState.articles || {};
   const items = [];
   for (const [type, col] of [["companies", "name"], ["videos", "title"], ["insights", "title"]]) {
@@ -41,7 +44,9 @@ async function inbox(env, log, ytState) {
       const o = origin.get(`${type}:${r.id}`);
       let unverified = o?.unverified || [];
       if (type === "insights") { const a = Object.values(arts).find((x) => x.id === r.id); if (a) unverified = a.unverified || unverified; }
-      items.push({ type, id: r.id, title: r.title, created_at: r.created_at, by: o ? (AGENTS[o.agent] || o.agent) : "Manual", note: o?.text || "", unverified });
+      const ck = checks[`${type}:${r.id}`];
+      const check = ck ? { verdict: ck.verdict, issues: ck.issues || [], numbers: ck.numbers || [], at: ck.at, stale: ck.updated_at !== (r.updated_at || r.created_at || ""), failed: ck.failed || [] } : null;
+      items.push({ type, id: r.id, title: r.title, created_at: r.created_at, by: o ? (AGENTS[o.agent] || o.agent) : "Manual", note: o?.text || "", unverified, check });
     }
   }
   return items.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -136,12 +141,27 @@ ATURAN: hanya gunakan angka yang ada di DATA; jangan mengarang angka atau fakta;
 /** Laporan mingguan otomatis: Senin pukul 08.17 WIB (cron tiap jam menit 17 → 01:17 UTC). */
 export const isWeeklySlot = (ms) => { const d = new Date(ms); return d.getUTCDay() === 1 && d.getUTCHours() === 1; };
 
+/** Usulan Perencana: induk usaha yang disebut di profil tetapi belum punya profil sendiri. */
+async function suggestions(env, queued) {
+  const rows = (await env.DB.prepare("SELECT DISTINCT parent FROM companies WHERE COALESCE(parent,'') <> ''").all().catch(() => ({ results: [] }))).results || [];
+  const out = [];
+  for (const { parent } of rows) {
+    const p = cleanText(parent, 120);
+    if (!p || queued.some((q) => q.name.toLowerCase() === p.toLowerCase())) continue;
+    if (await env.DB.prepare("SELECT 1 FROM companies WHERE lower(name)=lower(?)").bind(p).first()) continue;
+    out.push({ name: p, reason: "disebut sebagai induk usaha di profil OnivLa" });
+  }
+  return out.slice(0, 8);
+}
+
 /** Rute /api/admin/kantor… */
 export async function kantorAdmin(request, env, path) {
   if (path === "/api/admin/kantor" && request.method === "GET") {
-    const [log, yt, rep] = await Promise.all([readJson(env, LOG_KEY, []), readJson(env, YT_KEY, {}), readJson(env, REPORT_KEY, { latest: null, history: [] })]);
-    const items = await inbox(env, log, yt);
-    return json({ ok: true, data: { inbox: items, log: log.slice(-40).reverse(), report: rep.latest, history: rep.history || [], agents: AGENTS, ai: !!env.AI } });
+    const [log, yt, rep, queue, checks] = await Promise.all([readJson(env, LOG_KEY, []), readJson(env, YT_KEY, {}), readJson(env, REPORT_KEY, { latest: null, history: [] }),
+      readJson(env, QUEUE_KEY, { items: [] }), readJson(env, CHECK_KEY, {})]);
+    const items = await inbox(env, log, yt, checks);
+    return json({ ok: true, data: { inbox: items, log: log.slice(-40).reverse(), report: rep.latest, history: rep.history || [], agents: AGENTS, ai: !!env.AI,
+      queue: (queue.items || []).slice().reverse(), suggestions: await suggestions(env, queue.items || []) } });
   }
   if (path === "/api/admin/kantor/report" && request.method === "POST") {
     try { return json({ ok: true, data: await buildReport(env, { trigger: "admin" }) }); }

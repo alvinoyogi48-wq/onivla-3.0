@@ -209,3 +209,8 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 .team{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
 .chip{padding:4px 10px;border-radius:99px;border:1px solid var(--line);font-size:.78rem;font-weight:800}
 .log{list-style:none;display:grid;gap:8px;margin:0;padding:0;font-size:.9rem}
+.ok-text{color:var(--ok);margin-top:4px}
+.issues{margin:6px 0 0 18px;display:grid;gap:4px;font-size:.85rem}
+.chip-btn{background:transparent;cursor:pointer;color:inherit}
+.chip-btn:hover{border-color:var(--red)}
+.kantor-queue .toolbar input{flex:1 1 220px;min-height:44px;padding:0 14px;border-radius:12px;border:2px solid var(--line);background:#0b0b0b}

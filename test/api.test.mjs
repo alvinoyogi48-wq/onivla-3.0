@@ -914,7 +914,7 @@ test("Kantor AI: log karyawan, Kotak Persetujuan, laporan mingguan (angka dari d
 
     const jobs = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-15T05:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs[0];
     let k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
-    assert.deepEqual(k.log.map((e) => e.agent).sort(), ["penulis", "youtube", "youtube"], "impor 2 video + 1 draft artikel tercatat");
+    assert.deepEqual(k.log.map((e) => e.agent).sort(), ["pemeriksa", "penulis", "youtube", "youtube"], "impor 2 video + 1 draft artikel + 1 cek fakta tercatat");
     const art = k.inbox.find((x) => x.type === "insights");
     assert.equal(art.by, "Penulis"); assert.deepEqual(art.unverified, []);
     assert.equal(k.inbox.find((x) => x.id === "manual").by, "Manual");
@@ -949,5 +949,76 @@ test("Kantor AI: log karyawan, Kotak Persetujuan, laporan mingguan (angka dari d
     k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
     assert.equal(k.inbox.some((x) => x.id === "manual"), false);
     assert.equal((await j(await call(env, "/api/admin/companies", { headers: bearer }))).data.some((x) => x.id === "manual"), true);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("Kantor tahap 2: antrean Periset (Wikipedia + Wikidata) dan Pemeriksa fakta", async () => {
+  const worker = (await import("../worker.js")).default;
+  const wikiText = "PT Indofood Sukses Makmur Tbk adalah perusahaan makanan Indonesia yang didirikan pada 1990 di Jakarta. Perusahaan ini merupakan induk dari Indofood CBP. ".repeat(4);
+  const site = `<html><head><title>Indofood — Tentang Kami</title></head><body>${"<p>Indofood adalah Total Food Solutions company.</p>".repeat(8)}</body></html>`;
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    u = String(u); calls.push(u);
+    if (u.includes("id.wikipedia.org/w/api.php") && u.includes("list=search")) {
+      if (u.includes("Tidak%20Ada")) return Response.json({ query: { search: [{ title: "Sesuatu Lain" }] } });
+      return Response.json({ query: { search: [{ title: "Daftar perusahaan" }, { title: "Indofood Sukses Makmur" }] } });
+    }
+    if (u.includes("id.wikipedia.org/w/api.php") && u.includes("prop=extracts")) return Response.json({ query: { pages: [{ title: "Indofood Sukses Makmur", extract: wikiText, pageprops: { wikibase_item: "Q123" } }] } });
+    if (u === "https://www.wikidata.org/wiki/Special:EntityData/Q123.json") return Response.json({ entities: { Q123: { claims: { P856: [{ mainsnak: { datavalue: { value: "https://www.indofood.com/" } } }] } } } });
+    if (u === "https://www.indofood.com/") return new Response(site, { headers: { "content-type": "text/html" } });
+    if (u === "https://sumber.example/bca") return new Response(`<p>${"BCA berdiri pada 1957 di Jakarta. ".repeat(10)}</p>`, { headers: { "content-type": "text/html" } });
+    throw new Error("fetch tak terduga " + u);
+  };
+  const AI = { run: async (m, input) => {
+    const sys = input.messages[0].content;
+    if (sys.includes("periset")) return { response: { name: "PT Indofood Sukses Makmur Tbk", category: "Makanan & Minuman", description: "Perusahaan makanan Indonesia.", year: "1990", founded_city: "Jakarta", key_facts: "Didirikan pada 1990." } };
+    if (sys.includes("pemeriksa fakta")) return { response: { issues: input.messages[1].content.includes("Liem") ? [{ claim: "didirikan oleh Liem", reason: "tidak ada di bukti" }] : [] } };
+    return { response: "{}" };
+  } };
+  try {
+    const env = createEnv({ AI });
+    await post(env, "/api/admin/companies", { id: "indofood-cbp", name: "PT Indofood CBP Sukses Makmur Tbk", category: "Makanan", description: "d", parent: "PT Indofood Sukses Makmur Tbk", sources: SRC, status: "published" });
+    let k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.deepEqual(k.suggestions.map((x) => x.name), ["PT Indofood Sukses Makmur Tbk"], "Perencana mengusulkan induk usaha tanpa profil");
+
+    assert.equal((await call(env, "/api/admin/kantor/queue", { method: "POST", body: { name: "X" } })).status, 401);
+    assert.equal((await post(env, "/api/admin/kantor/queue", { name: "PT Indofood CBP Sukses Makmur Tbk" })).status, 409, "profil yang ada tidak diantrekan");
+    assert.equal((await post(env, "/api/admin/kantor/queue", { name: "PT Indofood Sukses Makmur Tbk" })).status, 200);
+    assert.equal((await post(env, "/api/admin/kantor/queue", { name: "pt indofood sukses makmur tbk" })).status, 409, "duplikat");
+    await post(env, "/api/admin/kantor/queue", { name: "Tidak Ada Sama Sekali" });
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.deepEqual(k.queue.map((x) => x.status), ["antre", "antre"]); assert.deepEqual(k.suggestions, [], "usulan hilang setelah diantrekan");
+
+    // Periset otomatis: Senin 02:17 UTC (09.17 WIB), 2 nama
+    const jobs = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-21T02:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs[0];
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    const [fail2, ok1] = k.queue;
+    assert.equal(ok1.status, "selesai"); assert.equal(ok1.id, "pt-indofood-sukses-makmur-tbk");
+    assert.equal(fail2.status, "gagal"); assert.match(fail2.result, /Tidak ditemukan di Wikipedia/);
+    const co = (await j(await call(env, "/api/admin/companies", { headers: bearer }))).data.find((x) => x.id === ok1.id);
+    assert.equal(co.status, "draft");
+    assert.deepEqual(co.sources_list.map((s) => s.url), ["https://id.wikipedia.org/wiki/Indofood_Sukses_Makmur", "https://www.indofood.com/"]);
+    const item = k.inbox.find((x) => x.id === ok1.id);
+    assert.equal(item.by, "Periset");
+    assert.ok(calls.some((c) => c.includes("Special:EntityData/Q123")));
+
+    // Pemeriksa fakta: profil Periset tadi sudah dicek otomatis pada cron yang sama? (1 per jam: yang terlama dulu)
+    await worker.scheduled({ scheduledTime: Date.parse("2026-12-21T03:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs.at(-1);
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    const chk = k.inbox.find((x) => x.id === ok1.id).check;
+    assert.equal(chk.verdict, "lolos", JSON.stringify(chk)); assert.equal(chk.stale, false);
+
+    // Artikel dengan klaim tak berdasar → "perlu dicek"; diedit → stale
+    await post(env, "/api/admin/insights", { id: "bca-a", title: "BCA", body: "BCA berdiri pada 1957 dan didirikan oleh Liem pada 1960.", sources: "BCA | https://sumber.example/bca" });
+    const r = (await j(await post(env, "/api/admin/kantor/check", { type: "insights", id: "bca-a" }))).data;
+    assert.equal(r.verdict, "perlu dicek"); assert.deepEqual(r.numbers, ["1960"]); assert.equal(r.issues[0].reason, "tidak ada di bukti");
+    assert.equal(r.sources_read, 1);
+    await env.DB.prepare("UPDATE insights SET updated_at='2030-01-01 00:00:00' WHERE id='bca-a'").run();
+    k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.equal(k.inbox.find((x) => x.id === "bca-a").check.stale, true, "diedit setelah dicek");
+    assert.equal(k.inbox.find((x) => x.id === "bca-a").by, "Manual");
+    assert.equal((await post(env, "/api/admin/kantor/check", { type: "videos", id: "x" })).status, 400);
+    assert.equal((await post(env, "/api/admin/kantor/research-next", {})).status, 200, "antrean kosong tetap ok");
   } finally { globalThis.fetch = realFetch; }
 });
