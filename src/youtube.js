@@ -8,7 +8,7 @@
 import { json, fail, cleanText, slug } from "./util.js";
 
 const STATE_KEY = "_system/youtube-sync.json";
-const UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const HDR = { "user-agent": UA, "accept-language": "id,en;q=0.8" };
 const CHANNEL_RE = /^UC[A-Za-z0-9_-]{22}$/;
 const VID_RE = /^[A-Za-z0-9_-]{11}$/;
@@ -90,7 +90,9 @@ async function resolveChannel(env, state) {
 /** ID video unik (urutan halaman: terbaru dulu) dari HTML tab channel. */
 export function pageVideoIds(html, max = 30) {
   const out = [];
-  for (const m of String(html).matchAll(/"videoId":"([A-Za-z0-9_-]{11})"/g)) { if (!out.includes(m[1])) out.push(m[1]); if (out.length >= max) break; }
+  // m.youtube.com menyandikan ytInitialData sebagai string (\x22 = ", \" = ")
+  const text = String(html).replace(/\\x22/g, '"').replace(/\\"/g, '"');
+  for (const m of text.matchAll(/"videoId":\s*"([A-Za-z0-9_-]{11})"/g)) { if (!out.includes(m[1])) out.push(m[1]); if (out.length >= max) break; }
   return out;
 }
 
@@ -111,7 +113,9 @@ async function fetchVideos(env, channelId) {
     try {
       const r = await fetch(`${base}/${tab}`, { headers: HDR, redirect: "follow" });
       if (!r.ok) { tries.push(`${tab} HTTP ${r.status}`); continue; }
-      for (const id of pageVideoIds(await r.text())) if (!tabs.some((t) => t.id === id)) tabs.push({ id, shortsLink: shorts });
+      const ids = pageVideoIds(await r.text());
+      if (!ids.length) tries.push(`${tab}: tidak ada video (${new URL(r.url || base).host})`);
+      for (const id of ids) if (!tabs.some((t) => t.id === id)) tabs.push({ id, shortsLink: shorts });
     } catch (e) { tries.push(`${tab} ${e.message || e}`); }
   }
   if (!tabs.length) throw new Error(`Daftar video tidak dapat dibaca (${tries.join("; ")})`);

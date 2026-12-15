@@ -667,6 +667,7 @@ test("sinkron YouTube: feed 503 → cadangan halaman channel + oEmbed", async ()
   };
   try {
     assert.deepEqual(pageVideoIds(`"videoId":"AAAAAAAAAAA" "videoId":"AAAAAAAAAAA" "videoId":"BBBBBBBBBBB"`), ["AAAAAAAAAAA", "BBBBBBBBBBB"]);
+    assert.deepEqual(pageVideoIds(String.raw`'\x7b\x22videoId\x22:\x22AAAAAAAAAAA\x22\x7d' {\"videoId\":\"BBBBBBBBBBB\"}`), ["AAAAAAAAAAA", "BBBBBBBBBBB"], "format m.youtube.com");
     const env = createEnv({ YT_CHANNEL_ID: CH });
     await post(env, "/api/admin/companies", { id: "indofood-cbp", name: "PT Indofood CBP Sukses Makmur Tbk", category: "Makanan & Minuman", brands: "Indomie, Pop Mie", description: "d", sources: SRC, status: "published" });
     await post(env, "/api/admin/videos", { id: "lama", title: "Lama", url: "https://youtube.com/shorts/9XUFhSs6cTY", status: "published" });
