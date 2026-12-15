@@ -45,11 +45,18 @@
     if (c.ownership === "bumn" || c.ownership === "bumd") b.push(h("span", { class: "badge-co", text: c.ownership_label }));
     return b.length ? h("div", { class: "co-badges" }, ...b) : null;
   };
+  // Inisial cadangan bila belum ada logo: "PT Astra International Tbk" → "AI" (bukan "PT ").
+  const LEGAL = /^(pt|cv|tbk|persero|perum|ud|fa)$/i;
+  O.initials = (c) => {
+    if (c.initial) return String(c.initial).slice(0, 3);
+    const w = String(c.name || "").split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).filter((x) => x && !LEGAL.test(x));
+    return (w.slice(0, 2).map((x) => x[0]).join("") || "O").toUpperCase();
+  };
   O.companyCard = (c) => {
     const logo = h("div", { class: "co-logo", "aria-hidden": c.logo_url ? null : "true" });
     const src = c.logo_url && O.safeHttps(c.logo_url);
     if (src) logo.append(h("img", { src, alt: "Logo " + c.name, loading: "lazy", decoding: "async", width: 64, height: 64 }));
-    else logo.append((c.initial || c.name || "O").slice(0, 3));
+    else logo.append(O.initials(c));
     return h("a", { class: "co-card", href: "/companies/" + encodeURIComponent(c.id) },
       h("div", { class: "co-top" }, logo, h("div", {}, h("span", { class: "tag", text: c.category }), h("h3", { text: c.name }))),
       O.coBadges(c),
@@ -232,8 +239,7 @@
     const m = document.querySelector("[data-words]");
     if (m && !reduce.matches) {
       const words = m.textContent.trim().split(/\s+/);
-      m.setAttribute("aria-label", m.textContent.trim());
-      m.replaceChildren(...words.map((w, i) => h("span", { class: "w", "aria-hidden": "true", text: w + (i < words.length - 1 ? " " : "") })));
+      m.replaceChildren(...words.map((w, i) => h("span", { class: "w", text: w + (i < words.length - 1 ? " " : "") })));
       const spans = [...m.children];
       let ticking = false;
       const update = () => {

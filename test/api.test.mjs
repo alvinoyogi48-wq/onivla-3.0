@@ -573,3 +573,14 @@ test("Admin Studio: aset berversi, tab Kategori, beacon tidak menghitung admin",
   assert.match(html, /data-view="categories"/);
   assert.doesNotMatch(html, /core\.js/, "admin tidak memuat beacon");
 });
+
+test("inisial logo cadangan tidak lagi \"PT\" untuk semua perusahaan", async () => {
+  const { initialOf } = await import("../src/seo.js");
+  const names = { "PT Astra International Tbk": "AI", "PT GoTo Gojek Tokopedia Tbk": "GG", "PT Pertamina (Persero)": "P", "Bank Central Asia": "BC", "PT": "O" };
+  for (const [name, want] of Object.entries(names)) assert.equal(initialOf({ name }), want, name);
+  assert.equal(initialOf({ name: "PT X", initial: "BCA" }), "BCA", "inisial dari admin tetap dipakai");
+  const env = createEnv();
+  await post(env, "/api/admin/companies", { id: "astra", name: "PT Astra International Tbk", category: "Otomotif", description: "d", sources: SRC, status: "published" });
+  const html = await (await call(env, "/companies/astra")).text();
+  assert.match(html, /<div class="logo-tile"><span>AI<\/span>/);
+});

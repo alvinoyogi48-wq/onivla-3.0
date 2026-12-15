@@ -62,7 +62,13 @@ function fill(tpl, headHtml, contentHtml) {
   return tpl.replace("<!--SEO-->", () => headHtml).replace("<!--CONTENT-->", () => contentHtml);
 }
 
-const initialOf = (c) => esc((c.initial || c.name || "O").slice(0, 3));
+// Inisial cadangan bila belum ada logo: "PT Astra International Tbk" → "AI" (bukan "PT ").
+const LEGAL = /^(pt|cv|tbk|persero|perum|ud|fa)$/i;
+export const initialOf = (c) => {
+  if (c.initial) return esc(String(c.initial).slice(0, 3));
+  const w = String(c.name || "").split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, "")).filter((x) => x && !LEGAL.test(x));
+  return esc((w.slice(0, 2).map((x) => x[0]).join("") || "O").toUpperCase());
+};
 const crumbsLd = (site, items) => ({ "@context": "https://schema.org", "@type": "BreadcrumbList",
   itemListElement: items.map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) });
 

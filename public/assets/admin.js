@@ -21,7 +21,7 @@
     else if (body !== undefined) { init.body = JSON.stringify(body); init.headers["content-type"] = "application/json"; }
     const r = await fetch(path, init);
     const j = await r.json().catch(() => ({}));
-    if (r.status === 401 && !(path === "/api/admin/session" && method === "POST")) { showLogin(); throw new Error("Sesi berakhir. Masuk kembali."); }
+    if (r.status === 401 && !(path === "/api/admin/session" && method === "POST")) { showLogin(); const e = new Error("Sesi berakhir. Masuk kembali."); e.status = 401; throw e; }
     if (!r.ok || !j.ok) { const e = new Error(j.error || `HTTP ${r.status}`); e.data = j; e.status = r.status; throw e; }
     return j;
   }
