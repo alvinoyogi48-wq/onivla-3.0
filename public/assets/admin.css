@@ -16,6 +16,8 @@ h2{font-weight:900;font-style:italic;letter-spacing:-.03em;font-size:1.7rem;line
 .brand{display:inline-flex;align-items:center;gap:10px}
 .brand-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--red);font-weight:900;font-style:italic;font-size:1.3rem;box-shadow:0 3px 0 var(--red-lo)}
 .brand-word{font-weight:900;font-style:italic;letter-spacing:-.03em;font-size:1.2rem}
+.brand-logo{display:block;height:34px;width:auto}
+.brand .brand-word{font-size:1rem;color:var(--mut);text-transform:uppercase;letter-spacing:.14em;font-style:normal;margin-top:6px}
 .tabs{display:flex;flex-direction:column;gap:6px}
 .tabs button{min-height:46px;text-align:left;padding:0 14px;border:2px solid transparent;border-radius:12px;background:transparent;font-weight:800;cursor:pointer;color:#d0d0d0}
 .tabs button:hover{background:#ffffff10}
@@ -174,3 +176,8 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
   .row .acts .btn{width:100%}
   .thumb{width:60px}.thumb.logo{width:44px}
 }
+@media (max-width:860px){
+  .brand-logo{height:28px}
+  .side-foot .btn{white-space:nowrap}
+}
+@media (max-width:440px){ .brand .brand-word{display:none} .side-foot .btn.sm{padding:.35em .7em} }

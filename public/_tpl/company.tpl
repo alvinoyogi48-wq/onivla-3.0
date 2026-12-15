@@ -6,16 +6,17 @@
 <meta name="theme-color" content="#101010">
 <meta name="color-scheme" content="dark">
 <!--SEO-->
-<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/icon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="/assets/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-<link rel="stylesheet" href="/assets/site.css?v=88c94fd5">
+<link rel="stylesheet" href="/assets/site.css?v=c8e12510">
 </head>
 <body class="page-detail">
 <a class="skip" href="#main">Lewati ke konten</a>
 <header class="site-header">
   <div class="progress" aria-hidden="true"></div>
   <div class="wrap bar">
-    <a class="brand" href="/" aria-label="OnivLa — Beranda"><span class="brand-mark" aria-hidden="true">O</span><span class="brand-word">OnivLa</span></a>
+    <a class="brand" href="/" aria-label="OnivLa — Beranda"><img class="brand-logo" src="/assets/logo-onivla-360.webp" srcset="/assets/logo-onivla-360.webp 360w, /assets/logo-onivla-720.webp 720w" sizes="170px" width="360" height="85" alt="OnivLa" fetchpriority="high"></a>
     <nav id="nav" class="nav" aria-label="Navigasi utama">
       <a href="/">Home</a>
       <a href="/companies" aria-current="page">Companies</a>
@@ -35,7 +36,7 @@
 <footer class="site-footer">
   <div class="wrap foot">
     <div class="foot-brand">
-      <a class="brand" href="/" aria-label="OnivLa — Beranda"><span class="brand-mark" aria-hidden="true">O</span><span class="brand-word">OnivLa</span></a>
+      <a class="brand" href="/" aria-label="OnivLa — Beranda"><img class="brand-logo" src="/assets/logo-onivla-360.webp" srcset="/assets/logo-onivla-360.webp 360w, /assets/logo-onivla-720.webp 720w" sizes="210px" width="360" height="85" alt="OnivLa" loading="lazy"></a>
       <p class="foot-tag">Every Story Starts Somewhere.</p>
       <p class="foot-about">Ensiklopedia perusahaan, media dokumenter, dan ruang belajar ekonomi Indonesia, dipandu Alvino di semesta Roblox.</p>
     </div>
