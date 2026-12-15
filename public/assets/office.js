@@ -93,6 +93,22 @@
   const SKIN = ["#f1c27d", "#d8a272", "#f1c27d"];
   const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), c = (v) => Math.max(0, Math.min(255, Math.round(v * f))); return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`; };
   const tri = (c) => [c, shade(c, 0.8), shade(c, 0.62)];
+  // Ekspresi sederhana (mata titik + mulut garis) di sisi depan kepala; berganti lewat kelas CSS sesuai kegiatan:
+  // kerja = fokus, jalan/berdiri = senyum, sofa = senang (^^), tidur = mata terpejam, bicara = mulut terbuka.
+  const FY = 0.192, INK = "#2b1d14";
+  const quad = (x, z, w, hh) => sv("polygon", { points: pts([x, FY, z], [x + w, FY, z], [x + w, FY, z + hh], [x, FY, z + hh]), fill: INK });
+  const line = (cls, ...p) => sv("polyline", { class: cls, points: pts(...p.map(([x, z]) => [x, FY, z])), fill: "none", stroke: INK, "stroke-width": 1.7, "stroke-linecap": "round", "stroke-linejoin": "round" });
+  function face(alv = false) {
+    const ez = alv ? 1.15 : 1.17, eh = alv ? 0.035 : 0.05, L = -0.12, R = 0.06;
+    return sv("g", { class: "face" },
+      sv("g", { class: "e-open" }, quad(L, ez, 0.06, eh), quad(R, ez, 0.06, eh)),
+      sv("g", { class: "e-shut" }, line("", [L, ez + 0.02], [L + 0.07, ez + 0.02]), line("", [R, ez + 0.02], [R + 0.07, ez + 0.02])),
+      sv("g", { class: "e-happy" }, line("", [L, ez + 0.01], [L + 0.035, ez + 0.045], [L + 0.07, ez + 0.01]), line("", [R, ez + 0.01], [R + 0.035, ez + 0.045], [R + 0.07, ez + 0.01])),
+      alv ? line("m-smile", [-0.08, 1.085], [-0.01, 1.07], [0.05, 1.075], [0.09, 1.1]) : line("m-smile", [-0.08, 1.1], [-0.04, 1.075], [0.03, 1.075], [0.07, 1.1]),
+      line("m-flat", [-0.05, 1.085], [0.05, 1.085]),
+      sv("polygon", { class: "m-open", points: pts([-0.04, FY, 1.06], [0.04, FY, 1.06], [0.04, FY, 1.11], [-0.04, FY, 1.11]), fill: "#5a1f1f" }),
+      line("m-o", [-0.015, 1.08], [0.015, 1.08]));
+  }
   // Alvino (karakter tetap OnivLa): topi hitam berbendera Merah Putih, rambut hitam, jaket hitam bergaris merah, kaos putih.
   const BLACK = ["#2a2a2e", "#1c1c20", "#121215"], JACKET = ["#26262b", "#1a1a1f", "#111114"], WHITE = ["#f4f4f4", "#e2e2e2", "#cfcfcf"],
     RED = ["#e32636", "#c81e2d", "#a51824"], ALV_SKIN = ["#f6d2ad", "#e9bf96", "#d9aa7f"];
@@ -111,8 +127,8 @@
         box(-0.21, -0.21, 1.02, 0.42, 0.06, 0.3, BLACK), box(-0.21, -0.21, 1.02, 0.06, 0.42, 0.3, BLACK),
         box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, ALV_SKIN),
         box(-0.19, 0.19, 1.22, 0.38, 0.03, 0.12, BLACK), box(0.19, -0.19, 1.18, 0.03, 0.4, 0.16, BLACK),
-        box(-0.22, -0.22, 1.34, 0.44, 0.44, 0.13, BLACK), box(-0.2, 0.22, 1.34, 0.4, 0.17, 0.035, BLACK),
-        box(-0.07, 0.222, 1.41, 0.14, 0.006, 0.035, RED), box(-0.07, 0.222, 1.375, 0.14, 0.006, 0.035, WHITE)));
+        box(-0.22, -0.22, 1.34, 0.44, 0.44, 0.13, BLACK), box(-0.2, 0.22, 1.345, 0.4, 0.08, 0.03, BLACK),
+        box(-0.07, 0.222, 1.41, 0.14, 0.006, 0.035, RED), box(-0.07, 0.222, 1.375, 0.14, 0.006, 0.035, WHITE), face(true)));
     const tag = sv("g", { class: "tag", onclick: onTap }, pill(0, -104, "Alvino", label, true, "#ffffff", pending));
     return { g, tag };
   }
@@ -126,7 +142,7 @@
       part("torso", box(-0.21, -0.1, 0.48, 0.42, 0.2, 0.52, tri(color))),
       part("arm arm-r", box(0.21, -0.06, 0.52, 0.12, 0.12, 0.46, tri(color))),
       part("headg", box(-0.21, -0.21, 1.1, 0.42, 0.06, 0.26, tri(lk.hair)), box(-0.21, -0.21, 1.1, 0.06, 0.42, 0.26, tri(lk.hair)),
-        box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, tri(SKIN[0])), box(-0.21, -0.21, 1.34, 0.42, 0.42, 0.08, tri(lk.hair))),
+        box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, tri(SKIN[0])), box(-0.21, -0.21, 1.34, 0.42, 0.42, 0.08, tri(lk.hair)), face()),
       sv("text", { x: 16, y: -66, class: "zz" }, "z"), sv("text", { x: 24, y: -76, class: "zz zz2" }, "z"));
     const tag = sv("g", { class: "tag", onclick: () => pick(desk.key) }, pill(0, -104, desk.name, desk.status === "kerja" && desk.doing ? desk.doing : desk.label, desk.status === "kerja", color, desk.tasks));
     return { g, tag };
@@ -238,7 +254,7 @@
       for (const c of crew) {
         const [sx, sy] = iso(c.st.x, c.st.y), t = `translate(${sx.toFixed(1)},${sy.toFixed(1)})`;
         c.el.setAttribute("transform", `${t} scale(1.22)`); c.tag.setAttribute("transform", `translate(${c.tx.toFixed(1)},${(sy + c.off).toFixed(1)})`);
-        const md = mode(c.st, c.key); if (c.el.dataset.mode !== md) { c.el.dataset.mode = md; c.el.setAttribute("class", `mate ${md}`); }
+        const md = mode(c.st, c.key), cls = `mate ${md}${talk && talk.c === c ? " talk" : ""}`; if (c.el.dataset.cls !== cls) { c.el.dataset.cls = cls; c.el.setAttribute("class", cls); }
         c.depth = c.st.x + c.st.y + (md === "work" || md === "nap" ? 0.01 : 0);
       }
     };

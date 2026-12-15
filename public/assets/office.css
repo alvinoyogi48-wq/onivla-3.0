@@ -76,3 +76,16 @@
 @keyframes of-pop{from{opacity:0;transform:scale(.6)}to{opacity:1}}
 .office .bubble{transform-box:fill-box;transform-origin:50% 100%}
 [data-k=alvino].kp-dot{background:#fff}
+/* Ekspresi: satu set mata + satu mulut tampil sesuai kegiatan */
+.office .face>*{display:none}
+.office .face polygon{stroke:none}
+.office .mate .face .e-open,.office .mate .face .m-smile{display:inline}
+.office .mate.work .face .m-smile{display:none}.office .mate.work .face .m-flat{display:inline}
+.office .mate.rest .face .e-open{display:none}.office .mate.rest .face .e-happy{display:inline}
+.office .mate.nap .face .e-open,.office .mate.nap .face .m-smile{display:none}.office .mate.nap .face .e-shut,.office .mate.nap .face .m-o{display:inline}
+.office .mate.talk .face .m-smile,.office .mate.talk .face .m-flat,.office .mate.talk .face .m-o{display:none}.office .mate.talk .face .m-open{display:inline}
+.office .mate.talk .face .e-shut{display:none}.office .mate.talk .face .e-open{display:inline}
+@media (prefers-reduced-motion:reduce){.office .face .e-open{animation:none}}
+.office .mate:not(.nap):not(.rest) .face .e-open{animation:of-blink 4.2s infinite}
+@keyframes of-blink{0%,93%,100%{transform:none}96%{transform:scaleY(.15)}}
+.office .face .e-open{transform-box:fill-box;transform-origin:50% 50%}
