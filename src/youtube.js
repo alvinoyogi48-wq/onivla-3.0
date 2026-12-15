@@ -8,7 +8,8 @@
 import { json, fail, cleanText, slug } from "./util.js";
 
 const STATE_KEY = "_system/youtube-sync.json";
-const UA = "Mozilla/5.0 (compatible; OnivLa-Sync/1.0; +https://onivla-3-0.alvinoyogi99.workers.dev)";
+const UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
+const HDR = { "user-agent": UA, "accept-language": "id,en;q=0.8" };
 const CHANNEL_RE = /^UC[A-Za-z0-9_-]{22}$/;
 const VID_RE = /^[A-Za-z0-9_-]{11}$/;
 const RESERVED = new Set(["sector", "facets", "import", "new"]);
@@ -79,11 +80,50 @@ async function resolveChannel(env, state) {
   if (CHANNEL_RE.test(state.channelId || "") && state.handle === env.YT_HANDLE) return state.channelId;
   const handle = String(env.YT_HANDLE || "").trim().replace(/^@?/, "@");
   if (!/^@[A-Za-z0-9._-]{3,30}$/.test(handle)) throw new Error("YT_HANDLE belum diisi di wrangler.toml");
-  const r = await fetch(`https://www.youtube.com/${handle}`, { headers: { "user-agent": UA, "accept-language": "id,en;q=0.8" }, redirect: "follow" });
+  const r = await fetch(`https://www.youtube.com/${handle}`, { headers: HDR, redirect: "follow" });
   const html = await r.text();
   const id = (/"externalId":"(UC[A-Za-z0-9_-]{22})"/.exec(html) || /<link rel="canonical" href="https:\/\/www\.youtube\.com\/channel\/(UC[A-Za-z0-9_-]{22})"/.exec(html) || [])[1];
   if (!id) throw new Error(`ID channel untuk ${handle} tidak ditemukan (HTTP ${r.status})`);
   return id;
+}
+
+/** ID video unik (urutan halaman: terbaru dulu) dari HTML tab channel. */
+export function pageVideoIds(html, max = 30) {
+  const out = [];
+  for (const m of String(html).matchAll(/"videoId":"([A-Za-z0-9_-]{11})"/g)) { if (!out.includes(m[1])) out.push(m[1]); if (out.length >= max) break; }
+  return out;
+}
+
+/** Daftar video terbaru channel. Feed RSS dulu; bila YouTube menolak (mis. 503 untuk server Cloudflare),
+ *  feed playlist Uploads, lalu halaman channel (tab Video + Shorts) dengan judul dari oEmbed. */
+async function fetchVideos(env, channelId) {
+  const tries = [];
+  for (const q of [`channel_id=${channelId}`, `playlist_id=UU${channelId.slice(2)}`]) {
+    try {
+      const r = await fetch(`https://www.youtube.com/feeds/videos.xml?${q}`, { headers: HDR });
+      if (r.ok) { const feed = parseFeed(await r.text()); if (feed.length) return { source: q.split("=")[0] === "channel_id" ? "feed" : "uploads-feed", feed }; tries.push("feed kosong"); }
+      else tries.push(`feed HTTP ${r.status}`);
+    } catch (e) { tries.push("feed " + (e.message || e)); }
+  }
+  const base = `https://www.youtube.com/channel/${channelId}`;
+  const tabs = [];
+  for (const [tab, shorts] of [["videos", false], ["shorts", true]]) {
+    try {
+      const r = await fetch(`${base}/${tab}`, { headers: HDR, redirect: "follow" });
+      if (!r.ok) { tries.push(`${tab} HTTP ${r.status}`); continue; }
+      for (const id of pageVideoIds(await r.text())) if (!tabs.some((t) => t.id === id)) tabs.push({ id, shortsLink: shorts });
+    } catch (e) { tries.push(`${tab} ${e.message || e}`); }
+  }
+  if (!tabs.length) throw new Error(`Daftar video tidak dapat dibaca (${tries.join("; ")})`);
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  return { source: "channel-page", feed: tabs.map((t) => ({ ...t, title: "", published: today, description: "", needsTitle: true })) };
+}
+
+async function oembedTitle(id) {
+  const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent("https://www.youtube.com/watch?v=" + id)}`, { headers: HDR });
+  if (!r.ok) return "";
+  const j = await r.json().catch(() => ({}));
+  return cleanText(j.title || "", 180);
 }
 
 /** Shorts? Dari tautan feed, atau youtube.com/shorts/<id> yang menjawab 200 (video biasa dialihkan). */
@@ -95,13 +135,12 @@ async function isShortsVideo(v) {
 /** Satu putaran sinkron. Mengembalikan ringkasan; status disimpan untuk Admin Studio. */
 export async function syncYouTube(env, { trigger = "cron" } = {}) {
   const state = await readState(env);
-  const result = { at: new Date().toISOString(), trigger, ok: false, handle: env.YT_HANDLE || "", channelId: "", checked: 0, imported: [], linked: [], error: "" };
+  const result = { at: new Date().toISOString(), trigger, ok: false, handle: env.YT_HANDLE || "", channelId: "", source: "", checked: 0, imported: [], linked: [], error: "" };
   try {
     if (!env.DB || !env.MEDIA) throw new Error("Binding DB/MEDIA tidak tersedia");
     result.channelId = await resolveChannel(env, state);
-    const r = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${result.channelId}`, { headers: { "user-agent": UA } });
-    if (!r.ok) throw new Error(`Feed YouTube menjawab HTTP ${r.status}`);
-    const feed = parseFeed(await r.text());
+    const { source, feed } = await fetchVideos(env, result.channelId);
+    result.source = source;
     result.checked = feed.length;
     const seen = new Set(state.seen || []);
     const companies = (await env.DB.prepare("SELECT id, name, category, brands FROM companies").all()).results || [];
@@ -109,9 +148,10 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
 
     for (const v of feed.slice().reverse()) {
       if (seen.has(v.id)) continue;
-      seen.add(v.id);
       const exists = await env.DB.prepare("SELECT id FROM videos WHERE instr(url, ?) > 0 LIMIT 1").bind(v.id).first();
-      if (exists) continue;
+      if (exists) { seen.add(v.id); continue; }
+      if (v.needsTitle) { v.title = await oembedTitle(v.id); if (!v.title) continue; } // coba lagi di putaran berikutnya
+      seen.add(v.id);
       const shorts = await isShortsVideo(v);
       const co = matchCompany(v.title, companies);
       let id = videoSlug(v.title);

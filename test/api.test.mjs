@@ -649,3 +649,40 @@ test("sinkron YouTube: video baru masuk, tertaut ke perusahaan, tidak diimpor ul
     assert.equal(matchCompany("Indomie mendunia", two), null);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test("sinkron YouTube: feed 503 → cadangan halaman channel + oEmbed", async () => {
+  const { pageVideoIds } = await import("../src/youtube.js");
+  const CH = "UC" + "b".repeat(22);
+  const calls = [];
+  let titles = { CCCCCCCCCCC: "Kisah Pop Mie | OnivLa", DDDDDDDDDDD: "" };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, init = {}) => {
+    u = String(u); calls.push(u);
+    if (u.startsWith("https://www.youtube.com/feeds/")) return new Response("Service Unavailable", { status: 503 });
+    if (u === `https://www.youtube.com/channel/${CH}/videos`) return new Response(`{"videoId":"EEEEEEEEEEE"}{"videoId":"EEEEEEEEEEE"}{"videoId":"9XUFhSs6cTY"}`);
+    if (u === `https://www.youtube.com/channel/${CH}/shorts`) return new Response(`"reelWatchEndpoint":{"videoId":"CCCCCCCCCCC"}{"videoId":"DDDDDDDDDDD"}`);
+    if (u.startsWith("https://www.youtube.com/oembed")) { const id = decodeURIComponent(u).slice(-11); const t = id === "EEEEEEEEEEE" ? "Video Panjang Astra" : titles[id]; return t ? Response.json({ title: t }) : new Response("Not Found", { status: 404 }); }
+    if (u.startsWith("https://www.youtube.com/shorts/")) return new Response(null, { status: 303 });
+    throw new Error("fetch tak terduga " + u);
+  };
+  try {
+    assert.deepEqual(pageVideoIds(`"videoId":"AAAAAAAAAAA" "videoId":"AAAAAAAAAAA" "videoId":"BBBBBBBBBBB"`), ["AAAAAAAAAAA", "BBBBBBBBBBB"]);
+    const env = createEnv({ YT_CHANNEL_ID: CH });
+    await post(env, "/api/admin/companies", { id: "indofood-cbp", name: "PT Indofood CBP Sukses Makmur Tbk", category: "Makanan & Minuman", brands: "Indomie, Pop Mie", description: "d", sources: SRC, status: "published" });
+    await post(env, "/api/admin/videos", { id: "lama", title: "Lama", url: "https://youtube.com/shorts/9XUFhSs6cTY", status: "published" });
+    const r = await j(await call(env, "/api/admin/youtube/sync", { method: "POST", headers: bearer }));
+    assert.equal(r.ok, true, r.error); assert.equal(r.data.source, "channel-page"); assert.equal(r.data.checked, 4);
+    assert.ok(calls.some((c) => c.includes("playlist_id=UU" + "b".repeat(22))), "feed Uploads dicoba");
+    assert.deepEqual(r.data.imported.map((x) => [x.title, x.company, x.shorts]).sort(), [["Kisah Pop Mie | OnivLa", "PT Indofood CBP Sukses Makmur Tbk", true], ["Video Panjang Astra", "", false]]);
+    const pm = (await j(await call(env, "/api/videos/kisah-pop-mie"))).data;
+    assert.equal(pm.url, "https://www.youtube.com/shorts/CCCCCCCCCCC");
+    // judul belum ada (oEmbed gagal) → dicoba lagi pada putaran berikutnya, bukan dilewati selamanya
+    titles.DDDDDDDDDDD = "Video Baru";
+    const r2 = await j(await call(env, "/api/admin/youtube/sync", { method: "POST", headers: bearer }));
+    assert.deepEqual(r2.data.imported.map((x) => x.title), ["Video Baru"]);
+    // semua jalur gagal → galat jelas
+    globalThis.fetch = async () => new Response("x", { status: 503 });
+    const bad = await j(await call(env, "/api/admin/youtube/sync", { method: "POST", headers: bearer }));
+    assert.equal(bad.ok, false); assert.match(bad.error, /feed HTTP 503; feed HTTP 503; videos HTTP 503; shorts HTTP 503/);
+  } finally { globalThis.fetch = realFetch; }
+});

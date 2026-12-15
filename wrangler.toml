@@ -18,6 +18,8 @@ SITE_URL = "https://onivla-3-0.alvinoyogi99.workers.dev"
 # Sinkron otomatis YouTube → OnivLa Originals (lihat src/youtube.js).
 # YT_CHANNEL_ID (UC…) opsional: bila kosong, ID dicari dari handle. YT_AUTO_PUBLISH = "0" → video baru masuk sebagai draft.
 YT_HANDLE = "@OnivLa-f3f"
+# ID channel @OnivLa-f3f (ditemukan Worker 15 Des 2026); bila diisi, handle tidak perlu dicari ulang.
+YT_CHANNEL_ID = "UCBA3yQ-h9hpCGC3sGoXvPDg"
 YT_AUTO_PUBLISH = "1"
 
 # Cek channel YouTube tiap jam (menit ke-17). Gratis di paket Workers Free.
