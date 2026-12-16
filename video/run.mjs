@@ -12,6 +12,7 @@ const HERE = path.dirname(new URL(import.meta.url).pathname), WEB = path.join(HE
 const WORK = path.resolve(process.env.WORK_DIR || path.join(HERE, 'work')), FR = path.join(WORK, 'frames');
 const SITE = String(process.env.ONIVLA_SITE || '').replace(/\/+$/, ''), TOKEN = process.env.ONIVLA_ADMIN_TOKEN || '';
 const NO_UPLOAD = process.env.NO_UPLOAD === '1';
+const BENCH = Math.max(0, Number(process.env.BENCH) || 0); // uji kecepatan: render N frame contoh, cek token YouTube, tanpa unggah
 const log = (...a) => console.log('[video]', ...a);
 const sh = (cmd, args, opt = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 26, ...opt }).toString();
 const api = async (p, body) => {
@@ -52,17 +53,19 @@ export function planSegments(job, words, frames) {
   return segs.filter((s) => s.b > s.a);
 }
 
-async function render(frames) {
+async function render(frames, list) {
   fs.rmSync(FR, { recursive: true, force: true }); fs.mkdirSync(FR, { recursive: true });
-  const n = Math.max(1, Math.min(6, Number(process.env.RENDER_PROCS) || os.cpus().length)), per = Math.ceil(frames / n);
-  log(`render ${frames} frame, ${n} proses`);
+  const all = list || Array.from({ length: frames }, (_, k) => k);
+  const n = Math.max(1, Math.min(6, Number(process.env.RENDER_PROCS) || os.cpus().length)), per = Math.ceil(all.length / n);
+  log(`render ${all.length} frame, ${n} proses`);
   await Promise.all(Array.from({ length: n }, (_, i) => new Promise((ok, bad) => {
-    const a = i * per, b = Math.min(frames - 1, a + per - 1); if (a > b) return ok();
-    const p = spawn('node', [path.join(TOOLS, 'render.mjs'), FR, `${a}-${b}`], { env: { ...process.env, WEB, RESUME: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
-    let out = ''; p.stdout.on('data', (d) => { out += d; }); p.on('close', (code) => { const m = out.match(/done .*/); if (m) log(`proses ${i}: ${m[0]}`); code ? bad(new Error(`render proses ${i} gagal (${code}): ${out.split('\n').filter((l) => /ERR|error/i.test(l)).slice(-3).join(' | ')}`)) : ok(); });
+    const part = all.slice(i * per, (i + 1) * per); if (!part.length) return ok();
+    const spec = list ? part.join(',') : `${part[0]}-${part[part.length - 1]}`;
+    const p = spawn('node', [path.join(TOOLS, 'render.mjs'), FR, spec], { env: { ...process.env, WEB, RESUME: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = ''; p.stdout.on('data', (d) => { out += d; for (const l of String(d).split('\n')) if (l.startsWith('prog ')) log(`proses ${i}: ${l.slice(5)}`); }); p.on('close', (code) => { const m = out.match(/done .*/); if (m) log(`proses ${i}: ${m[0]}`); code ? bad(new Error(`render proses ${i} gagal (${code}): ${out.split('\n').filter((l) => /ERR|error/i.test(l)).slice(-3).join(' | ')}`)) : ok(); });
   })));
   const have = fs.readdirSync(FR).filter((f) => f.endsWith('.jpg')).length;
-  if (have < frames) throw new Error(`render tidak lengkap: ${have}/${frames} frame`);
+  if (have < all.length) throw new Error(`render tidak lengkap: ${have}/${all.length} frame`);
 }
 
 async function ytToken() {
@@ -94,7 +97,7 @@ async function main() {
   if (process.env.JOB_FILE) job = JSON.parse(fs.readFileSync(process.env.JOB_FILE, 'utf8'));
   else {
     if (!SITE || !TOKEN) throw new Error('ONIVLA_SITE dan ONIVLA_ADMIN_TOKEN wajib diisi');
-    const d = await api('/api/admin/kantor/video/next', { id: process.env.JOB_ID || '', peek: NO_UPLOAD });
+    const d = await api('/api/admin/kantor/video/next', { id: process.env.JOB_ID || '', peek: NO_UPLOAD || BENCH > 0 });
     if (!d.job) { log('tidak ada pekerjaan:', d.reason || ''); return; }
     job = d.job;
   }
@@ -112,6 +115,13 @@ async function main() {
     const full = { ...job, frames, segs };
     fs.writeFileSync(path.join(WEB, 'job.json'), JSON.stringify(full)); fs.writeFileSync(path.join(WORK, 'job.json'), JSON.stringify(full, null, 1));
     fs.writeFileSync(path.join(WEB, 'toon.js'), fs.readFileSync(path.join(WEB, 'toonbase.js'), 'utf8') + fs.readFileSync(path.join(WEB, 'tokoh.js'), 'utf8'));
+    if (BENCH) {
+      const list = Array.from({ length: Math.min(BENCH, frames) }, (_, k) => Math.floor((k + 0.5) * frames / Math.min(BENCH, frames)));
+      const t = Date.now(); await render(frames, list); const sec = (Date.now() - t) / 1000;
+      log(`UJI: ${list.length} frame dalam ${sec.toFixed(0)} dtk; perkiraan video penuh ${(sec / list.length * frames / 60).toFixed(0)} menit`);
+      if (process.env.YT_REFRESH_TOKEN) { try { await ytToken(); log('UJI: token YouTube diterima Google'); } catch (e) { log('UJI GAGAL:', e.message); process.exitCode = 1; } }
+      return;
+    }
     await render(frames);
     sh('python3', [path.join(TOOLS, 'audio.py'), path.join(WORK, 'job.json'), WORK]);
     sh('python3', [path.join(TOOLS, 'mix.py'), voice, path.join(WORK, 'music.wav'), path.join(WORK, 'sfx.wav'), '--sfx-db', '-10', '--out', path.join(WORK, 'mix_raw.wav')]);
@@ -130,7 +140,7 @@ async function main() {
     await api('/api/admin/kantor/video/done', { id: job.id, ok: true, youtube_id: up.id, thumbnail: up.thumbnail, privacy: up.privacy });
   } catch (e) {
     log('GAGAL:', e.message);
-    if (!NO_UPLOAD && !process.env.JOB_FILE) await api('/api/admin/kantor/video/done', { id: job.id, ok: false, error: e.message.slice(0, 280) }).catch(() => {});
+    if (!NO_UPLOAD && !BENCH && !process.env.JOB_FILE) await api('/api/admin/kantor/video/done', { id: job.id, ok: false, error: e.message.slice(0, 280) }).catch(() => {});
     process.exitCode = 1;
   }
 }

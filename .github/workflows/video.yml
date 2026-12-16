@@ -24,6 +24,10 @@ on:
         description: "Render saja, jangan unggah (uji)"
         type: boolean
         default: false
+      bench:
+        description: "Uji kecepatan: jumlah frame contoh (0 = video penuh)"
+        required: false
+        default: "0"
 
 concurrency:
   group: video-onivla
@@ -41,6 +45,7 @@ jobs:
       YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
       JOB_ID: ${{ inputs.job_id }}
       NO_UPLOAD: ${{ inputs.no_upload && '1' || '0' }}
+      BENCH: ${{ inputs.bench || '0' }}
     steps:
       - name: Cek antrean (tanpa memasang apa pun)
         id: q
