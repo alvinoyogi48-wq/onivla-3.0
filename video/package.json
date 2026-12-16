@@ -1,0 +1,8 @@
+{
+  "name": "onivla-video",
+  "private": true,
+  "type": "module",
+  "description": "Render video kartun 3D OnivLa + unggah YouTube (dijalankan GitHub Actions; tidak ikut ter-deploy ke Worker)",
+  "scripts": { "run": "node run.mjs" },
+  "dependencies": { "playwright": "1.49.1" }
+}

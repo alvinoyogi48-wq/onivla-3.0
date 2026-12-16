@@ -1,0 +1,137 @@
+// Pipa video otomatis OnivLa (dijalankan GitHub Actions, lihat .github/workflows/video.yml):
+// 1. minta pekerjaan ke Worker (/api/admin/kantor/video/next)  2. unduh audio narasi  3. timing kata
+// 4. pilih adegan per kalimat → web/job.json  5. render frame (Chromium, paralel)  6. musik + SFX + mix
+// 7. encode MP4 + pilih frame thumbnail  8. unggah ke YouTube (OAuth refresh token)  9. lapor ke Worker.
+// Kunci hanya dari environment (GitHub Secrets): ONIVLA_ADMIN_TOKEN, YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN.
+// Opsi: JOB_ID=<id naskah> (paksa satu naskah), NO_UPLOAD=1 (render saja, tidak mengunggah dan tidak melapor),
+//       JOB_FILE=<path job.json> (uji lokal tanpa Worker; butuh AUDIO_FILE).
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
+
+const HERE = path.dirname(new URL(import.meta.url).pathname), WEB = path.join(HERE, 'web'), TOOLS = path.join(HERE, 'tools');
+const WORK = path.resolve(process.env.WORK_DIR || path.join(HERE, 'work')), FR = path.join(WORK, 'frames');
+const SITE = String(process.env.ONIVLA_SITE || '').replace(/\/+$/, ''), TOKEN = process.env.ONIVLA_ADMIN_TOKEN || '';
+const NO_UPLOAD = process.env.NO_UPLOAD === '1';
+const log = (...a) => console.log('[video]', ...a);
+const sh = (cmd, args, opt = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 26, ...opt }).toString();
+const api = async (p, body) => {
+  const r = await fetch(SITE + p, { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', 'user-agent': 'onivla-video' }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(`${p}: ${j.error || 'HTTP ' + r.status}`); return j.data;
+};
+
+// ---------- pilih adegan dari isi kalimat ----------
+const COUNTRIES = ['Australia', 'Asia', 'Eropa', 'Afrika', 'Amerika', 'Timur Tengah', 'Jepang', 'Tiongkok', 'China', 'Korea', 'India', 'Malaysia', 'Singapura', 'Thailand', 'Vietnam', 'Filipina', 'Arab Saudi', 'Nigeria', 'Mesir', 'Belanda', 'Inggris', 'Jerman', 'Turki'];
+export function planSegments(job, words, frames) {
+  const paras = job.narration.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  const lines = job.lines.length === paras.length ? job.lines : paras;
+  const counts = paras.map((p) => p.split(/\s+/).filter(Boolean).length);
+  const starts = []; let k = 0;
+  for (const c of counts) { starts.push(words[Math.min(k, words.length - 1)]?.s ?? 0); k += c; }
+  const used = new Set(), c = job.company || {}, n = lines.length, segs = [];
+  lines.forEach((line, i) => {
+    const t = String(line || '');
+    let kind = 'info';
+    if (i === 0) kind = 'hook';
+    else if (i === n - 1) kind = 'penutup';
+    else {
+      const tries = [
+        ['bursa', c.ticker && /saham|bursa|\bBEI\b|\bIDX\b|melantai|go public|\bIPO\b|tercatat/i.test(t)],
+        ['ekspor', /ekspor|negara|mancanegara|internasional|global|seluruh dunia|luar negeri/i.test(t)],
+        ['sejarah', /didirikan|berdiri|sejarah|awal mula|pada tahun|\b(18|19|20)\d\d\b|bermula|berganti nama/i.test(t)],
+        ['produk', /produk|merek|makanan|minuman|camilan|toko|warung|ritel|pasar|konsumen|mi instan/i.test(t)],
+      ];
+      for (const [kd, ok] of tries) if (ok && !used.has(kd)) { kind = kd; break; }
+    }
+    used.add(kind);
+    const a = i === 0 ? 0 : Math.round(starts[i] * 30) - 3;
+    segs.push({ kind, a: Math.max(0, a), line: t, text: (job.onscreen || [])[i - 1] || t.split(/\s+/).slice(0, 5).join(' '),
+      countries: kind === 'ekspor' ? COUNTRIES.filter((x) => new RegExp(`\\b${x}\\b`, 'i').test(t)).slice(0, 3).map((x) => x.toUpperCase()) : [],
+      grow: /tumbuh|berkembang|ekspansi|mengembangkan|terbesar|memperluas/i.test(t) });
+  });
+  segs.forEach((s, i) => { s.b = i < segs.length - 1 ? segs[i + 1].a - 1 : frames - 1; });
+  return segs.filter((s) => s.b > s.a);
+}
+
+async function render(frames) {
+  fs.rmSync(FR, { recursive: true, force: true }); fs.mkdirSync(FR, { recursive: true });
+  const n = Math.max(1, Math.min(6, Number(process.env.RENDER_PROCS) || os.cpus().length)), per = Math.ceil(frames / n);
+  log(`render ${frames} frame, ${n} proses`);
+  await Promise.all(Array.from({ length: n }, (_, i) => new Promise((ok, bad) => {
+    const a = i * per, b = Math.min(frames - 1, a + per - 1); if (a > b) return ok();
+    const p = spawn('node', [path.join(TOOLS, 'render.mjs'), FR, `${a}-${b}`], { env: { ...process.env, WEB, RESUME: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+    let out = ''; p.stdout.on('data', (d) => { out += d; }); p.on('close', (code) => { const m = out.match(/done .*/); if (m) log(`proses ${i}: ${m[0]}`); code ? bad(new Error(`render proses ${i} gagal (${code}): ${out.split('\n').filter((l) => /ERR|error/i.test(l)).slice(-3).join(' | ')}`)) : ok(); });
+  })));
+  const have = fs.readdirSync(FR).filter((f) => f.endsWith('.jpg')).length;
+  if (have < frames) throw new Error(`render tidak lengkap: ${have}/${frames} frame`);
+}
+
+async function ytToken() {
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: process.env.YT_CLIENT_ID || '', client_secret: process.env.YT_CLIENT_SECRET || '', refresh_token: process.env.YT_REFRESH_TOKEN || '', grant_type: 'refresh_token' }) });
+  const j = await r.json().catch(() => ({})); if (!j.access_token) throw new Error(`token YouTube ditolak: ${j.error_description || j.error || r.status}`); return j.access_token;
+}
+async function upload(mp4, job, thumb) {
+  const tok = await ytToken(), size = fs.statSync(mp4).size;
+  const meta = { snippet: { title: job.meta.title, description: job.meta.description, tags: job.meta.tags, categoryId: job.meta.categoryId, defaultLanguage: job.meta.defaultLanguage, defaultAudioLanguage: job.meta.defaultAudioLanguage },
+    status: { privacyStatus: job.privacy || 'private', selfDeclaredMadeForKids: false, containsSyntheticMedia: true } };
+  const init = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', { method: 'POST',
+    headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': 'video/mp4', 'x-upload-content-length': String(size) }, body: JSON.stringify(meta) });
+  if (!init.ok) throw new Error(`YouTube menolak unggahan: ${(await init.text()).slice(0, 300)}`);
+  const loc = init.headers.get('location');
+  const put = await fetch(loc, { method: 'PUT', headers: { 'content-type': 'video/mp4', 'content-length': String(size) }, body: fs.readFileSync(mp4) });
+  const v = await put.json().catch(() => ({})); if (!put.ok || !v.id) throw new Error(`unggah gagal: ${JSON.stringify(v).slice(0, 300)}`);
+  let thumbnail = false;
+  try { // butuh channel terverifikasi nomor HP; untuk Shorts YouTube umumnya tetap memakai frame video di feed
+    const t = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${v.id}`, { method: 'POST', headers: { authorization: `Bearer ${tok}`, 'content-type': 'image/jpeg' }, body: fs.readFileSync(thumb) });
+    thumbnail = t.ok; if (!t.ok) log('thumbnail tidak dipasang:', (await t.text()).slice(0, 200));
+  } catch (e) { log('thumbnail gagal:', e.message); }
+  return { id: v.id, privacy: v.status?.privacyStatus || job.privacy, thumbnail };
+}
+
+async function main() {
+  fs.mkdirSync(WORK, { recursive: true });
+  let job;
+  if (process.env.JOB_FILE) job = JSON.parse(fs.readFileSync(process.env.JOB_FILE, 'utf8'));
+  else {
+    if (!SITE || !TOKEN) throw new Error('ONIVLA_SITE dan ONIVLA_ADMIN_TOKEN wajib diisi');
+    const d = await api('/api/admin/kantor/video/next', { id: process.env.JOB_ID || '', peek: NO_UPLOAD });
+    if (!d.job) { log('tidak ada pekerjaan:', d.reason || ''); return; }
+    job = d.job;
+  }
+  log(`naskah ${job.id}: ${job.title}`);
+  try {
+    const voice = path.join(WORK, 'voice.mp3');
+    if (process.env.AUDIO_FILE) fs.copyFileSync(process.env.AUDIO_FILE, voice);
+    else { const r = await fetch(SITE + job.audio, { headers: { authorization: `Bearer ${TOKEN}`, 'user-agent': 'onivla-video' } }); if (!r.ok) throw new Error(`audio tidak bisa diunduh (HTTP ${r.status})`); fs.writeFileSync(voice, Buffer.from(await r.arrayBuffer())); }
+    fs.writeFileSync(path.join(WORK, 'naskah.txt'), job.narration);
+    sh('python3', [path.join(TOOLS, 'timing.py'), voice, path.join(WORK, 'naskah.txt'), '--out', WORK]);
+    const ph = JSON.parse(fs.readFileSync(path.join(WORK, 'phrases.json'), 'utf8')), words = JSON.parse(fs.readFileSync(path.join(WORK, 'words.json'), 'utf8'));
+    const frames = Math.round(ph.duration * 30);
+    const segs = planSegments(job, words, frames);
+    log('adegan:', segs.map((s) => `${s.kind}@${s.a}`).join(' '));
+    const full = { ...job, frames, segs };
+    fs.writeFileSync(path.join(WEB, 'job.json'), JSON.stringify(full)); fs.writeFileSync(path.join(WORK, 'job.json'), JSON.stringify(full, null, 1));
+    fs.writeFileSync(path.join(WEB, 'toon.js'), fs.readFileSync(path.join(WEB, 'toonbase.js'), 'utf8') + fs.readFileSync(path.join(WEB, 'tokoh.js'), 'utf8'));
+    await render(frames);
+    sh('python3', [path.join(TOOLS, 'audio.py'), path.join(WORK, 'job.json'), WORK]);
+    sh('python3', [path.join(TOOLS, 'mix.py'), voice, path.join(WORK, 'music.wav'), path.join(WORK, 'sfx.wav'), '--sfx-db', '-10', '--out', path.join(WORK, 'mix_raw.wav')]);
+    const mp4 = path.join(WORK, `onivla-${job.id}.mp4`);
+    sh('ffmpeg', ['-v', 'error', '-y', '-framerate', '30', '-i', path.join(FR, 'f%04d.jpg'), '-i', path.join(WORK, 'mix_raw.wav'), '-af', 'loudnorm=I=-14:TP=-1.5:LRA=7', '-ar', '48000', '-ac', '2',
+      '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4]);
+    const qa = String(spawnSync('ffmpeg', ['-i', mp4, '-vf', 'freezedetect=n=0.0005:d=0.4,blackdetect=d=0.05', '-an', '-f', 'null', '-']).stderr || '');
+    if (/black_start/.test(qa)) log('peringatan QA: ada frame hitam');
+    // thumbnail: akhir adegan pembuka (papan nama perusahaan + Alvino terlihat)
+    const h = segs[0], tf = Math.round(h.a + 0.95 * (h.b - h.a)), thumb = path.join(WORK, 'thumbnail.jpg');
+    fs.copyFileSync(path.join(FR, `f${String(tf).padStart(4, '0')}.jpg`), thumb);
+    log('video jadi:', mp4, `${(fs.statSync(mp4).size / 1e6).toFixed(1)} MB`);
+    if (NO_UPLOAD || process.env.JOB_FILE) { log('NO_UPLOAD: tidak diunggah'); return; }
+    const up = await upload(mp4, job, thumb);
+    log(`terunggah: https://youtu.be/${up.id} (${up.privacy})`);
+    await api('/api/admin/kantor/video/done', { id: job.id, ok: true, youtube_id: up.id, thumbnail: up.thumbnail, privacy: up.privacy });
+  } catch (e) {
+    log('GAGAL:', e.message);
+    if (!NO_UPLOAD && !process.env.JOB_FILE) await api('/api/admin/kantor/video/done', { id: job.id, ok: false, error: e.message.slice(0, 280) }).catch(() => {});
+    process.exitCode = 1;
+  }
+}
+if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(e); process.exit(1); });

@@ -23,6 +23,9 @@ Panduan lengkap untuk Android (GitHub Actions atau Termux) ada di **`DEPLOY-ANDR
 ## Alur konten
 Admin Studio → simpan **Draft** → periksa fakta → **Terbitkan**. Perusahaan dan artikel wajib ≥ 1 sumber https; video wajib URL. Tidak ada data dummy di backend; situs menampilkan keadaan kosong yang jujur bila belum ada konten terbit.
 
+## Video otomatis
+Naskah Bagong + audio ElevenLabs dirender jadi video kartun 3D di GitHub Actions (`video/`, workflow **Video OnivLa**), lalu diunggah ke YouTube dengan judul, deskripsi, tag, dan thumbnail otomatis. Kendali di admin → Kantor AI → Video otomatis YouTube. Cara pasang kunci Google: `docs/VIDEO-OTOMATIS.md`.
+
 ## Media
 Gambar ≤ 8 MB (JPEG/PNG/WebP/AVIF). Video langsung ≤ 25 MB (MP4/WebM/MOV); video panjang gunakan YouTube (diputar via `youtube-nocookie`, dimuat hanya saat diklik).
 

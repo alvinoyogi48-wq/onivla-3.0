@@ -1,0 +1,196 @@
+// Template cerita video perusahaan OnivLa. Semua adegan dibangun dari job.json:
+// segs = [{kind, a, b, text, line}] (frame 30 fps), dipilih video/run.mjs dari isi tiap kalimat naskah.
+// Jenis adegan: hook | sejarah | produk | ekspor | bursa | info | penutup. Tidak ada angka atau logo karangan:
+// papan dan layar hanya menampilkan nama perusahaan, tahun berdiri, kode saham, dan teks layar dari naskah.
+import { M, clamp, lerp, ramp, camFromKeys, idle, blinkAt, walk, q } from './motion.js';
+import { ZA, ZB, ZC, ZD, ZE, SIGN, SCREEN, QUAY, FLOOR } from './world.js';
+import { JOB } from './job.js';
+export const FPS = 30, TOTAL = JOB.frames;
+const LIGHT_OF = { hook: 'day', sejarah: 'retro', produk: 'day', ekspor: 'day', bursa: 'day', info: 'day', penutup: 'golden' };
+export const SHOTS = JOB.segs.map((s, i) => ({ id: s.kind + i, kind: s.kind, i, a: s.a, b: s.b, text: s.text || '', countries: s.countries || [], grow: !!s.grow, light: LIGHT_OF[s.kind] || 'day' }));
+export const shotAt = (f) => SHOTS.find((s) => f >= s.a && f <= s.b) || SHOTS[f < 0 ? 0 : SHOTS.length - 1];
+const zoneOf = (k) => ({ hook: 'A', sejarah: 'A', produk: 'B', ekspor: 'C', bursa: 'D', info: 'D', penutup: 'E' }[k]);
+const nthOfKind = (S) => SHOTS.filter((x) => x.kind === S.kind && x.i < S.i).length;
+
+// ---------- lights ----------
+const SEA = { waterDeep: '#2f6f8f', waterShal: '#5fa8bf', glint: '#e9f6ff' };
+export const LIGHTS = {
+  day: { az: 62, el: 48, sky: '#c8dcf4', ground: '#8a8670', hemi: 1.15, sun: '#fff3df', sunI: 2.4, fog: '#cfe0f0', fogNear: 90, fogFar: 1100,
+    skyTop: '#3f86d8', skyHor: '#c9e0f4', sat: 1.12, vig: 0.2, shadowExt: 22, ...SEA },
+  retro: { az: 70, el: 40, sky: '#d8cdb4', ground: '#7a6a52', hemi: 1.1, sun: '#ffe6c0', sunI: 2.3, fog: '#e6d6b8', fogNear: 70, fogFar: 900,
+    skyTop: '#8fa8c0', skyHor: '#ecdcbc', sat: 0.78, gain: '#fff0d8', lift: '#1a1008', vig: 0.32, shadowExt: 22, ...SEA },
+  golden: { az: 110, el: 14, sky: '#a294c8', ground: '#6a4c40', hemi: 1.0, sun: '#ffb168', sunI: 2.9, fog: '#f2bc8e', fogNear: 80, fogFar: 950,
+    skyTop: '#6f70b4', skyHor: '#ffc480', sunDisc: '#fff0c8', sunSize: 0.004, sat: 1.14, gain: '#fff1e0', vig: 0.28, shadowExt: 16, waterDeep: '#3a5a7a', waterShal: '#d89a70', glint: '#fff0c8' },
+};
+export const lightFor = (S) => ({ ...LIGHTS[S.light] });
+
+// ---------- cameras (keys relative to the shot: u in 0..1) ----------
+const SY = SIGN.y, SZ = SIGN.z;
+const K = (S, u, pos, look, fov, ease, extra = {}) => ({ f: Math.round(S.a + u * (S.b - S.a)), pos, look, fov, ...(ease ? { ease } : {}), ...extra });
+const camKeys = (S) => {
+  const n = nthOfKind(S);
+  switch (S.kind) {
+    case 'hook': return [K(S, 0, [ZA + 3.5, 8, 34], [ZA, 4.5, 0], 48), K(S, 1, [ZA + 0.6, 3.2, 15], [ZA, 4.6, SZ], 44, 'smooth', { path: [[ZA + 2.5, 5, 24]] })];
+    case 'sejarah': return [K(S, 0, [ZA + 3.5, 11, 42], [ZA, 3.5, 0], 48), K(S, 0.6, [ZA + 1.4, 3.4, 18], [ZA, 5.0, -4], 42, 'smooth', { path: [[ZA + 3, 7, 30]] }), K(S, 1, [ZA + 0.5, 4.6, 14], [ZA, SY, SZ], 38)];
+    case 'produk': return [K(S, 0, [ZB + 0.6, 2.0, 11], [ZB, 1.9, 0], 44), K(S, 0.25, [ZB + 0.2, 2.0, 7.5], [ZB, 2.0, -1.6], 40),
+      K(S, 0.33, [ZB - 2.2, 2.0, 2.2], [ZB - 2.2, 1.95, -1.6], 38, 'smooth', { path: [[ZB - 1.4, 2.5, 4.8]] }), K(S, 0.43, [ZB - 2.0, 2.0, 2.15], [ZB - 2.0, 1.95, -1.6], 37.5),
+      K(S, 0.5, [ZB, 2.0, 2.2], [ZB, 1.95, -1.6], 38, 'easeOut'), K(S, 0.6, [ZB + 0.15, 2.0, 2.15], [ZB + 0.15, 1.95, -1.6], 37.5),
+      K(S, 0.67, [ZB + 2.2, 2.0, 2.4], [ZB + 2.3, 1.95, -1.6], 40, 'easeOut'), K(S, 0.75, [ZB + 2.3, 2.0, 2.5], [ZB + 2.4, 1.95, -1.6], 40),
+      K(S, 0.9, [ZB + 1.2, 1.9, 8.6], [ZB + 0.6, 1.6, 0], 44, 'smooth', { path: [[ZB + 1.8, 2.5, 5.0]] }), K(S, 1, [ZB + 1.0, 1.85, 8.0], [ZB + 0.5, 1.6, 0], 43)];
+    case 'ekspor': return [K(S, 0, [ZC + 7, 3.6, 1], [ZC + 1, 4.0, -30], 46), K(S, 0.55, [ZC + 9, 13, -1], [ZC + 1, 4, -36], 46, 'smooth'), K(S, 1, [ZC + 5, 15, -2], [ZC, 13, -42], 44, 'smooth')];
+    case 'bursa': return [K(S, 0, [ZD + 3, 2.4, 24], [ZD, 5, -4], 46), K(S, 0.6, [ZD + 1.2, 3.6, 15], [ZD, SCREEN.y, SCREEN.z], 42, 'smooth'), K(S, 1, [ZD + 0.6, 4.4, 11.5], [ZD, SCREEN.y, SCREEN.z], 40)];
+    case 'info': return n % 2 === 0
+      ? [K(S, 0, [ZD - 2.5, 3.2, 20], [ZD, 5.2, -3], 46), K(S, 1, [ZD - 0.6, 4.4, 12.5], [ZD, SCREEN.y, SCREEN.z], 41, 'smooth')]
+      : [K(S, 0, [ZD + 0.8, 4.6, 11.8], [ZD, SCREEN.y, SCREEN.z], 41), K(S, 1, [ZD + 3, 5.5, 21], [ZD, 7.0, -4], 48, 'easeOut', { roll: 1.5 })];
+    case 'penutup': return [K(S, 0, [ZE + 0.8, FLOOR + 1.8, 7.2], [ZE + 0.1, FLOOR + 1.3, -1.2], 42), K(S, 0.6, [ZE + 0.6, FLOOR + 1.6, 4.6], [ZE + 0.1, FLOOR + 1.3, -1.2], 40),
+      K(S, 1, [ZE + 3, 5.5, 17], [ZE, 2.6, -2], 48, 'smooth', { roll: 2 })];
+  }
+  return [K(S, 0, [ZA, 3, 20], [ZA, 4, 0], 46), K(S, 1, [ZA, 3, 18], [ZA, 4, 0], 46)];
+};
+const CAMS = new Map(SHOTS.map((S) => [S.i, camKeys(S)]));
+const beats = (S) => S.kind === 'produk' ? [0.33, 0.5, 0.67].map((u) => Math.round(S.a + u * (S.b - S.a)))
+  : S.kind === 'bursa' ? litFrames(S) : S.kind === 'ekspor' ? stampFrames(S) : [];
+const litFrames = (S) => { const n = String(JOB.company.ticker || '').replace(/[^A-Za-z0-9]/g, '').length || 4, f0 = Math.round(S.a + 0.62 * (S.b - S.a)), st = Math.max(5, Math.round(0.06 * (S.b - S.a))); return Array.from({ length: n }, (_, i) => f0 + i * st); };
+const stampFrames = (S) => S.countries.slice(0, 3).map((_, i) => Math.round(S.a + (0.35 + i * 0.12) * (S.b - S.a)));
+const KICKS = SHOTS.flatMap((S) => beats(S).map((f) => ({ f, a: 0.02 })));
+const FLASH = SHOTS.filter((S, i) => i > 0 && zoneOf(S.kind) !== zoneOf(SHOTS[i - 1].kind)).map((S) => S.a);
+const SHADOW = { A: [ZA, 2, 2], B: [ZB, 1, 0.5], C: [ZC, 2, -10], D: [ZD, 3, 0], E: [ZE, 1, -0.5] };
+export const camAt = (f) => {
+  const S = shotAt(f), c = camFromKeys(CAMS.get(S.i), f, { kicks: KICKS });
+  c.flash = 0; for (const a of FLASH) if (f >= a && f < a + 6) c.flash = (1 - (f - a) / 6) * 0.7;
+  c.shadowAt = SHADOW[zoneOf(S.kind)];
+  return c;
+};
+
+// ---------- lens ----------
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+export const dofAt = (f) => {
+  const S = shotAt(f), C = camAt(f), u = (f - S.a) / Math.max(1, S.b - S.a);
+  if (S.kind === 'produk') return u > 0.3 && u < 0.8 ? { focus: dist(C.pos, C.look), cinf: 9 } : { focus: dist(C.pos, [ZB, 1.8, 2]), cinf: 5 };
+  if (S.kind === 'penutup') return { focus: dist(C.pos, [ZE, FLOOR + 1.4, -1.2]), cinf: lerp(8, 0, M.smooth(ramp(u, 0.6, 0.9))) };
+  if (S.kind === 'bursa' || S.kind === 'info') return { focus: dist(C.pos, [ZD, SCREEN.y, SCREEN.z]), cinf: 3 };
+  return { focus: 20, cinf: 0 };
+};
+
+// ---------- world state ----------
+export const worldAt = (f) => {
+  const S = shotAt(f), u = (f - S.a) / Math.max(1, S.b - S.a);
+  const glow = S.kind === 'sejarah' ? q(M.smooth(ramp(u, 0.55, 0.65)), 1) : S.kind === 'hook' ? q(M.smooth(ramp(u, 0.75, 0.85)), 1) : 0;
+  const lit = S.kind === 'bursa' ? litFrames(S).filter((x) => f >= x).length : 0;
+  const ek = SHOTS.find((x) => x.kind === 'ekspor');
+  return {
+    sign: { v: 0, flip: 0, glow },
+    screen: { mode: S.kind === 'bursa' ? 'ticker' : 'text', text: S.kind === 'info' ? S.text : (SHOTS.find((x) => x.kind === 'info') || {}).text || '', lit, tick: Math.floor(f / 2) },
+    ship: ek && f > ek.a ? q(Math.max(0, f - ek.a - 20) * 0.045, 2) : 0,
+    car: q(f * 0.08 % 30, 2),
+  };
+};
+
+// ---------- actors (2D cards) ----------
+const R = (T, who, o, pos, extra = {}) => ({ key: who + JSON.stringify(o), draw: (p) => T.tokoh(p, who, o), x: pos[0], y: pos[1], z: pos[2], ...extra });
+const live = (f, seed, o) => { const i = idle(f, seed); return { seed, blink: blinkAt(f, seed), bob: q(i.bob, 3), tilt: q(i.tilt, 1), headTilt: q(i.headTilt, 1), ...o }; };
+const laughO = (f, s) => ({ bob: q(Math.abs(Math.sin((f + s) * 0.55)) * 0.022, 3), tilt: q(4 * Math.sin(f * 0.5 + s), 1) });
+const stepO = (f, f0, s) => { const w = walk(f, f0, 1.0, 0.7); return { bob: q(Math.abs(Math.sin(w.phase * Math.PI * 2)) * 0.02, 3), tilt: q(3 * Math.sin(w.phase * Math.PI * 2 + s), 1) }; };
+
+export const actorsAt = (f, T) => {
+  const S = shotAt(f), out = [], u = (f - S.a) / Math.max(1, S.b - S.a);
+  const tint = S.light === 'golden' ? '#ffe0c4' : S.light === 'retro' ? '#f4e6cc' : '#ffffff';
+  const A = (o, pos, ex = {}) => out.push(R(T, 'alvino', live(f, 31, o), pos, { tint, ...ex })); // Alvino, pemandu cerita OnivLa
+  const P = (who, seed, o, pos, ex = {}) => out.push(R(T, who, live(f, seed, o), pos, { tint, ...ex }));
+  switch (S.kind) {
+    case 'hook':
+      A(u < 0.5 ? { R: 'head', expr: 'smile', facing: 1, look: 0.3 } : { R: 'point', L: 'hip', expr: 'grin', facing: 1, look: 0.6 }, [ZA - 0.4, 0, 4.2]);
+      P('pemuda', 9, { L: 'phone', expr: 'smile', facing: -1, ...stepO(f, S.a, 1) }, [ZA + 2.2, 0, q(2 + walk(f, S.a, 0.6).dist * 0.4, 2)]);
+      P('ibu', 13, { expr: 'smile', facing: 1 }, [ZA - 2.6, 0, 2.2]);
+      P('anakSD', 8, { L: 'wave', wv: q(f * 0.35, 1), expr: 'grin', facing: 1 }, [ZA + 1.2, 0, 3.0], { s: 0.82 });
+      break;
+    case 'sejarah':
+      A(u < 0.55 ? { R: 'head', expr: 'smile', facing: 1, ...stepO(f, S.a, 3) } : { R: 'point', expr: 'yakin', facing: 1, look: 0.5 }, [ZA - 2.2, 0, 9]);
+      P('pemuda', 9, { expr: 'smile', facing: 0, ...stepO(f, S.a, 1) }, [ZA - 5.3, 0, q(3 + walk(f, S.a, 0.9).dist, 2)]);
+      P('bapak', 4, { expr: 'smile', facing: 0, ...stepO(f, S.a, 2) }, [ZA + 5.4, 0, q(16 - walk(f, S.a, 0.7).dist, 2)]);
+      P('nenek', 13, { expr: 'smile', facing: 1 }, [ZA + 6.2, 0, 6]);
+      break;
+    case 'produk': {
+      const happy = u > 0.8;
+      if (u < 0.3 || u > 0.8) A(happy ? { L: 'up', R: 'belly', expr: 'laugh', facing: 1, ...laughO(f, 9) } : { R: 'point', expr: 'yakin', facing: 1, look: 0.4 }, [ZB + 0.9, 0, 4.8]);
+      P('pedagang', 11, { R: u > 0.6 ? 'lift' : 'hip', L: 'hip', expr: u > 0.6 ? 'grin' : 'smile', facing: -1 }, [ZB + 3.0, 0, -0.9]);
+      if (u > 0.29 && u < 0.86) break; // pembeli tidak terlihat saat kamera dekat rak
+      P('ibu', 13, { expr: 'smile', facing: 1, look: 0.4 }, [ZB - 1.4, 0, 2.3]);
+      P('anakSD', 8, happy ? { L: 'up', R: 'belly', expr: 'laugh', facing: -1, ...laughO(f, 3) } : { L: 'reach', expr: 'grin', facing: -1 }, [ZB - 0.3, 0, 2.7], { s: 0.82 });
+      P('pemuda', 9, happy ? { R: 'thumb', expr: 'laugh', facing: -1, ...laughO(f, 7) } : { L: 'phone', expr: 'smile', facing: -1 }, [ZB + 1.7, 0, 2.5]);
+      break;
+    }
+    case 'ekspor':
+      A(u < 0.5 ? { R: 'wave', wv: q(f * 0.4, 1), expr: 'grin', facing: -1 } : { L: 'up', R: 'point', expr: 'shock', facing: -1, look: -0.3 }, [ZC + 6.0, QUAY, -4.2]);
+      P('workA', 21, { R: 'wave', wv: q(f * 0.35, 1), expr: 'grin', facing: -1 }, [ZC - 0.2, QUAY, -8.0]);
+      P('workB', 22, { L: 'wave', wv: q(f * 0.3 + 1, 1), expr: 'smile', facing: -1 }, [ZC + 2.4, QUAY, -7.4]);
+      break;
+    case 'bursa': case 'info': {
+      const hi = S.kind === 'bursa' ? f >= (litFrames(S).slice(-1)[0] || S.b) : u > 0.5;
+      A(hi ? { R: 'thumb', L: 'hip', expr: 'grin', facing: 1 } : { R: 'point', L: 'hip', expr: 'yakin', facing: 1, look: 0.4 }, [ZD - 1.0, 0, 7.2]);
+      P('pemuda', 9, hi ? { L: 'phone', R: 'thumb', expr: 'grin', facing: 1, look: 0.4 } : { L: 'phone', expr: 'squint', facing: 1, look: 0.6 }, [ZD - 2.0, 0, 4.0]);
+      P('bapak', 4, hi ? { R: 'point', expr: 'yakin', facing: -1, look: -0.4 } : { L: 'hip', R: 'hip', expr: 'neutral', facing: -1, look: -0.6 }, [ZD + 2.3, 0, 4.6]);
+      P('anakSMA', 14, S.grow && hi ? { L: 'up', R: 'up', expr: 'laugh', facing: 0, ...laughO(f, 5) } : { expr: 'smile', facing: 0 }, [ZD + 0.3, 0, 6.2]);
+      break;
+    }
+    case 'penutup': {
+      const ex = { ground: FLOOR };
+      A(u < 0.6 ? { R: 'thumb', expr: 'laugh', facing: -1, ...laughO(f, 2) } : { R: 'wave', wv: q(f * 0.45, 1), expr: 'grin', facing: 0 }, [ZE + 1.5, FLOOR, -0.6], ex);
+      P('bapak', 4, { R: u > 0.4 ? 'thumb' : 'hang', expr: u > 0.3 ? 'laugh' : 'smile', facing: 1, ...(u > 0.3 && u < 0.7 ? laughO(f, 1) : {}) }, [ZE - 1.25, FLOOR, -1.7], ex);
+      P('ibu', 13, { expr: 'smile', facing: -1, look: -0.3 }, [ZE + 1.3, FLOOR, -1.8], ex);
+      P('anakSD', 8, { L: 'up', expr: 'laugh', facing: 0, ...laughO(f, 4) }, [ZE - 0.2, FLOOR, -1.35], { ...ex, s: 0.82 });
+      P('nenek', 15, { expr: 'smile', facing: -1 }, [ZE + 0.55, FLOOR, -2.3], ex);
+      break;
+    }
+  }
+  return out;
+};
+
+// ---------- 2D effects ----------
+const FX = (key, draw, pos, s, extra = {}) => ({ key, draw, x: pos[0], y: pos[1], z: pos[2], s, blob: false, shadow: false, order: 5, ...extra });
+const birds = (p, t) => { for (let i = 0; i < 5; i++) { const x = 120 + i * 85 + Math.sin(t * 6 + i) * 20, y = 400 + Math.sin(i * 2.1) * 80, w = Math.sin(t * 40 + i * 1.7) * 18;
+  p.stroke([[x - 30, y - w], [x, y + 6], [x + 30, y - w]], 7); } };
+const stamp = (p, str, rot) => { const g = p.g; g.save(); g.translate(300, 500); g.rotate(rot); g.lineWidth = 16; g.strokeStyle = '#d62828'; g.fillStyle = 'rgba(255,255,255,.92)';
+  g.beginPath(); g.roundRect(-270, -85, 540, 170, 30); g.fill(); g.stroke(); g.font = '900 92px "DejaVu Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#d62828';
+  let fs = 92; while (g.measureText(str).width > 470) { fs -= 4; g.font = `900 ${fs}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(str, 0, 4); g.restore(); };
+const globe = (p, spin, pins) => {
+  const g = p.g; p.ell(300, 500, 230, 230, '#4aa3d8', 12);
+  g.save(); g.beginPath(); g.ellipse(300, 500, 224, 224, 0, 0, 7); g.clip();
+  const land = [[-0.9, -0.35, 70, 50], [-0.5, 0.1, 55, 85], [0.1, -0.4, 80, 45], [0.25, 0.05, 60, 70], [0.7, -0.25, 75, 55], [0.95, 0.45, 50, 32], [1.4, -0.1, 60, 60]];
+  for (const [lx, ly, rx, ry] of land) { const a = lx + spin, x = 300 + Math.sin(a) * 220, vis = Math.cos(a); if (vis <= 0) continue;
+    g.fillStyle = '#6fbf4a'; g.strokeStyle = '#241726'; g.lineWidth = 6; g.beginPath(); g.ellipse(x, 500 + ly * 220, rx * vis, ry, 0, 0, 7); g.fill(); g.stroke(); }
+  g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 3; for (const k of [-0.5, 0, 0.5]) { g.beginPath(); g.ellipse(300, 500 + k * 220, 224 * Math.sqrt(1 - k * k), 14, 0, 0, 7); g.stroke(); }
+  g.restore(); p.ell(240, 420, 50, 30, 'rgba(255,255,255,.35)', 0);
+  pins.forEach(([a, b, t]) => { if (t <= 0) return; const x = 300 + a * 200, y = 500 + b * 200 - 30 * M.back(t); p.ell(x, y, 26 * t, 26 * t, '#d62828', 6); p.ell(x, y, 9 * t, 9 * t, '#ffffff', 0); });
+};
+const grow = (p, t) => { // tiga gedung tumbuh + panah naik (ilustrasi, tanpa angka)
+  const H = [190, 300, 420]; for (let i = 0; i < 3; i++) { const k = M.back(clamp((t - i * 0.18) / 0.4)); if (k <= 0) continue; const x = 120 + i * 180, h = H[i] * k;
+    p.poly([[x - 70, 860], [x + 70, 860], [x + 70, 860 - h], [x - 70, 860 - h]], ['#f2c13a', '#e2473d', '#2f8f5a'][i], 10);
+    for (let r = 0; r < Math.floor(h / 70); r++) { p.poly([[x - 40, 830 - r * 70], [x - 8, 830 - r * 70], [x - 8, 800 - r * 70], [x - 40, 800 - r * 70]], '#ffffff', 5); p.poly([[x + 8, 830 - r * 70], [x + 40, 830 - r * 70], [x + 40, 800 - r * 70], [x + 8, 800 - r * 70]], '#ffffff', 5); } }
+  const a = M.back(clamp((t - 0.6) / 0.3)); if (a > 0) { const g = p.g; g.save(); g.translate(300, 330); g.scale(a, a); p.poly([[-150, 60], [60, -120], [20, -150], [150, -170], [130, -40], [100, -80], [-110, 110]], '#9fd36a', 12); g.restore(); }
+};
+
+export const fxAt = (f, T) => {
+  const S = shotAt(f), out = [], u = (f - S.a) / Math.max(1, S.b - S.a);
+  if (S.kind === 'sejarah' || S.kind === 'hook' || S.kind === 'penutup' || S.kind === 'ekspor') {
+    const t = q((f % 300) / 300, 3), base = S.kind === 'penutup' ? [ZE - 6, 7, -8] : S.kind === 'ekspor' ? [ZC - 6, 14, -30] : [ZA - 8, 14, -6];
+    out.push(FX('birds' + t, (p) => birds(p, t), [base[0] + t * 14, base[1] + t * 2, base[2]], 3.2));
+  }
+  if (S.kind === 'hook') { const f0 = Math.round(S.a + 0.78 * (S.b - S.a)); if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('bh' + t, (p) => T.fxBurst(p, t, '#ffe27a', 12, 60, 280), [ZA, SY - 2.8, SZ + 0.4], 3.2)); } }
+  if (S.kind === 'produk') beats(S).forEach((f0, k) => { if (f >= f0 && f < f0 + 15) { const t = q((f - f0) / 15, 2), x = [-2.2, 0, 2.25][k]; out.push(FX('pk' + k + t, (p) => T.fxBurst(p, t, '#ffe27a', 10, 40, 230), [ZB + x, 1.25, -1.2], 0.55)); } });
+  if (S.kind === 'ekspor') {
+    const sh = Math.max(0, f - S.a - 20) * 0.045;
+    stampFrames(S).forEach((f0, k) => { if (f < f0) return; const kk = q(M.back(ramp(f, f0, f0 + 9)), 2), str = S.countries[k];
+      out.push(FX('st' + k + kk, (p) => stamp(p, str, [-0.08, 0.06, -0.05][k]), [ZC + 1 + [-1.2, 1.0, -0.4][k], [12.5, 10.5, 8.5][k], -30 - sh], 3.0 * kk)); });
+    if (u > 0.55) {
+      const a = M.back(ramp(u, 0.55, 0.65)), spin = q((f - S.a) * 0.02, 2);
+      const pins = [0.62, 0.68, 0.74, 0.8, 0.86, 0.92].map((v, i) => [[-0.55, 0.1, 0.45, 0.7, -0.2, 0.25][i], [-0.2, -0.45, 0.1, -0.4, 0.45, 0.6][i], q(clamp((u - v) / 0.04), 2)]);
+      out.push(FX('gl' + q(a, 2) + spin + pins.map((p) => p[2]).join(), (p) => globe(p, spin, pins), [ZC, 9 + 4 * (1 - a), -44], 9 * a));
+    }
+  }
+  if (S.kind === 'bursa') { const f0 = litFrames(S).slice(-1)[0]; if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('bs' + t, (p) => T.fxBurst(p, t, '#ffe27a', 12, 60, 280), [ZD, SCREEN.y - 2.8, SCREEN.z + 0.5], 4)); } }
+  if (S.kind === 'info' && S.grow) { const t = q(clamp((u - 0.2) / 0.6), 2); out.push(FX('gr' + t, (p) => grow(p, t), [ZD, 8.7, -3.2], 4.2)); }
+  if (S.kind === 'penutup') for (let i = 0; i < 4; i++) { const t = ((f + i * 17) % 50) / 50, x = [-1.05, -0.35, 0.35, 1.05][i];
+    out.push(FX('stm' + i + q(t, 2), (p) => { p.g.globalAlpha = Math.sin(t * Math.PI) * 0.8; p.stroke([[300, 900], [270, 700], [330, 500], [290, 300]], 26, '#ffffff'); }, [ZE + x + Math.sin(t * 6 + i) * 0.03, FLOOR + 1.0 + t * 0.25, -0.45], 0.25)); }
+  return out;
+};

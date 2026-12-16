@@ -32,13 +32,14 @@ import { autoPublish, autoArticles, holdAdmin } from "./src/growth.js";
 import { readQueue } from "./src/agents.js";
 import { whatsappAdmin, sendWeeklyWhatsApp, waConfigured } from "./src/notify.js";
 import { ttsAdmin } from "./src/tts.js";
+import { videoAdmin } from "./src/video.js";
 import { siteOpsAdmin, backupDatabase, isMonthlySlot, serveGoogleVerification } from "./src/siteops.js";
 import { factCheck, factCheckPending } from "./src/factcheck.js";
 import { queueEdit, runResearchQueue } from "./src/agents.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.8";
+const VERSION = "4.0.9";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -313,6 +314,7 @@ async function adminApi(request, env, url, path, method) {
   if (path === "/api/admin/kantor/auto-articles" && method === "POST") return json({ ok: true, data: await autoArticles(env, { max: 1 }) });
   if (path === "/api/admin/kantor/whatsapp") return whatsappAdmin(request, env);
   if (path === "/api/admin/kantor/tts" || path === "/api/admin/kantor/audio") return ttsAdmin(request, env, path, url);
+  if (path === "/api/admin/kantor/video" || path === "/api/admin/kantor/video/next" || path === "/api/admin/kantor/video/done") return videoAdmin(request, env, path, url);
   if (path === "/api/admin/backup" || path === "/api/admin/backup/file" || path === "/api/admin/site") return siteOpsAdmin(request, env, path, url);
   if (["/api/admin/kantor/ideas", "/api/admin/kantor/idea", "/api/admin/kantor/script", "/api/admin/kantor/check-next", "/api/admin/kantor/settings", "/api/admin/kantor/auto-queue", "/api/admin/kantor/auto-scripts"].includes(path)) return plannerAdmin(request, env, path);
   if (path === "/api/admin/kantor/check" || path === "/api/admin/kantor/queue" || path === "/api/admin/kantor/research-next") {

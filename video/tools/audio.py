@@ -1,0 +1,129 @@
+"""Musik + SFX sintetis untuk video perusahaan OnivLa. Membaca job.json (frames + segmen), menulis music.wav dan sfx.wav.
+python3 audio.py <job.json> <out_dir>   lalu   python3 mix.py voice.mp3 music.wav sfx.wav --sfx-db -10"""
+import numpy as np, wave, json, sys, os
+JOB = json.load(open(sys.argv[1])); OUT = sys.argv[2] if len(sys.argv) > 2 else "."
+
+SR = 48000
+TOTAL_FRAMES = JOB['frames']
+DUR = TOTAL_FRAMES / 30
+N = int(DUR * SR)
+rng = np.random.default_rng(7)
+F = lambda f: f / 30
+midi = lambda m: 440 * 2 ** ((m - 69) / 12)
+
+def env(n, a=0.005, r=0.2):
+    t = np.arange(n) / SR
+    return np.minimum(1, t / max(a, 1e-4)) * np.exp(-t / r)
+def lp(x, cutoff):
+    X = np.fft.rfft(x); f = np.fft.rfftfreq(len(x), 1 / SR); X *= 1 / (1 + (f / cutoff) ** 4); return np.fft.irfft(X, len(x)).astype(np.float32)
+def hp(x, cutoff):
+    X = np.fft.rfft(x); f = np.fft.rfftfreq(len(x), 1 / SR); X *= 1 - 1 / (1 + (f / cutoff) ** 4); return np.fft.irfft(X, len(x)).astype(np.float32)
+def place(buf, sig, t0, gain=1.0):
+    i = int(t0 * SR); j = min(N, i + len(sig))
+    if 0 <= i < N and j > i: buf[i:j] += sig[: j - i] * gain
+def noise(d): return rng.standard_normal(int(d * SR)).astype(np.float32)
+
+# ---------------- instrumen ----------------
+def gong_bell(f, d=0.6, bright=1.0):  # talempong-ish: gong kecil bernada (parsial tak harmonis)
+    n = int(d * SR); t = np.arange(n) / SR
+    s = sum(a * np.sin(2 * np.pi * f * r * t) * np.exp(-t * k) for r, a, k in [(1, 1, 5), (2.02, 0.45 * bright, 9), (2.98, 0.25 * bright, 14), (4.1, 0.12 * bright, 20)])
+    return (s * np.minimum(1, t / 0.002)).astype(np.float32)
+def pluck(f, d=0.3, bright=0.5):
+    n = int(d * SR); t = np.arange(n) / SR
+    s = sum((bright ** k) * np.sin(2 * np.pi * f * (k + 1) * t) / (k + 1) for k in range(6))
+    return (s * env(n, 0.003, d * 0.35)).astype(np.float32)
+def kendang(kind):  # dung (rendah) / tak (tinggi)
+    if kind == "dung":
+        n = int(0.3 * SR); t = np.arange(n) / SR; f = 90 + 70 * np.exp(-t * 25)
+        return (np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 11)).astype(np.float32)
+    n = int(0.12 * SR); t = np.arange(n) / SR
+    return hp((noise(0.12) * np.exp(-t * 45) * 0.6 + np.sin(2 * np.pi * 420 * t) * np.exp(-t * 30) * 0.6).astype(np.float32), 250)
+def shaker(): n = int(0.07 * SR); t = np.arange(n) / SR; return hp(noise(0.07) * np.exp(-t * 60), 4000)
+
+# ---------------- musik: loop pentatonik ceria (gaya talempong + kendang) ----------------
+music = np.zeros(N, np.float32)
+BPM = 112; beat = 60 / BPM
+scale = [62, 64, 66, 69, 71, 74, 76, 78]  # D pentatonik mayor
+melody = [0, 2, 4, 2, 3, 5, 4, 2, 1, 3, 2, 0, 1, 2, 4, 3]
+bass = [50, 50, 47, 45]
+SEGS = JOB['segs']
+MUSIC_END = F(SEGS[-1]['a'] + int(0.6 * (SEGS[-1]['b'] - SEGS[-1]['a'])))  # loop berhenti menjelang akhir penutup, lalu pad hangat
+tt, k = 0.0, 0
+while tt < MUSIC_END:
+    for b in range(4):
+        tb = tt + b * beat
+        if tb >= MUSIC_END: break
+        place(music, kendang("dung" if b in (0, 2) else "tak"), tb, 0.55 if b in (0, 2) else 0.35)
+        place(music, kendang("tak"), tb + beat * 0.75, 0.18)
+        for h in range(2): place(music, shaker(), tb + h * beat / 2, 0.12)
+        place(music, pluck(midi(bass[(k // 4) % 4] - 12), 0.4, 0.35), tb, 0.4)
+        place(music, gong_bell(midi(scale[melody[(k * 4 + b) % 16]]), 0.45), tb, 0.16)
+        place(music, gong_bell(midi(scale[melody[(k * 4 + b + 5) % 16]] + 12), 0.25, 0.6), tb + beat / 2, 0.07)
+    k += 1; tt += beat * 4
+i0 = int((MUSIC_END - 0.06) * SR); music[i0:] *= np.linspace(1, 0, N - i0) ** 8
+# akhir: pad hangat yang naik pelan
+dn = N - int(MUSIC_END * SR); td = np.arange(dn) / SR
+pad = sum(np.sin(2 * np.pi * midi(m) * td) for m in (50, 57, 62, 66)) * np.minimum(1, td / 0.8) * 0.25
+place(music, lp(pad.astype(np.float32), 900), MUSIC_END, 0.5)
+
+# ---------------- sfx ----------------
+sfx = np.zeros(N, np.float32)
+def whoosh(d=0.5): n = int(d * SR); t = np.arange(n) / SR; return (lp(noise(d), 1500) * np.sin(np.pi * t / d) ** 2 * 0.6).astype(np.float32)
+def pop():
+    n = int(0.15 * SR); t = np.arange(n) / SR; f = 300 + 900 * t / 0.15
+    return (np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 25)).astype(np.float32)
+def scratch(d=0.25): n = int(d * SR); t = np.arange(n) / SR; return hp(lp(noise(d), 6000), 1500) * np.sin(np.pi * t / d) * 0.8
+def ding(f=1568): n = int(0.9 * SR); t = np.arange(n) / SR; return (sum(np.sin(2 * np.pi * f * r * t) * np.exp(-t * kk) for r, kk in [(1, 5), (2.76, 9), (5.4, 14)]) * 0.35).astype(np.float32)
+def boing():
+    n = int(0.45 * SR); t = np.arange(n) / SR; f = 180 + 120 * np.sin(2 * np.pi * 9 * t) * np.exp(-t * 5)
+    return (np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 6)).astype(np.float32)
+def crowd(d):
+    n = int(d * SR); t = np.arange(n) / SR
+    s = lp(noise(d), 900) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.7 * t) ** 2)
+    for _ in range(int(d * 4)):  # potongan "bla-bla" acak
+        i = rng.integers(0, max(1, n - SR // 4)); m = int(0.18 * SR); tt_ = np.arange(m) / SR
+        s[i:i + m] += np.sin(2 * np.pi * rng.uniform(140, 260) * tt_ * (1 + 0.1 * np.sin(2 * np.pi * 6 * tt_))) * np.sin(np.pi * tt_ / 0.18) * 0.35
+    return (s * np.minimum(1, t / 0.3) * np.minimum(1, (d - t) / 0.4)).astype(np.float32)
+def tick(): n = int(0.05 * SR); t = np.arange(n) / SR; return hp(noise(0.05) * np.exp(-t * 120), 2500) + np.sin(2 * np.pi * 2400 * t) * np.exp(-t * 80) * 0.4
+def swish(): n = int(0.18 * SR); t = np.arange(n) / SR; return hp(noise(0.18), 2000) * np.sin(np.pi * t / 0.18) ** 2 * 0.5
+def chime_up(): return np.concatenate([gong_bell(midi(m), 0.2) for m in (74, 78, 81, 86)]).astype(np.float32)
+def big_bell(): # lonceng menara: dong panjang
+    n = int(3.0 * SR); t = np.arange(n) / SR
+    s = sum(a * np.sin(2 * np.pi * 196 * r * t) * np.exp(-t * kk) for r, a, kk in [(0.5, 0.6, 0.9), (1, 1, 1.2), (1.19, 0.5, 1.8), (1.5, 0.35, 2.2), (2.0, 0.3, 2.8), (2.67, 0.15, 3.5)])
+    return (s * np.minimum(1, t / 0.004)).astype(np.float32)
+def sting():
+    n = int(1.6 * SR); t = np.arange(n) / SR
+    return (np.sin(2 * np.pi * 49 * t) * np.exp(-t * 2) + lp(noise(1.6), 700) * np.exp(-t * 7) * 0.6).astype(np.float32)
+
+# ---------------- TABEL CUE (dari segmen) ----------------
+ZONE = {"hook": "A", "sejarah": "A", "produk": "B", "ekspor": "C", "bursa": "D", "info": "D", "penutup": "E"}
+for i, sg in enumerate(SEGS):
+    a, b, k = sg["a"], sg["b"], sg["kind"]; L = b - a
+    if i and ZONE[k] != ZONE[SEGS[i - 1]["kind"]]: place(sfx, whoosh(0.6), max(0, F(a) - 0.3), 0.6)
+    if k == "hook": place(sfx, crowd(min(4.0, L / 30)), F(a), 0.3); place(sfx, ding(1568), F(a + 0.78 * L), 0.6)
+    if k == "sejarah":
+        for j in range(4): place(sfx, tick(), F(a + 0.4 * L) + j * 0.45, 0.5)
+        place(sfx, ding(1175), F(a + 0.58 * L), 0.6)
+    if k == "produk":
+        for j, u in enumerate((0.33, 0.5, 0.67)): place(sfx, pop(), F(a + u * L), 0.8); place(sfx, ding(1046 * 2 ** (j * 4 / 12)), F(a + u * L), 0.45)
+        place(sfx, boing(), F(a + 0.82 * L), 0.5)
+    if k == "ekspor":
+        place(sfx, big_bell(), F(a + 0.1 * L), 0.35)
+        for j in range(len(sg.get("countries", [])[:3])): place(sfx, pop(), F(a + (0.35 + j * 0.12) * L), 0.8)
+        place(sfx, chime_up(), F(a + 0.56 * L), 0.6)
+    if k == "bursa":
+        n = max(1, len("".join(ch for ch in str(JOB["company"].get("ticker", "")) if ch.isalnum())) or 4)
+        st = max(5, round(0.06 * L))
+        for j in range(n): place(sfx, ding(1046 * 2 ** (j * 3 / 12)), F(a + 0.62 * L + j * st), 0.6)
+    if k == "info":
+        place(sfx, pop(), F(a + 0.08 * L), 0.5)
+        if sg.get("grow"):
+            for u in (0.2, 0.3, 0.4): place(sfx, pop(), F(a + u * L), 0.6)
+            place(sfx, chime_up(), F(a + 0.56 * L), 0.5)
+    if k == "penutup": place(sfx, sting(), MUSIC_END, 0.5)
+
+def save(name, x):
+    pcm = (np.clip(x / max(1e-6, np.abs(x).max()) * 0.9, -1, 1) * 32767).astype(np.int16)
+    with wave.open(name, "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())
+save(os.path.join(OUT, "music.wav"), music); save(os.path.join(OUT, "sfx.wav"), sfx)
+print("ok stems", f"{DUR:.2f}s")

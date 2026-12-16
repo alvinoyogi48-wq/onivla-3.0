@@ -488,7 +488,9 @@
       ontoggle: (e) => localStorage.setItem("onivla-room", e.target.open ? "1" : "0") }, h("summary", { text: "Ruang kantor — 5 karyawan" }), roomBox);
     const tools = h("details", { class: "fold" }, h("summary", { text: "Laporan, aktivitas & alat manual" }), repBox, logBox, ...agentTools());
     const growBox = h("details", { class: "fold grow-fold" }, h("summary", { text: "Pertumbuhan otomatis" }));
-    view().replaceChildren(head, inBox, growBox, ideaBox, scriptBox, qBox, roomFold, tools);
+    const vidBox = h("details", { class: "fold vid-fold" }, h("summary", { text: "Video otomatis YouTube" }));
+    view().replaceChildren(head, inBox, growBox, vidBox, ideaBox, scriptBox, qBox, roomFold, tools);
+    videoView(vidBox);
     let d;
     try { d = (await api("/api/admin/kantor")).data; } catch (e) { inBox.replaceChildren(h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "err", text: e.message })); return; }
 
@@ -764,6 +766,37 @@
       row(on, "Terbit otomatis 24 jam", "Draft buatan Pragos/Bagong yang lolos semua cek Tedy (fakta dan format) terbit sendiri 24 jam setelah lolos. Tekan Tahan di Kotak Persetujuan untuk mencegah. Draft manual dan yang bermasalah tidak pernah terbit sendiri.", "auto_publish"),
       row(st.auto_articles !== false, "Artikel dari profil", "Bagong menulis 1 draft artikel tiap hari 10.17 WIB dari profil terbit yang belum punya artikel; Tedy langsung mengecek.", "auto_articles"),
       perDay), h("div", { class: "toolbar" }, art));
+  }
+
+  // ---------- Video otomatis (render + unggah YouTube lewat GitHub Actions) ----------
+  const VSTATE = { siap: ["published", "siap dirender"], tunggu: ["draft", "masa tinjau"], ditahan: ["archived", "ditahan"], "perlu-izin": ["archived", "perlu izin"],
+    render: ["draft", "sedang dirender"], terunggah: ["published", "terunggah"], gagal: ["archived", "gagal"], tidak: ["archived", "belum bisa"] };
+  async function videoView(box) {
+    let d; try { d = (await api("/api/admin/kantor/video")).data; } catch (e) { box.append(h("p", { class: "err", text: e.message })); return; }
+    const st = d.settings || {}, on = !!st.auto_video;
+    const post = (body, msg) => async (e) => { e.target.disabled = true; try { await api("/api/admin/kantor/video", "POST", body); toast(msg); box.replaceChildren(h("summary", { text: "Video otomatis YouTube" })); box.open = true; videoView(box); } catch (er) { toast(er.message); e.target.disabled = false; } };
+    box.querySelector("summary").textContent = `Video otomatis YouTube — ${on ? "aktif" : "mati"}`;
+    const act = (x) => {
+      const b = (label, action, msg) => h("button", { class: "btn ghost sm", type: "button", text: label, onclick: post({ id: x.id, action }, msg) });
+      if (x.state === "siap" || x.state === "tunggu") return b("Tahan", "tahan", "Ditahan: tidak dibuat video.");
+      if (x.state === "ditahan") return b("Lepas tahan", "lepas", "Tahanan dilepas.");
+      if (x.state === "perlu-izin") return b("Izinkan dibuat video", "izinkan", "Diizinkan.");
+      if (x.state === "gagal") return b("Coba lagi", "ulang", "Akan dicoba lagi pada putaran berikutnya.");
+      return null;
+    };
+    const info = (x) => x.state === "tunggu" ? `mulai ${left(x.at)} lagi` : x.state === "terunggah" ? "" : x.reason || x.error || "";
+    const rows = (d.items || []).filter((x) => x.state !== "tidak" || x.reason !== "naskah terlalu pendek").slice(0, 10).map((x) => h("div", { class: "cat-row" },
+      h("div", {}, h("b", { text: x.title }), " ", h("span", { class: "badge " + (VSTATE[x.state] || ["draft"])[0], text: (VSTATE[x.state] || [, x.state])[1] }),
+        x.state === "terunggah" ? h("p", { class: "small" }, h("a", { href: `https://youtu.be/${x.youtube_id}`, target: "_blank", rel: "noopener", text: `youtu.be/${x.youtube_id}` })) : info(x) ? h("p", { class: "muted small", text: info(x) }) : null),
+      h("div", { class: "acts" }, ...[act(x)].filter(Boolean))));
+    box.append(
+      h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Buat dan unggah video otomatis" }), " ", h("span", { class: "badge " + (on ? "published" : "archived"), text: on ? "aktif" : "mati" }),
+        h("p", { class: "muted small", text: "Tiap hari 11.23 WIB, GitHub Actions merender 1 video kartun 3D dari naskah Bagong yang sudah punya audio dan lewat masa tinjau 24 jam, lalu Petrok mengunggahnya ke YouTube dengan judul, deskripsi, tag, dan thumbnail otomatis. Naskah dengan angka yang belum terverifikasi butuh izin Anda." })),
+        h("button", { class: "btn ghost sm", type: "button", text: on ? "Matikan" : "Nyalakan", onclick: post({ auto_video: !on }, on ? "Video otomatis dimatikan." : "Video otomatis dinyalakan.") })),
+      h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Status unggahan" }), h("p", { class: "muted small", text: "Selama proyek Google belum diaudit, YouTube mengunci unggahan lewat API sebagai privat. Ubah jadi publik di YouTube Studio." })),
+        h("div", { class: "acts" }, ...[["private", "Privat"], ["unlisted", "Tidak publik"], ["public", "Publik"]].map(([v, t]) => h("button", { class: v === st.privacy ? "btn sm" : "btn ghost sm", type: "button", text: t, "aria-pressed": String(v === st.privacy), onclick: post({ privacy: v }, `Status unggahan: ${t}.`) })))),
+      rows.length ? h("div", { class: "cat-list" }, ...rows) : h("p", { class: "muted small", text: "Belum ada naskah." }),
+      h("p", { class: "muted small", text: "Kunci YouTube disimpan di GitHub Secrets (lihat docs/VIDEO-OTOMATIS.md), tidak pernah di sini." }));
   }
 
   function autoView(d) {

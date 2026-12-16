@@ -1,0 +1,153 @@
+// Video otomatis: Bagong menulis naskah + audio → GitHub Actions merender video kartun 3D → Petrok mengunggah ke YouTube.
+// Worker hanya menyimpan antrean dan metadata (judul, deskripsi, tag). Render dan unggah terjadi di GitHub Actions
+// (.github/workflows/video.yml) memakai secret GitHub; kunci YouTube tidak pernah disimpan di Worker, kode, atau chat.
+// Status per naskah disimpan di naskah itu sendiri (field `video`) di R2 _system/kantor-scripts.json.
+import { json, fail, cleanText } from "./util.js";
+import { readJson, writeJson, logActivity, SCRIPTS_KEY } from "./kantor.js";
+import { elevenNarration } from "./narration.js";
+
+export const VIDEO_KEY = "_system/video-settings.json";
+export const VIDEO_DELAY_MS = 24 * 3600e3; // masa tinjau setelah audio jadi
+const STALE_MS = 3 * 3600e3;               // render yang tidak melapor dianggap gagal
+const MAX_TRIES = 2;
+const DEFAULTS = { auto_video: false, privacy: "private", per_run: 1 };
+export const readVideoSettings = async (env) => ({ ...DEFAULTS, ...(await readJson(env, VIDEO_KEY, {})) });
+
+/** Status antrean satu naskah: siap | tunggu | ditahan | perlu-izin | render | terunggah | gagal | tidak. */
+export function videoState(s, now = Date.now()) {
+  const v = s.video || {};
+  if (v.state === "terunggah") return { state: "terunggah", youtube_id: v.youtube_id, at: v.at };
+  if (v.state === "ditahan") return { state: "ditahan" };
+  if (v.state === "render" && now - Date.parse(v.at || 0) < STALE_MS) return { state: "render", at: v.at };
+  if (v.state === "gagal" && (v.tries || 0) >= MAX_TRIES) return { state: "gagal", error: v.error || "", tries: v.tries };
+  if (!s.audio || !s.audio.at) return { state: "tidak", reason: "audio narasi belum dibuat" };
+  if (s.short) return { state: "tidak", reason: "naskah terlalu pendek" };
+  if ((s.unverified || []).length && !v.allowed) return { state: "perlu-izin", reason: `angka belum terverifikasi: ${(s.unverified || []).slice(0, 3).join(", ")}` };
+  const ready = Date.parse(s.audio.at) + VIDEO_DELAY_MS;
+  if (now < ready) return { state: "tunggu", at: new Date(ready).toISOString() };
+  return { state: "siap", ...(v.state === "gagal" ? { retry: v.tries || 1, error: v.error || "" } : {}) };
+}
+
+const hashTag = (s) => cleanText(String(s || ""), 60).replace(/^(PT|Pt)\.?\s+/, "").replace(/\bTbk\.?$/i, "").replace(/[^\p{L}\p{N}]+/gu, "");
+const firstOf = (v, n) => String(v || "").split(/[\n,;]+/).map((x) => cleanText(x.replace(/^\s*[-•*]\s*/, ""), 40)).filter(Boolean).slice(0, n);
+
+/** Judul, deskripsi, dan tag YouTube dari naskah Bagong + profil perusahaan (hanya data yang sudah ada). */
+export function uploadMeta(script, company = {}, site = "") {
+  const base = cleanText(script.title || `Kisah ${script.company}`, 90);
+  const title = (base.length <= 90 ? `${base} #Shorts` : base).slice(0, 100);
+  const name = company.name || script.company || "";
+  const url = company.id && site ? `${site}/companies/${encodeURIComponent(company.id)}` : "";
+  const tags = [...new Set([name, hashTag(name), company.ticker, company.category, ...firstOf(company.brands, 3), "sejarah perusahaan", "bisnis Indonesia", "profil perusahaan", "OnivLa", "Shorts"]
+    .map((t) => cleanText(String(t || ""), 60)).filter(Boolean))];
+  const keep = []; let len = 0;
+  for (const t of tags) { if (len + t.length + 3 > 480) break; keep.push(t); len += t.length + 3; } // batas YouTube 500 karakter
+  const hashtags = ["#Shorts", hashTag(name) && `#${hashTag(name)}`, company.ticker && `#${hashTag(company.ticker)}`, "#BisnisIndonesia", "#OnivLa"].filter(Boolean);
+  const description = [
+    cleanText(script.caption || "", 300) || cleanText(script.hook || "", 300),
+    url ? `Profil lengkap ${name}: ${url}` : "",
+    "Ditulis dari profil perusahaan bersumber di OnivLa. Bila ada data yang keliru, kabari kami lewat kolom komentar.",
+    hashtags.join(" "),
+  ].filter(Boolean).join("\n\n").slice(0, 4800);
+  return { title, description, tags: keep, categoryId: "27", defaultLanguage: "id", defaultAudioLanguage: "id" };
+}
+
+async function companyOf(env, s) {
+  if (!env.DB) return {};
+  const id = cleanText(s.company_id || "", 120);
+  const c = id ? await env.DB.prepare("SELECT id, name, category, year, ticker, brands, headquarters, status FROM companies WHERE id=?").bind(id).first() : null;
+  return c || { name: s.company };
+}
+
+/** Paket kerja untuk runner GitHub Actions: naskah, teks yang dibacakan, data adegan, metadata unggah. */
+export async function jobFor(env, s, settings) {
+  const c = await companyOf(env, s);
+  const site = String(env.SITE_URL || "").replace(/\/+$/, "");
+  return {
+    id: s.id, title: s.title, company: { id: c.id || "", name: c.name || s.company, year: c.year || "", ticker: c.ticker || "", category: c.category || "", headquarters: c.headquarters || "" },
+    lines: [s.hook, ...(s.points || []), s.closing].filter(Boolean), onscreen: s.onscreen || [], narration: s.eleven || elevenNarration(s),
+    audio: `/api/admin/kantor/audio?id=${encodeURIComponent(s.id)}&download=1`,
+    meta: uploadMeta(s, c, site), privacy: ["private", "unlisted", "public"].includes(settings.privacy) ? settings.privacy : "private",
+  };
+}
+
+async function update(env, id, fn) {
+  const all = await readJson(env, SCRIPTS_KEY, []);
+  const s = all.find((x) => x.id === id);
+  if (!s) return null;
+  fn(s); await writeJson(env, SCRIPTS_KEY, all); return s;
+}
+
+/** Runner minta pekerjaan berikutnya (dan menandainya sedang dirender). force=id untuk naskah tertentu (tanpa masa tunggu). */
+export async function nextJob(env, { now = Date.now(), force = "", peek = false } = {}) {
+  const settings = await readVideoSettings(env);
+  const all = await readJson(env, SCRIPTS_KEY, []);
+  let pick = null;
+  if (force) {
+    pick = all.find((s) => s.id === force);
+    if (!pick) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
+    if (!pick.audio) throw Object.assign(new Error("Audio narasi naskah ini belum dibuat"), { status: 400 });
+  } else {
+    if (!settings.auto_video) return { job: null, reason: "Video otomatis sedang dimatikan di admin." };
+    pick = all.find((s) => videoState(s, now).state === "siap") || null;
+    if (!pick) return { job: null, reason: "Tidak ada naskah yang siap (butuh audio, lolos masa tinjau 24 jam, dan tidak ditahan)." };
+  }
+  const job = await jobFor(env, pick, settings);
+  if (!peek) {
+    await update(env, pick.id, (s) => { s.video = { ...(s.video || {}), state: "render", at: new Date(now).toISOString(), tries: ((s.video || {}).tries || 0) + 1 }; });
+    await logActivity(env, "sosmed", `Mulai merender video "${pick.title}".`);
+  }
+  return { job };
+}
+
+/** Runner melapor hasil: {id, ok, youtube_id, thumbnail, error}. */
+export async function finishJob(env, b, { now = Date.now() } = {}) {
+  const id = cleanText(String(b.id || ""), 40);
+  const ok = b.ok === true, yt = cleanText(String(b.youtube_id || ""), 20);
+  if (ok && !/^[A-Za-z0-9_-]{6,20}$/.test(yt)) throw Object.assign(new Error("youtube_id tidak valid"), { status: 400 });
+  const s = await update(env, id, (s) => {
+    const v = s.video || {};
+    s.video = ok ? { ...v, state: "terunggah", at: new Date(now).toISOString(), youtube_id: yt, thumbnail: b.thumbnail === true, error: "" }
+      : { ...v, state: "gagal", at: new Date(now).toISOString(), error: cleanText(String(b.error || "gagal tanpa keterangan"), 300) };
+  });
+  if (!s) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
+  await logActivity(env, "sosmed", ok ? `Video "${s.title}" terunggah ke YouTube (${yt})${b.privacy === "private" ? ", masih privat" : ""}.` : `Video "${s.title}" gagal: ${s.video.error}`);
+  return { id, state: s.video.state };
+}
+
+/** /api/admin/kantor/video (GET status, POST pengaturan atau aksi), /video/next (POST, runner), /video/done (POST, runner). */
+export async function videoAdmin(request, env, path, url) {
+  try {
+    if (path.endsWith("/video/next")) {
+      if (request.method !== "POST") return fail("Method not allowed", 405);
+      let b; try { b = await request.json(); } catch { b = {}; }
+      return json({ ok: true, data: await nextJob(env, { force: cleanText(String(b.id || ""), 40), peek: b.peek === true }) });
+    }
+    if (path.endsWith("/video/done")) {
+      if (request.method !== "POST") return fail("Method not allowed", 405);
+      let b; try { b = await request.json(); } catch { b = {}; }
+      return json({ ok: true, data: await finishJob(env, b || {}) });
+    }
+    const st = await readVideoSettings(env);
+    if (request.method === "POST") {
+      let b; try { b = await request.json(); } catch { b = {}; }
+      if (b.id) {
+        const act = String(b.action || "");
+        if (!["tahan", "lepas", "izinkan", "ulang"].includes(act)) return fail("Aksi tidak dikenal", 400);
+        const s = await update(env, cleanText(String(b.id), 40), (s) => {
+          const v = s.video || {};
+          if (act === "tahan") s.video = { ...v, state: "ditahan" };
+          if (act === "lepas" || act === "ulang") s.video = { ...v, state: "", tries: 0, error: "" };
+          if (act === "izinkan") s.video = { ...v, allowed: true };
+        });
+        if (!s) return fail("Naskah tidak ditemukan", 404);
+      } else {
+        if (typeof b.auto_video === "boolean") st.auto_video = b.auto_video;
+        if (["private", "unlisted", "public"].includes(b.privacy)) st.privacy = b.privacy;
+        await writeJson(env, VIDEO_KEY, st);
+      }
+    } else if (request.method !== "GET") return fail("Method not allowed", 405);
+    const now = Date.now(), all = await readJson(env, SCRIPTS_KEY, []);
+    const items = all.slice().reverse().map((s) => ({ id: s.id, title: s.title, company: s.company, ...videoState(s, now) }));
+    return json({ ok: true, data: { settings: await readVideoSettings(env), items } });
+  } catch (e) { return json({ ok: false, error: String(e && e.message || e).slice(0, 300) }, (e && e.status) || 502); }
+}

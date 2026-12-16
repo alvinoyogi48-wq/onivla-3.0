@@ -1,0 +1,94 @@
+# Video otomatis OnivLa: render video kartun 3D dari naskah + audio Bagong, lalu unggah ke YouTube.
+#
+# Siapkan sekali di GitHub → Settings → Secrets and variables → Actions → Secrets:
+#   ONIVLA_ADMIN_TOKEN   token admin OnivLa (sama dengan secret ADMIN_TOKEN di Cloudflare)
+#   YT_CLIENT_ID         OAuth client ID (Google Cloud → APIs & Services → Credentials)
+#   YT_CLIENT_SECRET     OAuth client secret
+#   YT_REFRESH_TOKEN     refresh token akun YouTube OnivLa (lihat docs/VIDEO-OTOMATIS.md)
+# Variables (opsional): ONIVLA_SITE (default situs live).
+#
+# Jalan otomatis tiap hari; hanya bekerja bila "Video otomatis" dinyalakan di admin dan ada naskah yang
+# sudah lewat masa tinjau 24 jam. Bisa juga dijalankan manual: tab Actions → "Video OnivLa" → Run workflow.
+name: Video OnivLa
+
+on:
+  schedule:
+    - cron: "23 4 * * *"   # 11:23 WIB
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "ID naskah tertentu (kosongkan untuk antrean)"
+        required: false
+        default: ""
+      no_upload:
+        description: "Render saja, jangan unggah (uji)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: video-onivla
+  cancel-in-progress: false
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ONIVLA_SITE: ${{ vars.ONIVLA_SITE || 'https://onivla-3-0.alvinoyogi99.workers.dev' }}
+      ONIVLA_ADMIN_TOKEN: ${{ secrets.ONIVLA_ADMIN_TOKEN }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      JOB_ID: ${{ inputs.job_id }}
+      NO_UPLOAD: ${{ inputs.no_upload && '1' || '0' }}
+    steps:
+      - name: Cek antrean (tanpa memasang apa pun)
+        id: q
+        run: |
+          test -n "$ONIVLA_ADMIN_TOKEN" || { echo "Secret ONIVLA_ADMIN_TOKEN belum diisi"; exit 1; }
+          body=$(printf '{"id":"%s","peek":true}' "$JOB_ID")
+          res=$(curl -sS -X POST "$ONIVLA_SITE/api/admin/kantor/video/next" -H "authorization: Bearer $ONIVLA_ADMIN_TOKEN" -H "content-type: application/json" -H "user-agent: onivla-video" -d "$body")
+          if echo "$res" | grep -q '"job":{'; then echo "ada=1" >> "$GITHUB_OUTPUT"; echo "Ada naskah siap."; else echo "ada=0" >> "$GITHUB_OUTPUT"; echo "$res" | head -c 400; fi
+      - uses: actions/checkout@v4
+        if: steps.q.outputs.ada == '1'
+      - uses: actions/setup-node@v4
+        if: steps.q.outputs.ada == '1'
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        if: steps.q.outputs.ada == '1'
+        with:
+          python-version: "3.12"
+      - name: Pasang ffmpeg, font, numpy
+        if: steps.q.outputs.ada == '1'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install -q numpy pillow
+      - name: Pasang Playwright + Chromium
+        if: steps.q.outputs.ada == '1'
+        working-directory: video
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Cek secret
+        if: steps.q.outputs.ada == '1'
+        run: |
+          if [ "$NO_UPLOAD" != "1" ]; then
+            test -n "$YT_CLIENT_ID" && test -n "$YT_CLIENT_SECRET" && test -n "$YT_REFRESH_TOKEN" || { echo "Secret YouTube (YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN) belum lengkap"; exit 1; }
+          fi
+      - name: Render dan unggah
+        if: steps.q.outputs.ada == '1'
+        working-directory: video
+        run: node run.mjs
+      - name: Simpan MP4 (7 hari)
+        if: always() && steps.q.outputs.ada == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-onivla
+          path: |
+            video/work/*.mp4
+            video/work/thumbnail.jpg
+            video/work/job.json
+          retention-days: 7
+          if-no-files-found: ignore

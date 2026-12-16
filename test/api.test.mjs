@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.8"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.9"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1663,4 +1663,71 @@ test("Ruang kantor: ringkasan kejadian aman untuk balon & label kerja", async ()
   assert.deepEqual(crewBubbles([{ at: "2026-11-01T00:00:00.000Z", agent: "periset", text: "x" }], now), []);
   const many = Array.from({ length: 20 }, (_, i) => ({ at: "2026-12-15T10:00:00.000Z", agent: "pemeriksa", text: `Cek fakta "${i}": lolos.` }));
   assert.equal(crewBubbles(many, now).length, 12);
+});
+
+test("Video otomatis: antrean 24 jam, izin angka, tahan, klaim render, lapor hasil, metadata YouTube", async () => {
+  const { uploadMeta, videoState, VIDEO_DELAY_MS } = await import("../src/video.js");
+  const env = createEnv();
+  await post(env, "/api/admin/companies", { id: "indf", name: "PT Indofood Sukses Makmur Tbk", category: "Makanan", ticker: "INDF", year: 1990, description: "d", sources: SRC, status: "published" });
+  const old = new Date(Date.now() - VIDEO_DELAY_MS - 60e3).toISOString(), fresh = new Date().toISOString();
+  const S = (id, o) => ({ id, title: `Kisah ${id}`, company: "PT Indofood Sukses Makmur Tbk", company_id: "indf", hook: "Hook.", points: ["Satu.", "Dua."], closing: "Tutup.", onscreen: ["A", "B"], caption: "Cerita singkat.", words: 120, unverified: [], eleven: "Hook.\n\nSatu.\n\nDua.\n\nTutup.", ...o });
+  await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([
+    S("n-tanpaaudio", {}), S("n-baru", { audio: { at: fresh } }), S("n-angka", { audio: { at: old }, unverified: ["2.300"] }), S("n-siap", { audio: { at: old } })]));
+  // mati secara bawaan: runner tidak mendapat pekerjaan
+  let d = (await j(await post(env, "/api/admin/kantor/video/next", {}))).data;
+  assert.equal(d.job, null); assert.match(d.reason, /dimatikan/);
+  assert.equal((await call(env, "/api/admin/kantor/video/next", { method: "POST", body: {} })).status, 401, "hanya admin/runner bertoken");
+  await post(env, "/api/admin/kantor/video", { auto_video: true, privacy: "public" });
+  const st = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data;
+  const by = Object.fromEntries(st.items.map((x) => [x.id, x.state]));
+  assert.deepEqual(by, { "n-tanpaaudio": "tidak", "n-baru": "tunggu", "n-angka": "perlu-izin", "n-siap": "siap" });
+  assert.equal(st.settings.privacy, "public");
+  // peek tidak mengklaim; next mengklaim dan menandai render
+  d = (await j(await post(env, "/api/admin/kantor/video/next", { peek: true }))).data;
+  assert.equal(d.job.id, "n-siap");
+  assert.deepEqual([d.job.company.ticker, d.job.company.year, d.job.lines.length, d.job.privacy], ["INDF", "1990", 4, "public"]);
+  assert.match(d.job.audio, /\/api\/admin\/kantor\/audio\?id=n-siap&download=1/);
+  assert.match(d.job.meta.title, /#Shorts$/); assert.ok(d.job.meta.tags.includes("INDF"));
+  assert.match(d.job.meta.description, /https:\/\/onivla\.test\/companies\/indf/);
+  d = (await j(await post(env, "/api/admin/kantor/video/next", {}))).data;
+  assert.equal(d.job.id, "n-siap");
+  d = (await j(await post(env, "/api/admin/kantor/video/next", {}))).data;
+  assert.equal(d.job, null, "yang sedang dirender tidak diambil dua kali; angka belum terverifikasi menunggu izin");
+  // izin → siap; tahan → tidak diambil
+  await post(env, "/api/admin/kantor/video", { id: "n-angka", action: "izinkan" });
+  await post(env, "/api/admin/kantor/video", { id: "n-angka", action: "tahan" });
+  assert.equal((await j(await post(env, "/api/admin/kantor/video/next", {}))).data.job, null);
+  await post(env, "/api/admin/kantor/video", { id: "n-angka", action: "lepas" });
+  // lapor: id YouTube harus valid
+  assert.equal((await post(env, "/api/admin/kantor/video/done", { id: "n-siap", ok: true, youtube_id: "<x>" })).status, 400);
+  assert.equal((await j(await post(env, "/api/admin/kantor/video/done", { id: "n-siap", ok: true, youtube_id: "abcDEF12345" }))).data.state, "terunggah");
+  d = (await j(await post(env, "/api/admin/kantor/video/next", {}))).data;
+  assert.equal(d.job.id, "n-angka", "setelah izin dan lepas tahan");
+  await post(env, "/api/admin/kantor/video/done", { id: "n-angka", ok: false, error: "render gagal" });
+  const items = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items;
+  assert.deepEqual(items.find((x) => x.id === "n-siap"), { id: "n-siap", title: "Kisah n-siap", company: "PT Indofood Sukses Makmur Tbk", state: "terunggah", youtube_id: "abcDEF12345", at: items.find((x) => x.id === "n-siap").at });
+  assert.equal(items.find((x) => x.id === "n-angka").state, "siap", "gagal sekali dicoba lagi");
+  // gagal dua kali berhenti
+  assert.equal(videoState({ audio: { at: old }, video: { state: "gagal", tries: 2, error: "x" } }).state, "gagal");
+  // paksa satu naskah lewat id (tanpa masa tunggu)
+  assert.equal((await j(await post(env, "/api/admin/kantor/video/next", { id: "n-baru", peek: true }))).data.job.id, "n-baru");
+  assert.equal((await post(env, "/api/admin/kantor/video/next", { id: "n-tanpaaudio" })).status, 400);
+  // metadata: batas tag 500 huruf, tanpa kunci rahasia
+  const m = uploadMeta({ title: "x".repeat(120), caption: "c" }, { id: "a", name: "PT Sangat Panjang Sekali Tbk", brands: Array.from({ length: 40 }, (_, i) => "Merek " + i).join(", ") }, "https://s");
+  assert.ok(m.title.length <= 100 && m.tags.join("").length + m.tags.length * 3 <= 500);
+});
+
+test("Video otomatis: adegan dipilih dari isi kalimat (pembuka, sejarah, produk, ekspor, bursa, penutup)", async () => {
+  const { planSegments } = await import("../video/run.mjs");
+  const lines = ["Indofood perusahaan makanan terbesar.", "Didirikan pada tahun 1990 di Jakarta.", "Punya merek mi instan terkenal.", "Ekspor ke Australia, Asia, dan Eropa.", "Tercatat di bursa dengan kode saham INDF.", "Terus mengembangkan bisnisnya.", "Tonton cerita lainnya."];
+  const narration = lines.join("\n\n");
+  const words = narration.split(/\s+/).map((w, i) => ({ w, s: i * 0.4, e: i * 0.4 + 0.35 }));
+  const segs = planSegments({ narration, lines, onscreen: ["A", "B", "C", "D", "E"], company: { ticker: "INDF" } }, words, 900);
+  assert.deepEqual(segs.map((s) => s.kind), ["hook", "sejarah", "produk", "ekspor", "bursa", "info", "penutup"]);
+  assert.deepEqual(segs[3].countries, ["AUSTRALIA", "ASIA", "EROPA"]);
+  assert.equal(segs[5].grow, true); assert.equal(segs[5].text, "E");
+  assert.equal(segs[0].a, 0); assert.equal(segs.at(-1).b, 899);
+  for (let i = 1; i < segs.length; i++) assert.equal(segs[i].a, segs[i - 1].b + 1);
+  // tanpa kode saham: kalimat bursa jadi adegan info
+  assert.equal(planSegments({ narration, lines, company: {} }, words, 900)[4].kind, "info");
 });

@@ -1,0 +1,233 @@
+// Dunia template video perusahaan OnivLa (data dari job.json). Lima lokasi berjajar di sumbu x:
+// A jalan Jakarta 1990 (x=0), B warung (x=60), C pelabuhan (x=-70), D gedung bursa (x=130), E teras rumah (x=190).
+// Semua produk generik: tanpa logo atau merek di kemasan.
+import { JOB } from './job.js';
+export const ZA = 0, ZB = 60, ZC = -70, ZD = 130, ZE = 190;
+export const SIGN = { y: 6.2, z: -3.6 };
+export const SCREEN = { y: 5.4, z: -3.45 };
+export const QUAY = 1.2, FLOOR = 0.3;
+
+export function build(ctx) {
+  const { THREE, scene, M, toon, texM, add, box, tbox, P, water } = ctx;
+  const world = new THREE.Group(); scene.add(world);
+  const canvasTex = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return { c, g: c.getContext('2d'), t }; };
+  const flat = (t) => new THREE.MeshToonMaterial({ gradientMap: ctx.grad, map: t });
+  const C = (c) => toon({ color: c });
+
+  // ---------- shared materials ----------
+  const paving = texM(P.stone(21, 32, 10, 78, 128, 128), 1, 1); paving.map.repeat.set(14, 14);
+  const asphalt = C('#5b5a5f'), lineW = C('#f1efe6'), darkWin = C('#2b2430'), glass = C('#5f86a8');
+  const leaf = C('#4f8a3a'), leaf2 = C('#6aa246'), pole = C('#2d3a3a'), roofRed = C('#a8432f'), woodM = M.wood;
+  const lawn = texM(P.grass(6), 1, 1); lawn.map.repeat.set(10, 10);
+  const far = add(new THREE.CircleGeometry(900, 48), M.hillFar, 0, -0.05, 0, world, { cast: false }); far.rotation.x = -Math.PI / 2;
+  const groundPlane = (mat, w, d, x, z, y = 0) => { const g = add(new THREE.PlaneGeometry(w, d), mat, x, y, z, world, { cast: false }); g.rotation.x = -Math.PI / 2; return g; };
+  const tree = (x, z, s = 1, y = 0) => { const t = new THREE.Group(); t.position.set(x, y, z); world.add(t); add(new THREE.CylinderGeometry(0.22 * s, 0.32 * s, 2.6 * s, 8), M.trunk, 0, 1.3 * s, 0, t);
+    const r = P.rng(Math.abs(x * 7 + z * 13) | 0); for (let k = 0; k < 4; k++) add(new THREE.SphereGeometry((1.2 + r() * 0.6) * s, 12, 10), k % 2 ? leaf : leaf2, (r() - 0.5) * 1.8 * s, (3.0 + r() * 1.2) * s, (r() - 0.5) * 1.8 * s, t); };
+  const lamp = (x, z) => { add(new THREE.CylinderGeometry(0.08, 0.12, 4.2, 8), pole, x, 2.1, z, world); add(new THREE.SphereGeometry(0.26, 12, 8), C('#fff2c4'), x, 4.35, z, world); };
+  const wallCols = ['#f2d6a8', '#cfe3d2', '#f4c7b5', '#e9e4d2', '#c9d8ee', '#f0e0a0'];
+  const shop = (x, z, rot, w, seed) => {
+    const rh = P.rng(seed), g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; world.add(g);
+    const h = 5 + rh() * 3, d = 7, col = wallCols[(rh() * wallCols.length) | 0];
+    add(tbox(w, h, d, 2), texM(P.plaster(30 + seed, 40), 1, 1, col), 0, h / 2, 0, g);
+    for (let i = 0; i < Math.floor(w / 2.2); i++) add(box(1.1, 1.3, 0.1), darkWin, -w / 2 + 1.2 + i * 2.2, h * 0.68, d / 2 + 0.03, g, { cast: false });
+    add(box(w * 0.8, 2.2, 0.1), darkWin, 0, 1.1, d / 2 + 0.03, g, { cast: false });
+    add(tbox(w + 0.4, 0.25, 1.6, 1), roofRed, 0, 2.7, d / 2 + 0.7, g);
+    const rf = add(new THREE.ConeGeometry(Math.hypot(w, d) / 2 + 0.4, 2, 4), roofRed, 0, h + 1, 0, g); rf.rotation.y = Math.PI / 4; rf.scale.set(w / Math.hypot(w, d) * 1.414, 1, d / Math.hypot(w, d) * 1.414);
+  };
+
+  // ======================= A: jalan Jakarta 1990 =======================
+  groundPlane(paving, 60, 70, ZA, 10);
+  add(box(8, 0.04, 60), asphalt, ZA, 0.02, 18, world, { cast: false });
+  for (let z = -8; z < 46; z += 4) add(box(0.18, 0.05, 2), lineW, ZA, 0.03, z, world, { cast: false });
+  for (let i = 0; i < 5; i++) { shop(ZA - 10, 4 + i * 8.6, Math.PI / 2, 8.2, 3 + i); shop(ZA + 10, 4 + i * 8.6, -Math.PI / 2, 8.2, 11 + i); }
+  // office/factory with the name board
+  const office = new THREE.Group(); office.position.set(ZA, 0, -8); world.add(office);
+  add(tbox(14, 8, 8, 2), texM(P.plaster(77, 38), 1, 1, '#f3ead6'), 0, 4, 0, office);
+  for (let i = 0; i < 6; i++) if (i !== 2 && i !== 3) add(box(1.3, 1.1, 0.1), darkWin, -5.4 + i * 2.16, 2.0, 4.03, office, { cast: false });
+  add(box(2.6, 2.6, 0.12), C('#3c3a40'), 0, 1.3, 4.04, office, { cast: false });
+  add(tbox(14.6, 0.5, 8.6, 2), C('#c9b98f'), 0, 8.25, 0, office);
+  add(new THREE.CylinderGeometry(0.6, 0.75, 6, 12), C('#b9a98a'), 5, 11, -2, office); // chimney
+  add(tbox(6, 4, 5, 2), texM(P.plaster(79, 30), 1, 1, '#e2d6bd'), -9.5, 2, -1, office);
+  add(tbox(6, 4, 5, 2), texM(P.plaster(80, 30), 1, 1, '#e2d6bd'), 9.5, 2, -1, office);
+  // fence + gate posts
+  for (const x of [-7, 7]) add(tbox(0.5, 1.6, 0.5, 1), C('#e7e1d0'), ZA + x, 0.8, -2.2, world);
+  for (const s of [-1, 1]) add(box(4.6, 0.12, 0.08), pole, ZA + s * 4.8, 0.9, -2.2, world);
+  const board = add(tbox(6.2, 3.8, 0.3, 1), C('#2e4d6b'), ZA, SIGN.y, SIGN.z - 0.2, world);
+  // papan nama: nama perusahaan dibagi dua baris seimbang + baris kecil (SEJAK tahun / kantor pusat)
+  const nm = String(JOB.company.name || '').toUpperCase().trim(), ws = nm.split(/\s+/);
+  let cut = 1, best = 1e9; for (let i = 1; i < ws.length; i++) { const d = Math.abs(ws.slice(0, i).join(' ').length - ws.slice(i).join(' ').length); if (d < best) { best = d; cut = i; } }
+  const SIGN_LINES = ws.length > 1 ? [ws.slice(0, cut).join(' '), ws.slice(cut).join(' ')] : [nm, ''];
+  const SIGN_SUB = JOB.company.year ? `SEJAK ${JOB.company.year}` : String(JOB.company.headquarters || JOB.company.category || '').toUpperCase().slice(0, 22);
+  const sign = canvasTex(1600, 960), signG = new THREE.Group(); signG.position.set(ZA, SIGN.y, SIGN.z); world.add(signG);
+  const signM = add(new THREE.PlaneGeometry(5.8, 3.48), flat(sign.t), 0, 0, 0, signG, { cast: false });
+  let signKey = '';
+  const drawSign = (s) => {
+    const key = s.v + ':' + s.glow; if (key === signKey) return; signKey = key; const g = sign.g;
+    g.fillStyle = '#fbf6e9'; g.fillRect(0, 0, 1600, 960); g.strokeStyle = '#2e4d6b'; g.lineWidth = 28; g.strokeRect(14, 14, 1572, 932);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1f2a44';
+    const lines = SIGN_LINES, year = SIGN_SUB;
+    let fs = 190; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; while (Math.max(...lines.map((l) => g.measureText(l).width)) > 1440) { fs -= 6; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; }
+    if (lines[1]) { g.fillText(lines[0], 800, 200); g.fillText(lines[1], 800, 420); } else g.fillText(lines[0], 800, 310);
+    g.fillStyle = '#c0272d'; g.fillRect(200, 540, 1200, 10);
+    if (s.glow > 0) { g.fillStyle = `rgba(255,214,64,${0.9 * s.glow})`; g.beginPath(); g.ellipse(800, 730, 560, 140, 0, 0, 7); g.fill(); }
+    g.fillStyle = '#c0272d'; let ys = 150; g.font = `800 ${ys}px "DejaVu Sans", Arial, sans-serif`; while (g.measureText(year).width > 1400 && ys > 60) { ys -= 6; g.font = `800 ${ys}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(year, 800, 730);
+    sign.t.needsUpdate = true;
+  };
+  // old boxy cars
+  const cars = [];
+  const car = (x, z, rot, col) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; world.add(g);
+    const body = C(col); add(tbox(1.8, 0.8, 4.2, 1), body, 0, 0.75, 0, g); add(tbox(1.6, 0.7, 2.2, 1), body, 0, 1.5, -0.2, g);
+    for (const s of [-1, 1]) add(box(0.02, 0.5, 1.9), glass, s * 0.81, 1.5, -0.2, g, { cast: false });
+    add(box(1.4, 0.5, 0.02), glass, 0, 1.5, 0.91, g, { cast: false });
+    for (const [wx, wz] of [[-0.9, 1.3], [0.9, 1.3], [-0.9, -1.3], [0.9, -1.3]]) { const w = add(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 14), C('#1e1e22'), wx, 0.36, wz, g); w.rotation.z = Math.PI / 2; }
+    cars.push(g); return g; };
+  car(ZA - 1.9, 14, Math.PI, '#d9a441'); car(ZA + 1.9, 26, 0, '#6a8fb8'); car(ZA + 2.4, 34, 0, '#b84a3a');
+  for (const z of [2, 12, 22, 32]) { lamp(ZA - 5, z); lamp(ZA + 5, z + 4); }
+  [[-16, -6], [16, -4], [-20, 14], [20, 20], [-14, 44], [15, 42]].forEach(([x, z]) => tree(ZA + x, z));
+
+  // ======================= B: warung =======================
+  groundPlane(paving, 40, 40, ZB, 4);
+  const W0 = new THREE.Group(); W0.position.set(ZB, 0, 0); world.add(W0);
+  const wplank = texM(P.planks(31), 2, 1, '#e9d2a8');
+  add(tbox(7.4, 3.4, 0.3, 2), wplank, 0, 1.7, -2.1, W0);
+  for (const s of [-1, 1]) add(tbox(0.3, 3.4, 3.0, 2), wplank, s * 3.55, 1.7, -0.75, W0);
+  add(tbox(7.8, 0.2, 3.6, 2), M.wood, 0, 3.45, -0.6, W0);
+  // striped awning (canvas texture)
+  const aw = canvasTex(512, 128); for (let i = 0; i < 8; i++) { aw.g.fillStyle = i % 2 ? '#f6f2e6' : '#2f8f5a'; aw.g.fillRect(i * 64, 0, 64, 128); } aw.t.needsUpdate = true;
+  const awn = add(new THREE.BoxGeometry(7.9, 0.08, 1.8), [C('#2f8f5a'), C('#2f8f5a'), flat(aw.t), flat(aw.t), C('#2f8f5a'), C('#2f8f5a')], 0, 3.15, 1.6, W0); awn.rotation.x = 0.32;
+  // valance with scallops
+  for (let i = 0; i < 12; i++) add(box(0.66, 0.28, 0.04), i % 2 ? C('#f6f2e6') : C('#2f8f5a'), -3.63 + i * 0.66, 2.74, 2.47, W0);
+  // counter
+  add(tbox(6.6, 1.0, 0.8, 1), texM(P.planks(32), 2, 1, '#c9955e'), 0, 0.5, 0.75, W0);
+  add(tbox(6.8, 0.08, 0.95, 1), M.wood, 0, 1.04, 0.75, W0);
+  // product textures (generic, no brand)
+  const packTex = (draw) => { const t = canvasTex(256, 360); draw(t.g); t.t.needsUpdate = true; return t.t; };
+  const mie = packTex((g) => { g.fillStyle = '#f4c430'; g.fillRect(0, 0, 256, 360); g.fillStyle = '#d6332a'; g.fillRect(0, 40, 256, 70); g.fillStyle = '#ffffff'; g.fillRect(0, 118, 256, 10);
+    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(128, 250, 96, 46, 0, 0, 7); g.fill(); g.fillStyle = '#e8a33a'; g.beginPath(); g.ellipse(128, 238, 80, 28, 0, 0, 7); g.fill();
+    g.strokeStyle = '#c47a20'; g.lineWidth = 5; for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(64 + i * 22, 232); g.bezierCurveTo(74 + i * 22, 220, 84 + i * 22, 250, 94 + i * 22, 236); g.stroke(); }
+    g.fillStyle = '#3c9a4a'; g.beginPath(); g.ellipse(150, 228, 14, 8, 0.4, 0, 7); g.fill(); });
+  const chip = packTex((g) => { const gr = g.createLinearGradient(0, 0, 0, 360); gr.addColorStop(0, '#f07a28'); gr.addColorStop(1, '#c94a18'); g.fillStyle = gr; g.fillRect(0, 0, 256, 360);
+    g.fillStyle = '#ffd23f'; for (const [x, y, r] of [[90, 210, 50], [160, 250, 44], [120, 290, 40]]) { g.beginPath(); g.ellipse(x, y, r, r * 0.7, 0.3, 0, 7); g.fill(); g.strokeStyle = '#e0a020'; g.lineWidth = 4;
+      for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(x - r * 0.8, y + k * 9); g.quadraticCurveTo(x, y + k * 9 - 8, x + r * 0.8, y + k * 9); g.stroke(); } }
+    g.fillStyle = '#ffffff'; g.fillRect(30, 60, 196, 56); });
+  const krup = packTex((g) => { g.fillStyle = '#6a3d9a'; g.fillRect(0, 0, 256, 360); g.fillStyle = '#9fd36a'; g.fillRect(0, 280, 256, 80);
+    g.fillStyle = '#f3e6b8'; for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(70 + (i % 3) * 58, 170 + (i > 2 ? 50 : 0), 34, 20, i, 0, 7); g.fill(); }
+    g.fillStyle = '#ffffff'; g.fillRect(30, 50, 196, 50); });
+  const packMat = (t, side) => [C(side), C(side), C(side), C(side), flat(t), C(side)];
+  const PM = { mie: packMat(mie, '#e0b020'), chip: packMat(chip, '#d0601e'), krup: packMat(krup, '#5a3088') };
+  // shelves: three sections (mi | keripik | kerupuk), three boards
+  for (const y of [1.25, 1.95, 2.65]) add(tbox(6.6, 0.06, 0.5, 1), M.wood, 0, y, -1.7, W0);
+  const sect = [['mie', -2.2], ['chip', 0], ['krup', 2.2]];
+  for (const [k, cx] of sect) for (const y of [1.25, 1.95, 2.65]) for (let i = 0; i < 6; i++) {
+    const w = k === 'mie' ? 0.3 : 0.32, h = k === 'mie' ? 0.42 : 0.52;
+    const pk = add(box(w, h, k === 'mie' ? 0.06 : 0.14), PM[k], cx - 0.9 + i * 0.36, y + 0.03 + h / 2, -1.6 + (i % 2) * 0.05, W0); pk.rotation.z = (i % 3 - 1) * 0.03;
+  }
+  // packs on the counter + a jar
+  for (let i = 0; i < 4; i++) add(box(0.3, 0.42, 0.06), PM.mie, -2.6 + i * 0.34, 1.29, 0.85, W0).rotation.x = -0.25;
+    // hanging sachet strips (renteng)
+  const sach = canvasTex(64, 512); for (let i = 0; i < 8; i++) { sach.g.fillStyle = ['#f4c430', '#e2473d', '#3c9a4a', '#f07a28'][i % 4]; sach.g.fillRect(0, i * 64, 64, 60); sach.g.fillStyle = '#ffffff'; sach.g.fillRect(8, i * 64 + 22, 48, 14); } sach.t.needsUpdate = true;
+  const sachM = new THREE.MeshToonMaterial({ gradientMap: ctx.grad, map: sach.t, side: THREE.DoubleSide });
+  for (const x of [-3.1, -2.7, 2.7, 3.1]) add(new THREE.PlaneGeometry(0.26, 1.3), sachM, x, 2.0, 1.25, W0, { cast: false });
+  // neighbours + dressing
+  shop(ZB - 9.5, -3.5, 0, 8.2, 41); shop(ZB + 9.5, -3.5, 0, 8.2, 42);
+  for (const x of [-6, 6]) lamp(ZB + x, 4.5);
+  [[-15, 8], [15, 9], [-18, -10], [18, -9]].forEach(([x, z]) => tree(ZB + x, z));
+  // plastic stools in front
+  for (const x of [-1.6, 1.4]) { add(new THREE.CylinderGeometry(0.22, 0.26, 0.45, 12), C('#2a6fb8'), ZB + x, 0.225, 2.0, world); }
+
+  // ======================= C: pelabuhan =======================
+  add(tbox(56, QUAY, 18, 2), texM(P.stone(23, 30, 6, 70, 128, 128), 1, 1), ZC, QUAY / 2, -1, world);
+  water(140, 110, ZC, 0.15, -64);
+  add(box(56, 0.25, 0.4), C('#f2c13a'), ZC, QUAY + 0.05, -9.9, world, { cast: false });
+  for (let i = 0; i < 8; i++) add(new THREE.CylinderGeometry(0.2, 0.25, 0.5, 10), C('#2d2d33'), ZC - 24 + i * 7, QUAY + 0.25, -9.4, world);
+  const contCols = ['#c0392b', '#2471a3', '#1e8449', '#d68910', '#7d3c98', '#5d6d7e'];
+  const cont = (x, y, z, col, rot = 0, parent = world) => { const m = add(tbox(6, 2.6, 2.4, 1), texM(P.planks(50 + ((x * 3) | 0)), 1, 1, col), x, y + 1.3, z, parent); m.rotation.y = rot; return m; };
+  const cr = P.rng(77);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 1 + ((cr() * 3) | 0); k++) cont(ZC - 22 + j * 6.4, QUAY + k * 2.6, 2.5 - i * 2.6, contCols[(cr() * 6) | 0]);
+  for (let i = 0; i < 3; i++) for (let k = 0; k < 2; k++) cont(ZC + 22 + (i % 2) * 6.4, QUAY + k * 2.6, 4 - i * 2.6, contCols[(cr() * 6) | 0]);
+  // gantry crane
+  const crane = new THREE.Group(); crane.position.set(ZC - 4, QUAY, -6); world.add(crane); const cy = C('#e8b830');
+  for (const [x, z] of [[-4, -3], [4, -3], [-4, 3], [4, 3]]) add(tbox(0.6, 16, 0.6, 1), cy, x, 8, z, crane);
+  add(tbox(9, 1.2, 1.0, 1), cy, 0, 16, -3, crane); add(tbox(9, 1.2, 1.0, 1), cy, 0, 16, 3, crane);
+  add(tbox(1.4, 1.2, 30, 1), cy, 0, 17.2, -9, crane); add(tbox(2.4, 2, 2.4, 1), C('#4a4f5a'), 0, 15.8, -10, crane);
+  // ship
+  const ship = new THREE.Group(); ship.position.set(ZC + 1, 0, -30); ship.rotation.y = Math.PI / 2 - 0.45; world.add(ship);
+  add(tbox(30, 2.6, 7, 2), C('#22314f'), 0, 0.6, 0, ship); add(tbox(30.2, 1.2, 7.2, 2), C('#a8322a'), 0, -0.9, 0, ship);
+  add(box(30.3, 0.2, 7.3), C('#f2f2f2'), 0, 1.95, 0, ship);
+  const bow = add(new THREE.CylinderGeometry(3.5, 3.5, 3.8, 3, 1, false), C('#22314f'), 16, 0.2, 0, ship); bow.rotation.y = Math.PI / 6; bow.scale.set(0.9, 1, 1);
+  add(tbox(4, 6, 6, 1), C('#f2f2f2'), -12, 5, 0, ship); add(box(4.1, 0.8, 6.1), darkWin, -12, 7.2, 0, ship, { cast: false });
+  add(new THREE.CylinderGeometry(0.6, 0.7, 2.4, 12), C('#c0392b'), -12.5, 9.2, 0, ship);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) cont(-6 + i * 6.4, 1.9 + k * 2.6, -1.3 + j * 2.6, contCols[(i + j * 2 + k) % 6], 0, ship);
+  // far ships + far coast
+  for (const [x, z, s] of [[-40, -120, 0.7], [40, -140, 0.6]]) { const g = new THREE.Group(); g.position.set(ZC + x, 0, z); g.scale.setScalar(s); world.add(g); add(tbox(30, 3, 7, 2), C('#3a4a64'), 0, 0.5, 0, g); add(tbox(4, 5, 6, 1), C('#eeeeee'), -12, 4.5, 0, g); }
+  for (let i = 0; i < 6; i++) { const h = add(new THREE.SphereGeometry(60, 18, 10), M.hillFar, ZC - 200 + i * 80, -18, -260 - (i % 2) * 40, world, { cast: false }); h.scale.y = 0.5; }
+
+  // ======================= D: gedung bursa =======================
+  groundPlane(paving, 44, 44, ZD, 6);
+  const gw = canvasTex(256, 256); gw.g.fillStyle = '#8fb3cf'; gw.g.fillRect(0, 0, 256, 256); gw.g.fillStyle = '#4f7697'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) gw.g.fillRect(i * 64 + 6, j * 64 + 6, 52, 52); gw.t.wrapS = gw.t.wrapT = THREE.RepeatWrapping; gw.t.repeat.set(5, 6); gw.t.needsUpdate = true;
+  add(tbox(18, 14, 8, 2), flat(gw.t), ZD, 7, -8, world);
+  add(tbox(10, 22, 7, 2), flat(gw.t), ZD - 13, 11, -14, world); add(tbox(9, 18, 7, 2), flat(gw.t), ZD + 13, 9, -13, world);
+  add(tbox(11.2, 6.6, 0.5, 1), C('#1d2433'), ZD, SCREEN.y, SCREEN.z - 0.3, world);
+  const scr = canvasTex(1600, 900);
+  const scrM = add(new THREE.PlaneGeometry(10.4, 5.85), new THREE.MeshBasicMaterial({ map: scr.t, toneMapped: false }), ZD, SCREEN.y, SCREEN.z, world, { cast: false });
+  let scrKey = '';
+  const drawScreen = (s) => {
+    const key = JSON.stringify(s); if (key === scrKey) return; scrKey = key; const g = scr.g;
+    g.fillStyle = '#0d1b2e'; g.fillRect(0, 0, 1600, 900);
+    g.fillStyle = '#16304f'; g.fillRect(0, 0, 1600, 140); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 70px "DejaVu Sans", Arial, sans-serif'; const head = s.mode === 'ticker' ? 'BURSA EFEK INDONESIA' : String(JOB.company.name || '').toUpperCase(); let hs = 70; while (g.measureText(head).width > 1500 && hs > 34) { hs -= 4; g.font = `700 ${hs}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(head, 800, 72);
+    const tk = String(JOB.company.ticker || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+    if (s.mode === 'ticker' && tk) {
+      g.fillStyle = '#8fb3cf'; g.font = '700 62px "DejaVu Sans", Arial, sans-serif'; g.fillText('KODE SAHAM', 800, 250);
+      const L = tk.split(''), n = L.length, step = Math.min(250, 1300 / n); g.font = `900 ${Math.round(step * 1.2)}px "DejaVu Sans", Arial, sans-serif`;
+      for (let i = 0; i < n; i++) { const x = 800 + (i - (n - 1) / 2) * step, on = i < s.lit;
+        if (on) { g.fillStyle = 'rgba(255,214,64,.25)'; g.beginPath(); g.ellipse(x, 520, step / 2, 170, 0, 0, 7); g.fill(); }
+        g.fillStyle = on || s.lit === 0 ? '#ffd640' : '#ffffff'; g.fillText(L[i], x, 520); }
+    } else { // teks layar dari naskah (maks. 5 kata), dibungkus sampai 3 baris
+      const words = String(s.text || '').toUpperCase().split(/\s+/).filter(Boolean), rows = []; let fs = 150;
+      const wrap = () => { rows.length = 0; let cur = ''; g.font = `900 ${fs}px "DejaVu Sans", Arial, sans-serif`; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > 1420 && cur) { rows.push(cur); cur = w; } else cur = t; } if (cur) rows.push(cur); };
+      wrap(); while ((rows.length > 3 || rows.some((r) => g.measureText(r).width > 1440)) && fs > 60) { fs -= 8; wrap(); }
+      const y0 = 470 - (rows.length - 1) * fs * 0.6; rows.forEach((r, i) => { g.fillStyle = '#ffd640'; g.fillText(r, 800, y0 + i * fs * 1.2); });
+    }
+    // running strip: nama perusahaan / kode saham
+    g.fillStyle = '#16304f'; g.fillRect(0, 780, 1600, 120); g.fillStyle = '#9fd36a'; g.font = '700 64px "DejaVu Sans", Arial, sans-serif'; g.textAlign = 'left';
+    const strip = (tk || String(JOB.company.name || '').toUpperCase().slice(0, 24)) + '  •  ', sw = Math.max(480, g.measureText(strip).width);
+    const off = -((s.tick * 6) % sw); for (let x = off; x < 1600; x += sw) g.fillText(strip, x + 20, 842);
+    scr.t.needsUpdate = true;
+  };
+  for (const x of [-9, 9]) lamp(ZD + x, 6);
+  [[-18, 10], [18, 12], [-20, -2], [21, 0]].forEach(([x, z]) => tree(ZD + x, z));
+  for (const x of [-4, 4]) add(tbox(2.6, 0.45, 0.6, 1), M.wood, ZD + x, 0.45, 8, world);
+
+  // ======================= E: teras rumah =======================
+  groundPlane(lawn, 40, 40, ZE, 2);
+  add(tbox(11, FLOOR, 8, 2), texM(P.planks(61), 3, 2, '#d8b088'), ZE, FLOOR / 2, -1, world);
+  add(tbox(11, 3.6, 0.3, 2), texM(P.plaster(62, 36), 1, 1, '#f2e2c4'), ZE, FLOOR + 1.8, -5, world);
+  add(box(2.2, 1.4, 0.1), C('#ffe2a0'), ZE - 2.6, FLOOR + 2.0, -4.84, world, { cast: false });
+  add(box(2.2, 1.4, 0.1), C('#ffe2a0'), ZE + 2.6, FLOOR + 2.0, -4.84, world, { cast: false });
+  for (const x of [-2.6, 2.6]) { add(box(2.4, 0.1, 0.14), M.wood, ZE + x, FLOOR + 1.25, -4.8, world); add(box(0.1, 1.5, 0.14), M.wood, ZE + x, FLOOR + 2.0, -4.8, world); }
+  add(box(1.2, 2.3, 0.1), M.door, ZE, FLOOR + 1.15, -4.84, world, { cast: false });
+  const rf = add(tbox(12.4, 0.3, 9.4, 2), roofRed, ZE, FLOOR + 3.8, -1, world); rf.rotation.x = 0.12;
+  for (const [x, z] of [[-5.2, 2.8], [5.2, 2.8]]) add(tbox(0.25, 3.7, 0.25, 1), M.wood, ZE + x, FLOOR + 1.8, z, world);
+  // dining table + bowls
+  add(tbox(3.2, 0.1, 1.3, 1), texM(P.planks(63), 1, 1, '#a86a3a'), ZE, FLOOR + 0.8, -0.6, world);
+  for (const [x, z] of [[-1.4, -0.6], [1.4, -0.6], [-1.4, -1.2], [1.4, 0]]) add(box(0.08, 0.8, 0.08), M.wood, ZE + x * 1.0, FLOOR + 0.4, z, world);
+  const bowl = (x, z) => { add(new THREE.CylinderGeometry(0.22, 0.13, 0.15, 18), C('#f6f6f2'), ZE + x, FLOOR + 0.92, z, world); const n = add(new THREE.SphereGeometry(0.19, 16, 8), C('#f2c35a'), ZE + x, FLOOR + 0.98, z, world); n.scale.y = 0.3;
+    add(new THREE.SphereGeometry(0.06, 8, 6), C('#3c9a4a'), ZE + x + 0.06, FLOOR + 1.02, z + 0.03, world); add(new THREE.SphereGeometry(0.07, 8, 6), C('#fff4d8'), ZE + x - 0.06, FLOOR + 1.02, z - 0.02, world); };
+  for (const x of [-1.05, -0.35, 0.35, 1.05]) bowl(x, -0.45);
+  add(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 12), C('#cfe6ee'), ZE + 0.0, FLOOR + 1.0, -0.95, world);
+  const lampE = add(new THREE.ConeGeometry(0.45, 0.35, 16, 1, true), C('#f4d08a'), ZE, FLOOR + 3.0, -0.6, world); add(new THREE.SphereGeometry(0.14, 10, 8), C('#fff2c4'), ZE, FLOOR + 2.9, -0.6, world);
+  [[-9, 4], [9, 5], [-11, -6], [11, -7], [-7, 12], [8, 13]].forEach(([x, z]) => tree(ZE + x, z, 0.9));
+  for (let i = 0; i < 10; i++) add(new THREE.SphereGeometry(0.5, 10, 8), i % 2 ? leaf : leaf2, ZE - 5.5 + i * 1.2, 0.3, 3.6, world).scale.y = 0.7;
+
+  return {
+    ground: 0, clouds: 12,
+    update(W, f) {
+      const s = W.sign || { v: 0, flip: 0, glow: 0 };
+      drawSign({ v: s.v, glow: s.glow }); signG.scale.y = Math.max(0.02, Math.abs(Math.cos(Math.PI * (s.flip || 0))));
+      drawScreen(W.screen || { mode: 'text', text: '', lit: 0, tick: 0 });
+      ship.position.z = -30 - (W.ship || 0); ship.rotation.x = 0.008 * Math.sin(f * 0.05);
+      cars[0].position.z = 14 - (W.car || 0); cars[1].position.z = 26 + (W.car || 0) * 0.8;
+    },
+  };
+}
