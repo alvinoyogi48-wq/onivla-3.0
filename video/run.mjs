@@ -12,6 +12,7 @@ const HERE = path.dirname(new URL(import.meta.url).pathname), WEB = path.join(HE
 const WORK = path.resolve(process.env.WORK_DIR || path.join(HERE, 'work')), FR = path.join(WORK, 'frames');
 const SITE = String(process.env.ONIVLA_SITE || '').replace(/\/+$/, ''), TOKEN = process.env.ONIVLA_ADMIN_TOKEN || '';
 const NO_UPLOAD = process.env.NO_UPLOAD === '1';
+const SCALE = Math.min(1, Math.max(0.4, Number(process.env.RENDER_SCALE) || 1)); // <1: render lebih kecil lalu diperbesar ffmpeg (lebih cepat)
 const BENCH = Math.max(0, Number(process.env.BENCH) || 0); // uji kecepatan: render N frame contoh, cek token YouTube, tanpa unggah
 const log = (...a) => console.log('[video]', ...a);
 const sh = (cmd, args, opt = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 26, ...opt }).toString();
@@ -57,11 +58,11 @@ async function render(frames, list) {
   fs.rmSync(FR, { recursive: true, force: true }); fs.mkdirSync(FR, { recursive: true });
   const all = list || Array.from({ length: frames }, (_, k) => k);
   const n = Math.max(1, Math.min(6, Number(process.env.RENDER_PROCS) || os.cpus().length)), per = Math.ceil(all.length / n);
-  log(`render ${all.length} frame, ${n} proses`);
+  log(`render ${all.length} frame, ${n} proses, skala ${SCALE}`);
   await Promise.all(Array.from({ length: n }, (_, i) => new Promise((ok, bad) => {
     const part = all.slice(i * per, (i + 1) * per); if (!part.length) return ok();
     const spec = list ? part.join(',') : `${part[0]}-${part[part.length - 1]}`;
-    const p = spawn('node', [path.join(TOOLS, 'render.mjs'), FR, spec], { env: { ...process.env, WEB, RESUME: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+    const p = spawn('node', [path.join(TOOLS, 'render.mjs'), FR, spec], { env: { ...process.env, WEB, RESUME: '1', QUERY: SCALE < 1 ? `?s=${SCALE}` : '' }, stdio: ['ignore', 'pipe', 'inherit'] });
     let out = ''; p.stdout.on('data', (d) => { out += d; for (const l of String(d).split('\n')) if (l.startsWith('prog ')) log(`proses ${i}: ${l.slice(5)}`); }); p.on('close', (code) => { const m = out.match(/done .*/); if (m) log(`proses ${i}: ${m[0]}`); code ? bad(new Error(`render proses ${i} gagal (${code}): ${out.split('\n').filter((l) => /ERR|error/i.test(l)).slice(-3).join(' | ')}`)) : ok(); });
   })));
   const have = fs.readdirSync(FR).filter((f) => f.endsWith('.jpg')).length;
@@ -127,12 +128,13 @@ async function main() {
     sh('python3', [path.join(TOOLS, 'mix.py'), voice, path.join(WORK, 'music.wav'), path.join(WORK, 'sfx.wav'), '--sfx-db', '-10', '--out', path.join(WORK, 'mix_raw.wav')]);
     const mp4 = path.join(WORK, `onivla-${job.id}.mp4`);
     sh('ffmpeg', ['-v', 'error', '-y', '-framerate', '30', '-i', path.join(FR, 'f%04d.jpg'), '-i', path.join(WORK, 'mix_raw.wav'), '-af', 'loudnorm=I=-14:TP=-1.5:LRA=7', '-ar', '48000', '-ac', '2',
-      '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4]);
+      '-map', '0:v:0', '-map', '1:a:0', ...(SCALE < 1 ? ['-vf', 'scale=1080:1920:flags=lanczos'] : []), '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4]);
     const qa = String(spawnSync('ffmpeg', ['-i', mp4, '-vf', 'freezedetect=n=0.0005:d=0.4,blackdetect=d=0.05', '-an', '-f', 'null', '-']).stderr || '');
     if (/black_start/.test(qa)) log('peringatan QA: ada frame hitam');
     // thumbnail: akhir adegan pembuka (papan nama perusahaan + Alvino terlihat)
     const h = segs[0], tf = Math.round(h.a + 0.95 * (h.b - h.a)), thumb = path.join(WORK, 'thumbnail.jpg');
-    fs.copyFileSync(path.join(FR, `f${String(tf).padStart(4, '0')}.jpg`), thumb);
+    const tsrc = path.join(FR, `f${String(tf).padStart(4, '0')}.jpg`);
+    if (SCALE < 1) sh('ffmpeg', ['-v', 'error', '-y', '-i', tsrc, '-vf', 'scale=1080:1920:flags=lanczos', '-q:v', '2', thumb]); else fs.copyFileSync(tsrc, thumb);
     log('video jadi:', mp4, `${(fs.statSync(mp4).size / 1e6).toFixed(1)} MB`);
     if (NO_UPLOAD || process.env.JOB_FILE) { log('NO_UPLOAD: tidak diunggah'); return; }
     const up = await upload(mp4, job, thumb);

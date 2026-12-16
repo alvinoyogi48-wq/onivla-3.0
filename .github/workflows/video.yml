@@ -36,7 +36,7 @@ concurrency:
 jobs:
   video:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     env:
       ONIVLA_SITE: ${{ vars.ONIVLA_SITE || 'https://onivla-3-0.alvinoyogi99.workers.dev' }}
       ONIVLA_ADMIN_TOKEN: ${{ secrets.ONIVLA_ADMIN_TOKEN }}
@@ -46,6 +46,7 @@ jobs:
       JOB_ID: ${{ inputs.job_id }}
       NO_UPLOAD: ${{ inputs.no_upload && '1' || '0' }}
       BENCH: ${{ inputs.bench || '0' }}
+      RENDER_SCALE: ${{ vars.RENDER_SCALE || '0.667' }}   # render 720x1280 lalu diperbesar ke 1080x1920 (server GitHub 2 CPU)
     steps:
       - name: Cek antrean (tanpa memasang apa pun)
         id: q
