@@ -2118,3 +2118,20 @@ test("Video beda per tema: gedung pembuka, pola pembuka bervariasi, palet dan mu
   assert.match(audio, /"tambang": dict\(bpm=110/); assert.match(audio, /"digital": dict\(bpm=124/);
   assert.doesNotMatch(world + story, /\bONIVLA\b|\bOnivla\b/, "penulisan brand");
 });
+
+test("Tipografi kinetik: angka dan nama penting tampil besar saat diucapkan, tidak di adegan papan", async (t) => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  if (spawnSync("python3", ["-c", "import json"]).status !== 0) return t.skip("python3 tidak tersedia");
+  const dir = mkdtempSync(join(tmpdir(), "onivla-subs-"));
+  try {
+    const W = "Pada 2022, perusahaan ini memproduksi 62,88 juta ton batu bara di Kalimantan. Masuk peringkat ke-1.393 dunia.".split(" ").map((w, i) => ({ w, s: i * 0.7, e: i * 0.7 + 0.5 }));
+    writeFileSync(join(dir, "w.json"), JSON.stringify(W));
+    writeFileSync(join(dir, "job.json"), JSON.stringify({ segs: [{ kind: "hook", a: 0, b: 299 }, { kind: "tambang", a: 300, b: 600, board: true }] }));
+    const r = spawnSync("python3", [join(ROOT, "video/tools/subs.py"), join(dir, "w.json"), join(dir, "o.ass"), join(dir, "job.json")], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    const k = readFileSync(join(dir, "o.ass"), "utf8").split("\n").filter((l) => l.startsWith("Dialogue: 1,")).map((l) => l.replace(/\{[^}]*\}/g, "").split(",,").pop());
+    assert.deepEqual(k, ["2022", "62,88 JUTA TON"], "angka + satuan, maks. 2 per adegan, tidak di adegan papan (detik 10+)");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
