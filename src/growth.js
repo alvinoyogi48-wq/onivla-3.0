@@ -65,7 +65,7 @@ export async function autoPublish(env, { now = Date.now(), max = 3, cols = {}, e
 export async function autoArticles(env, { max = 1 } = {}) {
   if (!env.AI) return [];
   const rows = (await env.DB.prepare(`SELECT c.id, c.name FROM companies c WHERE c.status='published'
-    AND NOT EXISTS (SELECT 1 FROM insights i WHERE lower(i.company)=lower(c.name) AND i.status!='archived') ORDER BY c.updated_at DESC LIMIT 10`).all()).results || [];
+    AND NOT EXISTS (SELECT 1 FROM insights i WHERE lower(i.company)=lower(c.name) AND i.status!='archived') ORDER BY c.updated_at DESC, c.id LIMIT 10`).all()).results || [];
   const tried = await readJson(env, "_system/auto-articles.json", {});
   const out = [];
   for (const c of rows) {

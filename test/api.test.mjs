@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.17"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.18"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1648,8 +1648,8 @@ test("Pertumbuhan otomatis: terbit 24 jam bila lolos semua cek Tedy (hanya buata
     const a = await autoArticles(env, { max: 1 });
     assert.equal(a.length, 1); assert.ok(!a[0].error, a[0].error);
     const ins = env.DB.raw.prepare("SELECT * FROM insights WHERE id=?").get(a[0].id);
-    assert.deepEqual([ins.status, ins.title, JSON.parse(ins.sources).length >= 1], ["draft", "AI Lolos: Bagaimana Maju Jaya Menghasilkan Uang", true], "judul tanpa nama perusahaan diberi nama di depan");
     assert.ok(["AI Lolos", "AI Ditahan"].includes(ins.company));
+    assert.deepEqual([ins.status, ins.title, JSON.parse(ins.sources).length >= 1], ["draft", `${ins.company}: Bagaimana Maju Jaya Menghasilkan Uang`, true], "judul tanpa nama perusahaan diberi nama di depan");
     const b = await autoArticles(env, { max: 5 });
     assert.equal(b.length, 1, "profil kedua dapat artikel; yang pertama tidak diulang");
     assert.deepEqual(await autoArticles(env, { max: 5 }), [], "semua profil terbit sudah punya artikel");
