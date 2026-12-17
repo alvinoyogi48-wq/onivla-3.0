@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.9"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.10"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1712,6 +1712,14 @@ test("Video otomatis: antrean 24 jam, izin angka, tahan, klaim render, lapor has
   // paksa satu naskah lewat id (tanpa masa tunggu)
   assert.equal((await j(await post(env, "/api/admin/kantor/video/next", { id: "n-baru", peek: true }))).data.job.id, "n-baru");
   assert.equal((await post(env, "/api/admin/kantor/video/next", { id: "n-tanpaaudio" })).status, 400);
+  // buang: hilang dari daftar beserta audionya; yang sedang dirender tidak bisa dibuang
+  await env.MEDIA.put("_system/audio/n-tanpaaudio.mp3", "x");
+  assert.equal((await post(env, "/api/admin/kantor/video", { id: "n-tanpaaudio", action: "buang" })).status, 200);
+  assert.equal(await env.MEDIA.get("_system/audio/n-tanpaaudio.mp3"), null);
+  assert.ok(!(await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items.some((x) => x.id === "n-tanpaaudio"));
+  assert.equal((await post(env, "/api/admin/kantor/video", { id: "n-tanpaaudio", action: "buang" })).status, 404);
+  await post(env, "/api/admin/kantor/video/next", { id: "n-baru" });
+  assert.equal((await post(env, "/api/admin/kantor/video", { id: "n-baru", action: "buang" })).status, 409);
   // metadata: batas tag 500 huruf, tanpa kunci rahasia
   const m = uploadMeta({ title: "x".repeat(120), caption: "c" }, { id: "a", name: "PT Sangat Panjang Sekali Tbk", brands: Array.from({ length: 40 }, (_, i) => "Merek " + i).join(", ") }, "https://s");
   assert.ok(m.title.length <= 100 && m.tags.join("").length + m.tags.length * 3 <= 500);

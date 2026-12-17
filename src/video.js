@@ -131,9 +131,18 @@ export async function videoAdmin(request, env, path, url) {
     if (request.method === "POST") {
       let b; try { b = await request.json(); } catch { b = {}; }
       if (b.id) {
-        const act = String(b.action || "");
-        if (!["tahan", "lepas", "izinkan", "ulang"].includes(act)) return fail("Aksi tidak dikenal", 400);
-        const s = await update(env, cleanText(String(b.id), 40), (s) => {
+        const act = String(b.action || ""), id = cleanText(String(b.id), 40);
+        if (!["tahan", "lepas", "izinkan", "ulang", "buang"].includes(act)) return fail("Aksi tidak dikenal", 400);
+        if (act === "buang") {
+          // Buang naskah dari daftar Bagong beserta audionya (video yang sudah di YouTube tidak tersentuh).
+          const all = await readJson(env, SCRIPTS_KEY, []), s = all.find((x) => x.id === id);
+          if (!s) return fail("Naskah tidak ditemukan", 404);
+          if ((s.video || {}).state === "render") return fail("Naskah sedang dirender; tunggu selesai dulu", 409);
+          await writeJson(env, SCRIPTS_KEY, all.filter((x) => x.id !== id));
+          if (env.MEDIA && env.MEDIA.delete) await env.MEDIA.delete(`_system/audio/${id}.mp3`).catch(() => {});
+          await logActivity(env, "penulis", `Naskah dibuang: "${String(s.title || id).slice(0, 80)}".`).catch(() => {});
+        }
+        const s = act === "buang" ? true : await update(env, id, (s) => {
           const v = s.video || {};
           if (act === "tahan") s.video = { ...v, state: "ditahan" };
           if (act === "lepas" || act === "ulang") s.video = { ...v, state: "", tries: 0, error: "" };
