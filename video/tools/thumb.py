@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Thumbnail Shorts 1080x1920: frame adegan pembuka + judul besar (font Anton, OFL).
+Teks hanya dari judul naskah (tidak mengarang klaim). Tanpa logo/tulisan OnivLa.
+usage: thumb.py <frame.jpg> <job.json> <out.jpg>"""
+import json, sys, re
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+
+src, jobf, out = sys.argv[1:4]
+job = json.load(open(jobf, encoding='utf-8'))
+FONT = __file__.rsplit('/', 2)[0] + '/fonts/Anton-Regular.ttf'
+W, H = 1080, 1920
+frame = Image.open(src).convert('RGB').resize((W, H), Image.LANCZOS)
+# frame diperkecil dan diletakkan di bawah; ruang atas (latar buram) untuk judul, agar papan nama tetap terlihat
+K = 0.86; fw, fh = int(W * K), int(H * K)
+im = frame.resize((int(W * 1.3), int(H * 1.3)), Image.LANCZOS).crop((int(W * .15), 0, int(W * .15) + W, H)).filter(ImageFilter.GaussianBlur(28))
+im.paste(frame.resize((fw, fh), Image.LANCZOS), ((W - fw) // 2, H - fh))
+
+def short_name(n):
+    n = re.sub(r'^(PT|CV)\.?\s+', '', n or '', flags=re.I)
+    n = re.sub(r'\s+(Tbk|Persero|Limited|Ltd|Inc|Group)\.?$', '', n, flags=re.I)
+    return n.split()[0] if n else ''
+
+title = (job.get('title') or '').strip()
+co = short_name((job.get('company') or {}).get('name') or job.get('company') or '')
+# "Indofood Sukses Makmur, Raja Makanan Indonesia" -> kicker "SEJARAH INDOFOOD", judul "RAJA MAKANAN INDONESIA"
+parts = re.split(r'\s*[,:—–-]\s+|\?\s*', title, maxsplit=1)
+head = parts[1] if len(parts) > 1 and len(parts[1].split()) >= 2 else title
+head = re.sub(r'[.!]+$', '', head).upper()
+kicker = f'KISAH {co.upper()}' if co and co.upper() not in head else 'KISAH PERUSAHAAN'
+
+# gelapkan bagian atas agar teks terbaca
+shade = Image.new('L', (W, H), 0); sd = ImageDraw.Draw(shade)
+for y in range(0, 760): sd.line([(0, y), (W, y)], fill=int(200 * max(0, 1 - y / 760) ** 1.2))
+im = Image.composite(Image.new('RGB', (W, H), (8, 10, 20)), im, shade)
+d = ImageDraw.Draw(im)
+
+def fit_lines(text, maxw, start, minsize, maxlines=3):
+    words = text.split()
+    for size in range(start, minsize - 1, -6):
+        f = ImageFont.truetype(FONT, size)
+        lines, cur = [], ''
+        for w in words:
+            t = (cur + ' ' + w).strip()
+            if d.textlength(t, font=f) <= maxw or not cur: cur = t
+            else: lines.append(cur); cur = w
+        lines.append(cur)
+        if len(lines) <= maxlines and all(d.textlength(l, font=f) <= maxw for l in lines): return f, lines
+    return f, lines
+
+# pita merah kicker
+kf = ImageFont.truetype(FONT, 58); kw = d.textlength(kicker, font=kf)
+x0 = (W - kw) / 2 - 34; d.rounded_rectangle([x0, 60, x0 + kw + 68, 152], 14, fill=(200, 30, 40))
+d.text((W / 2, 106), kicker, font=kf, fill='white', anchor='mm')
+
+f, lines = fit_lines(head, 1000, 170, 90)
+lh = f.size * 1.04; y = 195 + lh / 2
+for i, l in enumerate(lines):
+    col = (255, 214, 0) if i % 2 == 0 else (255, 255, 255)
+    d.text((W / 2 + 8, y + 10), l, font=f, fill=(0, 0, 0), anchor='mm', stroke_width=14, stroke_fill=(0, 0, 0))
+    d.text((W / 2, y), l, font=f, fill=col, anchor='mm', stroke_width=12, stroke_fill=(10, 10, 10))
+    y += lh
+im.save(out, quality=92)
+print(head, '|', kicker)

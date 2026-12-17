@@ -1,7 +1,7 @@
 // Pipa video otomatis OnivLa (dijalankan GitHub Actions, lihat .github/workflows/video.yml):
 // 1. minta pekerjaan ke Worker (/api/admin/kantor/video/next)  2. unduh audio narasi  3. timing kata
 // 4. pilih adegan per kalimat → web/job.json  5. render frame (Chromium, paralel)  6. musik + SFX + mix
-// 7. encode MP4 + pilih frame thumbnail  8. unggah ke YouTube (OAuth refresh token)  9. lapor ke Worker.
+// 7. subtitle + encode MP4 + thumbnail berjudul  8. unggah ke YouTube (OAuth refresh token)  9. lapor ke Worker.
 // Kunci hanya dari environment (GitHub Secrets): ONIVLA_ADMIN_TOKEN, YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN.
 // Opsi: JOB_ID=<id naskah> (paksa satu naskah), NO_UPLOAD=1 (render saja, tidak mengunggah dan tidak melapor),
 //       JOB_FILE=<path job.json> (uji lokal tanpa Worker; butuh AUDIO_FILE).
@@ -126,15 +126,19 @@ async function main() {
     await render(frames);
     sh('python3', [path.join(TOOLS, 'audio.py'), path.join(WORK, 'job.json'), WORK]);
     sh('python3', [path.join(TOOLS, 'mix.py'), voice, path.join(WORK, 'music.wav'), path.join(WORK, 'sfx.wav'), '--sfx-db', '-10', '--out', path.join(WORK, 'mix_raw.wav')]);
+    // subtitle gaya Shorts dari waktu kata (font Anton di video/fonts)
+    sh('python3', [path.join(TOOLS, 'subs.py'), path.join(WORK, 'words.json'), path.join(WORK, 'subs.ass')]);
+    const vf = [...(SCALE < 1 ? ['scale=1080:1920:flags=lanczos'] : []), `ass=${path.join(WORK, 'subs.ass')}:fontsdir=${path.join(HERE, 'fonts')}`].join(',');
     const mp4 = path.join(WORK, `onivla-${job.id}.mp4`);
     sh('ffmpeg', ['-v', 'error', '-y', '-framerate', '30', '-i', path.join(FR, 'f%04d.jpg'), '-i', path.join(WORK, 'mix_raw.wav'), '-af', 'loudnorm=I=-14:TP=-1.5:LRA=7', '-ar', '48000', '-ac', '2',
-      '-map', '0:v:0', '-map', '1:a:0', ...(SCALE < 1 ? ['-vf', 'scale=1080:1920:flags=lanczos'] : []), '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4]);
+      '-map', '0:v:0', '-map', '1:a:0', '-vf', vf, '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4]);
     const qa = String(spawnSync('ffmpeg', ['-i', mp4, '-vf', 'freezedetect=n=0.0005:d=0.4,blackdetect=d=0.05', '-an', '-f', 'null', '-']).stderr || '');
     if (/black_start/.test(qa)) log('peringatan QA: ada frame hitam');
     // thumbnail: akhir adegan pembuka (papan nama perusahaan + Alvino terlihat)
     const h = segs[0], tf = Math.round(h.a + 0.95 * (h.b - h.a)), thumb = path.join(WORK, 'thumbnail.jpg');
     const tsrc = path.join(FR, `f${String(tf).padStart(4, '0')}.jpg`);
-    if (SCALE < 1) sh('ffmpeg', ['-v', 'error', '-y', '-i', tsrc, '-vf', 'scale=1080:1920:flags=lanczos', '-q:v', '2', thumb]); else fs.copyFileSync(tsrc, thumb);
+    // thumbnail: frame pembuka + judul besar dari judul naskah (tools/thumb.py)
+    sh('python3', [path.join(TOOLS, 'thumb.py'), tsrc, path.join(WORK, 'job.json'), thumb]);
     log('video jadi:', mp4, `${(fs.statSync(mp4).size / 1e6).toFixed(1)} MB`);
     if (NO_UPLOAD || process.env.JOB_FILE) { log('NO_UPLOAD: tidak diunggah'); return; }
     const up = await upload(mp4, job, thumb);
