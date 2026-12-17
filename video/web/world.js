@@ -50,10 +50,19 @@ export function build(ctx) {
     let heap = null; if (load) { heap = add(new THREE.SphereGeometry(1.5, 14, 8), coal, 0, 3.1, 0.9, g); heap.scale.set(0.95, 0.42, 1.35); }
     return { g, heap }; };
   // tebing tambang berundak dengan lapisan batu bara
-  const terraces = (x, z0, w, n, step, dz) => { for (let k = 0; k < n; k++) { const h = step + k * step, z = z0 - k * dz;
-    add(tbox(w, h, dz + 0.2, 2), texM(P.plaster(92 + k, 30), 1, 1, rockCols[k % 5]), x, h / 2, z, world);
-    if (k % 2 === 0) add(box(w, 0.55, 0.06), C('#2a2a30'), x, h * 0.55, z + dz / 2 + 0.13, world, { cast: false });
-    add(box(w, 0.12, 0.6), C('#d8ab78'), x, h + 0.06, z + dz / 2 - 0.2, world, { cast: false }); } };
+  // tebing tambang berundak dengan lapisan batu bara: tiap undakan dipotong-potong dengan lebar, tinggi, dan kedalaman
+  // tidak rata (bukan balok lurus seperti tembok), bukit membulat di belakangnya, pohon di bibir tebing
+  const terraces = (x, z0, w, n, step, dz, trees = 0) => { const r = P.rng((x * 13 + z0 * 7 + n) | 0 || 5);
+    for (let k = 0; k < n; k++) { const h0 = step + k * step, z1 = z0 - k * dz; let xs = x - w / 2;
+      while (xs < x + w / 2 - 0.5) { const sw = Math.min(x + w / 2 - xs, 12 + r() * 14), h = h0 + (r() - 0.4) * step * 0.35, z = z1 + (r() - 0.5) * dz * 0.35, cx = xs + sw / 2;
+        const m = add(tbox(sw + 0.8, h, dz + 0.2, 2), texM(P.plaster(92 + k, 30), 1, 1, rockCols[(k + ((r() * 2) | 0)) % 5]), cx, h / 2 - 0.3, z, world); m.rotation.y = (r() - 0.5) * 0.08; m.rotation.x = -0.22; // dinding lereng miring ke belakang
+        if (k % 2 === 0) add(box(sw, 0.5 + r() * 0.3, 0.06), C('#2a2a30'), cx, h * (0.45 + r() * 0.2), z + dz / 2 + 0.13, world, { cast: false });
+        add(box(sw, 0.12, 0.6), C('#d8ab78'), cx, h + 0.06, z + dz / 2 - 0.2, world, { cast: false });
+        if (k === n - 1 && trees && r() < 0.6) tree(cx + (r() - 0.5) * sw * 0.6, z - dz * 0.2, 0.8 + r() * 0.4, h);
+        xs += sw; } }
+    const zb = z0 - n * dz - 6, hb = step * (n + 1.5);
+    for (let i = 0; i < Math.ceil(w / 22); i++) { const hl = add(new THREE.SphereGeometry(16 + r() * 8, 18, 10), M.hillFar, x - w / 2 + 11 + i * 22 + (r() - 0.5) * 6, hb * (0.15 + r() * 0.2), zb - r() * 8, world, { cast: false }); hl.scale.set(1.1, 0.42, 0.7); }
+  };
   const motoWheels = [];
   const moto = (x, z, rot, col) => { const m = new THREE.Group(); m.position.set(x, 0, z); m.rotation.y = rot; world.add(m);
     for (const wz of [-0.75, 0.75]) { const w = add(new THREE.TorusGeometry(0.34, 0.11, 8, 20), C('#1e1e22'), 0, 0.42, wz, m); w.rotation.y = Math.PI / 2; motoWheels.push(w); }
@@ -107,7 +116,7 @@ export function build(ctx) {
     for (const [x, y] of [[10.6, 1.3], [10.6, 3.9], [-10.6, 1.3]]) { add(tbox(6, 2.6, 2.6, 1), C('#f2f2ee'), x, y, 1.2, office); add(box(6.05, 0.3, 2.65), C('#2f6f9f'), x, y + 1.15, 1.2, office, { cast: false }); add(box(1.2, 0.8, 0.05), darkWin, x - 1.2, y + 0.1, 2.52, office, { cast: false }); }
     add(new THREE.CylinderGeometry(0.07, 0.09, 9, 8), pole, ZA - 8.2, 4.5, -1.6, world);
     add(box(1.8, 0.55, 0.04), C('#d62828'), ZA - 7.25, 8.6, -1.6, world, { cast: false }); add(box(1.8, 0.55, 0.04), C('#ffffff'), ZA - 7.25, 8.05, -1.6, world, { cast: false });
-    terraces(ZA, -18, 90, 4, 3.2, 6);
+    terraces(ZA, -20, 96, 3, 3.4, 6, 1);
     pile(ZA - 14, 4, 3.2, 2.8); pile(ZA - 15, 14, 2.4, 2.0); pile(ZA - 13, 24, 2.8, 2.4);
     for (let i = 0; i < 3; i++) truck(ZA + 13.5, 5 + i * 9, -Math.PI / 2 + 0.25, i === 1);
     const shed = new THREE.Group(); shed.position.set(ZA + 15, 0, 34); world.add(shed); // bengkel alat berat
