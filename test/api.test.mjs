@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.28"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.29"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1748,6 +1748,53 @@ test("Video otomatis: adegan dipilih dari isi kalimat (pembuka, sejarah, produk,
   for (let i = 1; i < segs.length; i++) assert.equal(segs[i].a, segs[i - 1].b + 1);
   // tanpa kode saham: kalimat bursa jadi adegan info
   assert.equal(planSegments({ narration, lines, company: {} }, words, 900)[4].kind, "info");
+});
+
+test("Facebook Reels: ikut diunggah setelah YouTube, privat = draf, gagal tidak membatalkan YouTube, bisa dimatikan", async () => {
+  const fb = await import("../video/tools/facebook.mjs");
+  assert.equal(fb.fbState("private"), "DRAFT"); assert.equal(fb.fbState("unlisted"), "DRAFT"); assert.equal(fb.fbState("public"), "PUBLISHED");
+  assert.equal(fb.fbCaption({ title: "Kisah Alamtri #Shorts", description: "Cerita.\n\n#Shorts #OnivLa" }), "Kisah Alamtri\n\nCerita.\n\n#Reels #OnivLa");
+  assert.equal(fb.fbConfigured({}), false); assert.equal(fb.fbConfigured({ FB_PAGE_ID: "1", FB_PAGE_TOKEN: "t" }), true);
+  // alur unggah: start → file ke rupload → finish (tanpa jaringan sungguhan)
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
+  const mp4 = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "fb-")), "v.mp4"); fs.writeFileSync(mp4, Buffer.alloc(1234));
+  const calls = [];
+  const f = async (url, o = {}) => { const b = o.body && typeof o.body === "string" ? JSON.parse(o.body) : null; calls.push({ url, b, h: o.headers || {}, size: o.body && o.body.length });
+    if (/video_reels$/.test(url) && b.upload_phase === "start") return new Response(JSON.stringify({ video_id: "987654321", upload_url: "https://rupload.facebook.com/video-upload/v23.0/987654321" }));
+    if (/rupload/.test(url)) return new Response(JSON.stringify({ success: true }));
+    return new Response(JSON.stringify({ success: true })); };
+  const r = await fb.fbUpload(mp4, { privacy: "private", meta: { title: "Judul #Shorts", description: "D" } }, { FB_PAGE_ID: "1581", FB_PAGE_TOKEN: "TOK" }, f);
+  assert.deepEqual(r, { id: "987654321", state: "DRAFT" });
+  assert.equal(calls.length, 3); assert.match(calls[0].url, /graph\.facebook\.com\/v\d+\.0\/1581\/video_reels$/);
+  assert.deepEqual([calls[1].h.authorization, calls[1].h.file_size, calls[1].size], ["OAuth TOK", "1234", 1234]);
+  assert.deepEqual([calls[2].b.upload_phase, calls[2].b.video_state, calls[2].b.description], ["finish", "DRAFT", "Judul\n\nD"]);
+  const bad = async () => new Response(JSON.stringify({ error: { message: "Invalid OAuth access token" } }), { status: 400 });
+  await assert.rejects(fb.fbUpload(mp4, { meta: {} }, { FB_PAGE_ID: "1", FB_PAGE_TOKEN: "x" }, bad), /Invalid OAuth/);
+  // Worker: hasil Facebook disimpan di naskah, gagal Facebook tetap terunggah di YouTube, setelan bisa dimatikan
+  const env = createEnv();
+  const old = new Date(Date.now() - 25 * 3600e3).toISOString();
+  const S = (id) => ({ id, title: `Kisah ${id}`, company: "PT X Tbk", hook: "H.", points: ["S."], closing: "T.", words: 120, unverified: [], audio: { at: old } });
+  await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([S("n-a"), S("n-b")]));
+  await post(env, "/api/admin/kantor/video", { auto_video: true });
+  let st = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.settings;
+  assert.equal(st.facebook, true, "bawaan: ikut Facebook (bila secret ada)");
+  assert.equal((await j(await post(env, "/api/admin/kantor/video/next", { id: "n-a", peek: true }))).data.job.facebook, true);
+  await post(env, "/api/admin/kantor/video/done", { id: "n-a", ok: true, youtube_id: "abcDEF12345", facebook_id: "987654321", facebook_state: "DRAFT" });
+  await post(env, "/api/admin/kantor/video/done", { id: "n-b", ok: true, youtube_id: "abcDEF12346", facebook_error: "token Facebook ditolak" });
+  const items = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items, by = Object.fromEntries(items.map((x) => [x.id, x]));
+  assert.deepEqual(by["n-a"].facebook, { id: "987654321", state: "DRAFT" });
+  assert.equal(by["n-b"].state, "terunggah"); assert.deepEqual(by["n-b"].facebook, { error: "token Facebook ditolak" });
+  await post(env, "/api/admin/kantor/video/done", { id: "n-a", ok: true, youtube_id: "abcDEF12345", facebook_id: "<script>" });
+  assert.deepEqual((await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items.find((x) => x.id === "n-a").facebook, { id: "987654321", state: "DRAFT" }, "id Facebook tidak valid diabaikan (data lama tetap)");
+  await post(env, "/api/admin/kantor/video", { facebook: false });
+  st = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.settings;
+  assert.equal(st.facebook, false); assert.equal(st.auto_video, true);
+  await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([S("n-c")]));
+  assert.equal((await j(await post(env, "/api/admin/kantor/video/next", { id: "n-c", peek: true }))).data.job.facebook, false);
+  // workflow: secret FB_* hanya lewat GitHub Secrets
+  const wf = fs.readFileSync(new URL("../.github/workflows/video.yml", import.meta.url), "utf8");
+  assert.match(wf, /FB_PAGE_TOKEN: \$\{\{ secrets\.FB_PAGE_TOKEN \}\}/);
+  assert.match(fs.readFileSync(new URL("../.github/workflows/facebook-uji.yml", import.meta.url), "utf8"), /STAGE: fbuji/);
 });
 
 test("Periset & Tedy: huruf nyasar di nama dibuang, kode saham harus ada di sumber", async () => {

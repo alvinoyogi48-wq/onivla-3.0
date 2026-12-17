@@ -2,13 +2,15 @@
 // 1. minta pekerjaan ke Worker (/api/admin/kantor/video/next)  2. unduh audio narasi  3. timing kata
 // 4. pilih adegan per kalimat → web/job.json  5. render frame (Chromium, paralel)  6. musik + SFX + mix
 // 7. subtitle + encode MP4 + thumbnail berjudul  8. unggah ke YouTube (OAuth refresh token)  9. lapor ke Worker.
-// Kunci hanya dari environment (GitHub Secrets): ONIVLA_ADMIN_TOKEN, YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN.
+// Kunci hanya dari environment (GitHub Secrets): ONIVLA_ADMIN_TOKEN, YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN,
+// serta FB_PAGE_ID + FB_PAGE_TOKEN (opsional: juga unggah ke Facebook Reels, lihat tools/facebook.mjs).
 // Opsi: JOB_ID=<id naskah> (paksa satu naskah), NO_UPLOAD=1 (render saja, tidak mengunggah dan tidak melapor),
 //       JOB_FILE=<path job.json> (uji lokal tanpa Worker; butuh AUDIO_FILE).
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
 import { displayWords } from './tools/display.mjs';
 import { temaOf } from './tools/tema.mjs';
+import { fbConfigured, fbUpload, fbCheck } from './tools/facebook.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname), WEB = path.join(HERE, 'web'), TOOLS = path.join(HERE, 'tools');
 const WORK = path.resolve(process.env.WORK_DIR || path.join(HERE, 'work')), FR = path.join(WORK, 'frames');
@@ -140,7 +142,13 @@ async function finish(job) {
   if (NO_UPLOAD || process.env.JOB_FILE) { log('NO_UPLOAD: tidak diunggah'); return; }
   const up = await upload(mp4, job, thumb);
   log(`terunggah: https://youtu.be/${up.id} (${up.privacy})`);
-  await api('/api/admin/kantor/video/done', { id: job.id, ok: true, youtube_id: up.id, thumbnail: up.thumbnail, privacy: up.privacy });
+  // Facebook Reels (opsional): gagal di Facebook tidak membatalkan YouTube, hanya dicatat
+  let fb = {};
+  if (job.facebook !== false && fbConfigured()) {
+    try { const r = await fbUpload(mp4, job); fb = { facebook_id: r.id, facebook_state: r.state }; log(`Facebook Reels: ${r.id} (${r.state === 'DRAFT' ? 'draf' : 'terbit'})`); }
+    catch (e) { fb = { facebook_error: String(e.message || e).slice(0, 280) }; log('Facebook gagal:', fb.facebook_error); }
+  }
+  await api('/api/admin/kantor/video/done', { id: job.id, ok: true, youtube_id: up.id, thumbnail: up.thumbnail, privacy: up.privacy, ...fb });
 }
 
 async function main() {
@@ -151,6 +159,12 @@ async function main() {
     const list = Array.from({ length: Math.max(0, Math.min(job.frames, (i + 1) * per) - i * per) }, (_, k) => i * per + k);
     log(`bagian ${i + 1}/${n}: frame ${list[0]}-${list[list.length - 1]}`);
     await render(job.frames, list); return;
+  }
+  if (STAGE === 'fbuji') { // uji Facebook: cek token, lalu (bila FB_UJI_MP4 ada) unggah sebagai DRAF; tidak melapor ke Worker
+    const p = await fbCheck(); log(`UJI: token Facebook diterima untuk Halaman "${p.name}" (${p.id})`);
+    const mp4 = process.env.FB_UJI_MP4;
+    if (mp4) { const r = await fbUpload(mp4, { privacy: 'private', meta: { title: process.env.FB_UJI_TITLE || 'Uji unggah OnivLa', description: '' } }); log(`UJI: video masuk sebagai ${r.state} (id ${r.id})`); }
+    return;
   }
   if (STAGE === 'finish') { const job = readJob(); try { await finish(job); } catch (e) { await reportFail(job, e); } return; }
   // all: semua tahap di satu mesin (uji lokal, BENCH)

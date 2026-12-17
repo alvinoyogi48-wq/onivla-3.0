@@ -795,7 +795,9 @@
     const info = (x) => x.state === "tunggu" ? `mulai ${left(x.at)} lagi` : x.state === "terunggah" ? "" : x.reason || x.error || "";
     const rows = (d.items || []).filter((x) => x.state !== "tidak" || x.reason !== "naskah terlalu pendek").slice(0, 10).map((x) => h("div", { class: "cat-row" },
       h("div", {}, h("b", { text: x.title }), " ", h("span", { class: "badge " + (VSTATE[x.state] || ["draft"])[0], text: (VSTATE[x.state] || [, x.state])[1] }),
-        x.state === "terunggah" ? h("p", { class: "small" }, h("a", { href: `https://youtu.be/${x.youtube_id}`, target: "_blank", rel: "noopener", text: `youtu.be/${x.youtube_id}` })) : info(x) ? h("p", { class: "muted small", text: info(x) }) : null),
+        x.state === "terunggah" ? h("p", { class: "small" }, h("a", { href: `https://youtu.be/${x.youtube_id}`, target: "_blank", rel: "noopener", text: `youtu.be/${x.youtube_id}` }),
+          x.facebook ? (x.facebook.id ? [" · ", h("a", { href: `https://www.facebook.com/reel/${x.facebook.id}`, target: "_blank", rel: "noopener", text: x.facebook.state === "DRAFT" ? "Facebook (draf)" : "Facebook Reels" })]
+            : h("span", { class: "muted", text: ` · Facebook gagal: ${x.facebook.error}` })) : null) : info(x) ? h("p", { class: "muted small", text: info(x) }) : null),
       h("div", { class: "acts" }, ...[...[].concat(act(x)), x.state !== "render" ? h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(`Buang naskah "${x.title}" beserta audionya? Tidak bisa dibatalkan.`)) post({ id: x.id, action: "buang" }, "Naskah dibuang.")(e); } }) : null].filter(Boolean))));
     box.append(
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Buat dan unggah video otomatis" }), " ", h("span", { class: "badge " + (on ? "published" : "archived"), text: on ? "aktif" : "mati" }),
@@ -803,6 +805,9 @@
         h("button", { class: "btn ghost sm", type: "button", text: on ? "Matikan" : "Nyalakan", onclick: post({ auto_video: !on }, on ? "Video otomatis dimatikan." : "Video otomatis dinyalakan.") })),
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Status unggahan" }), h("p", { class: "muted small", text: "Selama proyek Google belum diaudit, YouTube mengunci unggahan lewat API sebagai privat. Ubah jadi publik di YouTube Studio." })),
         h("div", { class: "acts" }, ...[["private", "Privat"], ["unlisted", "Tidak publik"], ["public", "Publik"]].map(([v, t]) => h("button", { class: v === st.privacy ? "btn sm" : "btn ghost sm", type: "button", text: t, "aria-pressed": String(v === st.privacy), onclick: post({ privacy: v }, `Status unggahan: ${t}.`) })))),
+      h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Facebook Reels" }), " ", h("span", { class: "badge " + (st.facebook !== false ? "published" : "archived"), text: st.facebook !== false ? "ikut diunggah" : "mati" }),
+        h("p", { class: "muted small", text: "Video yang sama juga diunggah ke Halaman Facebook OnivLa (butuh secret FB_PAGE_ID dan FB_PAGE_TOKEN di GitHub). Status Privat/Tidak publik = draf di Facebook; Publik = langsung terbit. Gagal di Facebook tidak membatalkan YouTube." })),
+        h("button", { class: "btn ghost sm", type: "button", text: st.facebook !== false ? "Matikan" : "Nyalakan", onclick: post({ facebook: st.facebook === false }, st.facebook !== false ? "Unggah Facebook dimatikan." : "Unggah Facebook dinyalakan.") })),
       (() => { // pemicu render dari Cloudflare
         const tg = d.trigger || {}, last = st.trigger;
         const txt = !tg.configured ? "⚠️ Pemicu render belum dipasang: simpan secret GITHUB_TOKEN di Cloudflare (lihat docs/VIDEO-OTOMATIS.md). Sementara itu hanya jadwal cadangan GitHub (12.37 & 19.37 WIB) yang jalan, dan GitHub bisa terlambat atau mematikannya bila repo 60 hari sepi."

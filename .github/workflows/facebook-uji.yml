@@ -1,0 +1,51 @@
+# Uji Facebook Reels OnivLa: cek token Halaman (secret FB_PAGE_ID, FB_PAGE_TOKEN), lalu bila run_id diisi,
+# ambil MP4 dari run "Video OnivLa" itu (artifact video-onivla, disimpan 7 hari) dan unggah sebagai DRAF
+# (tidak terlihat publik; terbitkan atau hapus sendiri dari Meta Business Suite). Tidak mengubah data di situs.
+name: Uji Facebook OnivLa
+
+on:
+  # SEMENTARA untuk uji di branch onivla-4 sebelum merge (dihapus setelah uji): unggah draf video Alamtri dari run 50047440914
+  push:
+    branches: [onivla-4]
+    paths: [.github/workflows/facebook-uji.yml]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID run Video OnivLa yang MP4-nya diunggah sebagai draf (kosongkan = cek token saja)"
+        required: false
+        default: ""
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  uji:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+      FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Cek secret
+        run: test -n "$FB_PAGE_ID" && test -n "$FB_PAGE_TOKEN" || { echo "Secret FB_PAGE_ID / FB_PAGE_TOKEN belum dipasang"; exit 1; }
+      - name: Ambil MP4 dari run video
+        if: inputs.run_id != '' || github.event_name == 'push'
+        uses: actions/download-artifact@v4
+        with:
+          name: video-onivla
+          path: mp4
+          run-id: ${{ inputs.run_id || '50047440914' }}
+          github-token: ${{ github.token }}
+      - name: Cek token dan unggah draf
+        working-directory: video
+        env:
+          STAGE: fbuji
+        run: |
+          f=$(ls ../mp4/*.mp4 2>/dev/null | head -1 || true)
+          if [ -n "$f" ]; then export FB_UJI_MP4="$(realpath "$f")"; export FB_UJI_TITLE="Uji unggah OnivLa (draf)"; fi
+          node run.mjs

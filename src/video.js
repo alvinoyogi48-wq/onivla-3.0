@@ -14,13 +14,13 @@ const MAX_TRIES = 2;
 const SLOT_GAP_MS = 3 * 3600e3;            // jarak minimal jadwal cadangan GitHub dari render terakhir
 export const RENDER_HOURS_UTC = [4, 11];   // pemicu Cloudflare: 11.17 & 18.17 WIB (cron menit 17)
 export const GITHUB_REPO = "alvinoyogi48-wq/onivla-3.0";
-const DEFAULTS = { auto_video: false, privacy: "private", per_run: 1 };
+const DEFAULTS = { auto_video: false, privacy: "private", per_run: 1, facebook: true }; // facebook: ikut unggah ke Facebook Reels bila secret FB_* ada di GitHub
 export const readVideoSettings = async (env) => ({ ...DEFAULTS, ...(await readJson(env, VIDEO_KEY, {})) });
 
 /** Status antrean satu naskah: siap | tunggu | ditahan | perlu-izin | render | terunggah | gagal | tidak. */
 export function videoState(s, now = Date.now()) {
   const v = s.video || {};
-  if (v.state === "terunggah") return { state: "terunggah", youtube_id: v.youtube_id, at: v.at };
+  if (v.state === "terunggah") return { state: "terunggah", youtube_id: v.youtube_id, at: v.at, ...(v.facebook ? { facebook: v.facebook } : {}) };
   if (v.state === "ditahan") return { state: "ditahan" };
   if (v.state === "render" && now - Date.parse(v.at || 0) < STALE_MS) return { state: "render", at: v.at };
   if (v.state === "gagal" && (v.tries || 0) >= MAX_TRIES) return { state: "gagal", error: v.error || "", tries: v.tries };
@@ -71,7 +71,7 @@ export async function jobFor(env, s, settings) {
     lines: [s.hook, ...(s.points || []), s.closing].filter(Boolean), onscreen: s.onscreen || [], narration: s.eleven || elevenNarration(s),
     audio: `/api/admin/kantor/audio?id=${encodeURIComponent(s.id)}&download=1`,
     ...(s.audio && s.audio.words ? { timing: `/api/admin/kantor/audio?id=${encodeURIComponent(s.id)}&words=1` } : {}),
-    meta: uploadMeta(s, c, site), privacy: ["private", "unlisted", "public"].includes(settings.privacy) ? settings.privacy : "private",
+    meta: uploadMeta(s, c, site), privacy: ["private", "unlisted", "public"].includes(settings.privacy) ? settings.privacy : "private", facebook: settings.facebook !== false,
   };
 }
 
@@ -156,18 +156,21 @@ export async function coverage(env, scripts, now = Date.now()) {
   }).sort((a, b) => (!!b.video - !!a.video) || (b.antre.length - a.antre.length) || a.name.localeCompare(b.name, "id"));
 }
 
-/** Runner melapor hasil: {id, ok, youtube_id, thumbnail, error}. */
+/** Runner melapor hasil: {id, ok, youtube_id, thumbnail, error, facebook_id?, facebook_state?, facebook_error?}. */
 export async function finishJob(env, b, { now = Date.now() } = {}) {
   const id = cleanText(String(b.id || ""), 40);
   const ok = b.ok === true, yt = cleanText(String(b.youtube_id || ""), 20);
+  // Facebook Reels opsional: id angka + status (DRAFT/PUBLISHED), atau pesan gagal; YouTube tetap dianggap berhasil
+  const fbId = /^\d{5,25}$/.test(String(b.facebook_id || "")) ? String(b.facebook_id) : "";
+  const fb = fbId ? { id: fbId, state: b.facebook_state === "PUBLISHED" ? "PUBLISHED" : "DRAFT" } : b.facebook_error ? { error: cleanText(String(b.facebook_error), 280) } : null;
   if (ok && !/^[A-Za-z0-9_-]{6,20}$/.test(yt)) throw Object.assign(new Error("youtube_id tidak valid"), { status: 400 });
   const s = await update(env, id, (s) => {
     const v = s.video || {};
-    s.video = ok ? { ...v, state: "terunggah", at: new Date(now).toISOString(), youtube_id: yt, thumbnail: b.thumbnail === true, error: "" }
+    s.video = ok ? { ...v, state: "terunggah", at: new Date(now).toISOString(), youtube_id: yt, thumbnail: b.thumbnail === true, error: "", ...(fb ? { facebook: fb } : {}) }
       : { ...v, state: "gagal", at: new Date(now).toISOString(), error: cleanText(String(b.error || "gagal tanpa keterangan"), 300) };
   });
   if (!s) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
-  await logActivity(env, "sosmed", ok ? `Video "${s.title}" terunggah ke YouTube (${yt})${b.privacy === "private" ? ", masih privat" : ""}.` : `Video "${s.title}" gagal: ${s.video.error}`);
+  await logActivity(env, "sosmed", ok ? `Video "${s.title}" terunggah ke YouTube (${yt})${b.privacy === "private" ? ", masih privat" : ""}${fb ? (fb.id ? `; Facebook Reels ${fb.state === "DRAFT" ? "sebagai draf" : "terbit"}` : `; Facebook gagal: ${fb.error}`) : ""}.` : `Video "${s.title}" gagal: ${s.video.error}`);
   return { id, state: s.video.state };
 }
 
@@ -209,6 +212,7 @@ export async function videoAdmin(request, env, path, url) {
         if (!s) return fail("Naskah tidak ditemukan", 404);
       } else {
         if (typeof b.auto_video === "boolean") st.auto_video = b.auto_video;
+        if (typeof b.facebook === "boolean") st.facebook = b.facebook;
         if (["private", "unlisted", "public"].includes(b.privacy)) st.privacy = b.privacy;
         await writeJson(env, VIDEO_KEY, st);
       }
