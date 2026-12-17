@@ -8,7 +8,7 @@ import { buildRecord, insertRecord } from "./content.js";
 import { askJson, unverifiedNumbers } from "./article.js";
 import { logActivity } from "./kantor.js";
 import { factCheck } from "./factcheck.js";
-import { readSource, htmlToText } from "./sources.js";
+import { readSource, htmlToText, wikiTicker, tickerLine } from "./sources.js";
 export { htmlToText };
 
 const MAX_URLS = 3;
@@ -223,7 +223,7 @@ export async function findSources(name) {
   const text = cleanText(page.extract || "", 9000);
   if (text.length < 200) throw new Error(`Artikel Wikipedia "${hit.title}" terlalu pendek`);
   const wikiUrl = `https://id.wikipedia.org/wiki/${encodeURIComponent(String(page.title || hit.title).replace(/ /g, "_"))}`;
-  const pre = [{ url: wikiUrl, title: `${page.title || hit.title} — Wikipedia bahasa Indonesia`, text }];
+  const pre = [{ url: wikiUrl, title: `${page.title || hit.title} — Wikipedia bahasa Indonesia`, text: tickerLine(await wikiTicker("id.wikipedia.org", page.title || hit.title)) + text }];
   const urls = [], notes = [];
   const qid = page.pageprops?.wikibase_item;
   if (qid && /^Q\d+$/.test(qid)) {

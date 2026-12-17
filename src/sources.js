@@ -23,6 +23,18 @@ export function htmlToText(html) {
 /** Ambil satu sumber (https saja). Mengembalikan {url, title, text} atau melempar galat yang mudah dipahami. */
 const WIKI_UA = "OnivLa-Periset/1.0 (https://onivla-3-0.alvinoyogi99.workers.dev)";
 
+/** Kode saham BEI dari infobox artikel Wikipedia (traded_as = {{IDX|ANTM}} / {{BEI|BBHI}}); teks ekstrak tidak memuat infobox. "" bila tidak ada. */
+export async function wikiTicker(host, title) {
+  try {
+    const r = await fetch(`https://${host}/w/index.php?title=${encodeURIComponent(String(title).replace(/ /g, "_"))}&action=raw`, { headers: { "user-agent": WIKI_UA }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return "";
+    const m = /\|\s*traded_as\s*=[^\n]*?\{\{\s*(?:IDX|BEI)\s*\|\s*([A-Z]{4})\s*\}\}/.exec((await r.text()).slice(0, 60000));
+    return m ? m[1] : "";
+  } catch { return ""; }
+}
+/** Baris yang ditambahkan di depan teks sumber Wikipedia bila infobox memuat kode saham BEI. */
+export const tickerLine = (tk) => (tk ? `Kode saham di Bursa Efek Indonesia (infobox Wikipedia): ${tk}.\n` : "");
+
 /** Artikel Wikipedia → teks bersih lewat API resmi (lebih ringan dan rapi daripada HTML halaman). */
 async function wikiExtract(u, max) {
   const title = decodeURIComponent(u.pathname.slice("/wiki/".length)).replace(/_/g, " ");
@@ -32,7 +44,8 @@ async function wikiExtract(u, max) {
   const page = (await r.json())?.query?.pages?.[0] || {};
   const text = String(page.extract || "").trim();
   if (text.length < 200) throw new Error("artikel Wikipedia tidak ditemukan atau terlalu pendek");
-  return { url: u.href, title: `${page.title || title} — Wikipedia`, text: text.slice(0, max) };
+  const tk = await wikiTicker(u.hostname, page.title || title);
+  return { url: u.href, title: `${page.title || title} — Wikipedia`, text: (tickerLine(tk) + text).slice(0, max) };
 }
 
 export async function readSource(url, max = PER_SOURCE) {

@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.13"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.14"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1836,4 +1836,20 @@ test("Evaluasi karyawan: Bagong menulis ulang hook definisi & kalimat pengisi, a
   assert.ok(row.body.split(/\s+/).length >= 250);
   assert.equal(siteTitle("Indofood Sukses Makmur, Raja Makanan Indonesia #Shorts"), "Indofood Sukses Makmur, Raja Makanan Indonesia");
   assert.equal(siteTitle("#Shorts"), "#Shorts");
+});
+
+test("Pragos & Tedy: kode saham BEI dibaca dari infobox Wikipedia (teks ekstrak tidak memuatnya)", async () => {
+  const { readSource } = await import("../src/sources.js");
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    u = String(u);
+    if (u.includes("action=raw")) return new Response("{{Infobox company\n| name = PT Aneka Tambang Tbk\n| traded_as = {{IDX|ANTM}}<br/>{{ASX|ATM}}}<br/>Komponen [[LQ45]]\n}}");
+    return Response.json({ query: { pages: [{ title: "Aneka Tambang", extract: "PT Aneka Tambang Tbk adalah perusahaan pertambangan. ".repeat(10) }] } });
+  };
+  try {
+    const r = await readSource("https://id.wikipedia.org/wiki/Aneka_Tambang");
+    assert.match(r.text, /^Kode saham di Bursa Efek Indonesia \(infobox Wikipedia\): ANTM\.\n/);
+    globalThis.fetch = async (u) => String(u).includes("action=raw") ? new Response("gagal", { status: 429 }) : Response.json({ query: { pages: [{ title: "X", extract: "Teks panjang. ".repeat(30) }] } });
+    assert.doesNotMatch((await readSource("https://id.wikipedia.org/wiki/X")).text, /Kode saham/, "infobox gagal dibaca → teks tetap ada tanpa kode");
+  } finally { globalThis.fetch = real; }
 });
