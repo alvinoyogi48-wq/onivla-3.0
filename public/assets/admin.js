@@ -494,6 +494,9 @@
     let d;
     try { d = (await api("/api/admin/kantor")).data; } catch (e) { inBox.replaceChildren(h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "err", text: e.message })); return; }
 
+    // Peringatan jatah ElevenLabs (hampir/habis bulan ini)
+    const al = d.tts && d.tts.alert;
+    if (al) inBox.before(h("div", { class: "panel" }, h("p", { class: al.kind === "hampir" ? "small" : "err", text: `${al.kind === "hampir" ? "⚠️" : "⛔"} ${al.text}` }), h("p", { class: "muted small", text: ago(al.at) })));
     officeView(roomBox, d);
     growthView(growBox, d);
     ideasView(ideaBox, d);

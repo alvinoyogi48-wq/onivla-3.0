@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.11"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.12"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1769,4 +1769,37 @@ test("Periset & Tedy: huruf nyasar di nama dibuang, kode saham harus ada di sumb
   assert.equal(row.name, "Alamtri Resources Indonesia Tbk");
   assert.ok(!row.ticker, "ALMI tidak ada di sumber");
   assert.match(row.description, /Perusahaan energi\. Alamtri didirikan sebagai perusahaan batu bara besar di Kalimantan\./);
+});
+
+test("Kuota ElevenLabs: peringatan hampir habis & habis sekali per bulan (catatan, banner admin, WhatsApp)", async () => {
+  const realFetch = globalThis.fetch; const wa = [];
+  let reply = () => new Response(new Uint8Array(5000).fill(7), { headers: { "content-type": "audio/mpeg" } });
+  globalThis.fetch = async (u, init = {}) => {
+    u = String(u);
+    if (u.startsWith("https://api.elevenlabs.io/")) return reply();
+    if (u.startsWith("https://api.callmebot.com/")) { wa.push(new URL(u).searchParams.get("text")); return new Response("Message queued"); }
+    return Response.json({});
+  };
+  try {
+    const env = createEnv({ ELEVENLABS_API_KEY: "sk_x", WA_PHONE: "+62811", WA_APIKEY: "k" });
+    const S = (id) => ({ id, title: `Kisah ${id}`, company: "X", hook: "H.", points: ["A".repeat(300)], closing: "C.", onscreen: [], caption: "", words: 120, unverified: [], eleven: "a".repeat(400) });
+    await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([S("n-1"), S("n-2"), S("n-3"), S("n-4")]));
+    await post(env, "/api/admin/kantor/tts", { voice_id: "AbCdEfGhIjKlMn", monthly_limit: 1000 });
+    assert.equal((await post(env, "/api/admin/kantor/audio", { id: "n-1" })).status, 200);
+    assert.equal(wa.length, 0, "400/1000: belum perlu peringatan");
+    assert.equal((await post(env, "/api/admin/kantor/audio", { id: "n-2" })).status, 200);
+    assert.equal(wa.length, 1); assert.match(wa[0], /hampir habis: sisa 200 huruf/);
+    assert.equal((await post(env, "/api/admin/kantor/audio", { id: "n-3" })).status, 429);
+    assert.equal((await post(env, "/api/admin/kantor/audio", { id: "n-4" })).status, 429);
+    assert.equal(wa.length, 2, "habis hanya dikabari sekali"); assert.match(wa[1], /habis \(800 dari 1000 huruf\)/);
+    const k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.equal(k.tts.alert.kind, "habis");
+    // kuota akun ElevenLabs habis (ditolak server ElevenLabs)
+    const env2 = createEnv({ ELEVENLABS_API_KEY: "sk_x" });
+    await env2.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([S("n-9")]));
+    await post(env2, "/api/admin/kantor/tts", { voice_id: "AbCdEfGhIjKlMn" });
+    reply = () => Response.json({ detail: { status: "quota_exceeded", message: "This request exceeds your quota of 10000." } }, { status: 401 });
+    assert.notEqual((await post(env2, "/api/admin/kantor/audio", { id: "n-9" })).status, 200);
+    assert.match((await j(await call(env2, "/api/admin/kantor", { headers: bearer }))).data.tts.alert.text, /kuota akun habis/);
+  } finally { globalThis.fetch = realFetch; }
 });

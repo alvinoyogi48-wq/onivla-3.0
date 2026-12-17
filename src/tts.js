@@ -5,6 +5,7 @@
 import { json, fail, cleanText } from "./util.js";
 import { readJson, writeJson, logActivity, SCRIPTS_KEY } from "./kantor.js";
 import { elevenNarration } from "./narration.js";
+import { waConfigured, sendWhatsApp } from "./notify.js";
 
 const TTS_KEY = "_system/tts-settings.json";
 export const AUDIO_PREFIX = "_system/audio/";
@@ -16,6 +17,19 @@ export const readTts = async (env) => ({ ...DEFAULTS, ...(await readJson(env, TT
 const month = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 7);
 const usedThisMonth = (st, now) => (st.used && st.used.month === month(now) ? st.used.chars : 0);
 
+/** Peringatan kuota (sekali per jenis per bulan): catatan kantor + banner admin + WhatsApp bila tersambung. */
+export async function quotaAlert(env, kind, text, now = Date.now()) {
+  const st = await readTts(env), m = month(now);
+  const a = st.alerts && st.alerts.month === m ? st.alerts : { month: m, sent: [] };
+  if (a.sent.includes(kind)) return false;
+  a.sent = [...a.sent, kind]; a.last = { kind, text, at: new Date(now).toISOString() };
+  await writeJson(env, TTS_KEY, { ...st, alerts: a });
+  await logActivity(env, "penulis", text);
+  if (waConfigured(env)) { try { await sendWhatsApp(env, `⚠️ Kantor AI OnivLa\n${text}`); } catch (e) { console.warn("peringatan kuota WA", e && e.message); } }
+  return true;
+}
+const perScript = 1000; // ±huruf per naskah video
+
 /** Buat audio mp3 untuk satu naskah. */
 export async function makeAudio(env, id, { trigger = "admin", now = Date.now() } = {}) {
   if (!ttsConfigured(env)) throw Object.assign(new Error("Kunci API ElevenLabs belum dipasang (secret ELEVENLABS_API_KEY di Cloudflare)."), { status: 400 });
@@ -26,7 +40,10 @@ export async function makeAudio(env, id, { trigger = "admin", now = Date.now() }
   if (!x) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
   const text = x.eleven || elevenNarration(x);
   const used = usedThisMonth(st, now);
-  if (used + text.length > st.monthly_limit) throw Object.assign(new Error(`Batas bulanan tercapai: ${used} + ${text.length} huruf melebihi ${st.monthly_limit}. Naikkan batas jika paket ElevenLabs Anda cukup.`), { status: 429 });
+  if (used + text.length > st.monthly_limit) {
+    await quotaAlert(env, "habis", `Jatah audio ElevenLabs bulan ini habis (${used} dari ${st.monthly_limit} huruf). Naskah tetap ditulis, tapi tanpa audio sehingga belum jadi video. Naikkan batas di Admin bila paket ElevenLabs masih cukup, atau tunggu bulan depan.`, now);
+    throw Object.assign(new Error(`Batas bulanan tercapai: ${used} + ${text.length} huruf melebihi ${st.monthly_limit}. Naikkan batas jika paket ElevenLabs Anda cukup.`), { status: 429 });
+  }
 
   let r;
   try {
@@ -40,6 +57,7 @@ export async function makeAudio(env, id, { trigger = "admin", now = Date.now() }
     let msg = `HTTP ${r.status}`;
     try { const j = await r.json(); const d = j && j.detail; msg = cleanText(typeof d === "string" ? d : (d && (d.message || d.status)) || msg, 240); } catch { /* bukan JSON */ }
     msg = msg.split(env.ELEVENLABS_API_KEY).join("***");
+    if (/quota|credit|character.?limit|exceed|insufficient/i.test(msg)) await quotaAlert(env, "habis-akun", `ElevenLabs menolak karena kuota akun habis (${msg.slice(0, 120)}). Audio otomatis berhenti sampai kuota terisi lagi atau paket dinaikkan.`, now);
     throw Object.assign(new Error(`ElevenLabs menolak: ${msg}`), { status: r.status === 401 ? 401 : 502 });
   }
   const audio = new Uint8Array(await r.arrayBuffer());
@@ -51,7 +69,12 @@ export async function makeAudio(env, id, { trigger = "admin", now = Date.now() }
   const info = { at: new Date(now).toISOString(), chars: text.length, size: audio.length, voice_id: st.voice_id };
   if (it) { it.audio = info; await writeJson(env, SCRIPTS_KEY, fresh); }
   const st2 = await readTts(env);
-  await writeJson(env, TTS_KEY, { ...st2, used: { month: month(now), chars: usedThisMonth(st2, now) + text.length } });
+  const nowUsed = usedThisMonth(st2, now) + text.length;
+  await writeJson(env, TTS_KEY, { ...st2, used: { month: month(now), chars: nowUsed } });
+  if (nowUsed >= st2.monthly_limit * 0.8) {
+    const left = Math.max(0, st2.monthly_limit - nowUsed);
+    await quotaAlert(env, "hampir", `Jatah audio ElevenLabs hampir habis: sisa ${left} huruf bulan ini (±${Math.floor(left / perScript)} naskah lagi).`, now);
+  }
   await logActivity(env, "penulis", `Audio narasi ElevenLabs untuk "${x.title}" (${text.length} huruf)${trigger === "cron" ? ", otomatis" : ""}.`);
   return { id, ...info };
 }
