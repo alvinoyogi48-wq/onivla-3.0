@@ -23,78 +23,9 @@ const api = async (p, body) => {
   const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(`${p}: ${j.error || 'HTTP ' + r.status}`); return j.data;
 };
 
-// ---------- pilih adegan dari isi kalimat ----------
-const COUNTRIES = ['Australia', 'Asia', 'Eropa', 'Afrika', 'Amerika', 'Timur Tengah', 'Jepang', 'Tiongkok', 'China', 'Korea', 'India', 'Malaysia', 'Singapura', 'Thailand', 'Vietnam', 'Filipina', 'Arab Saudi', 'Nigeria', 'Mesir', 'Belanda', 'Inggris', 'Jerman', 'Turki'];
-const NUMW = /^(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas|seratus|seribu|sejuta|semiliar|setengah|\d+)$/;
-export function planSegments(job, words, frames) {
-  const paras = job.narration.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-  const lines = job.lines.length === paras.length ? job.lines : paras;
-  const counts = paras.map((p) => p.split(/\s+/).filter(Boolean).length);
-  const starts = []; let k = 0;
-  for (const c of counts) { starts.push(words[Math.min(k, words.length - 1)]?.s ?? 0); k += c; }
-  const used = new Set(), c = job.company || {}, n = lines.length, segs = [];
-  const tema = temaOf(c.category); // rak makanan hanya untuk perusahaan pangan/ritel
-  lines.forEach((line, i) => {
-    const t = String(line || '');
-    let kind = 'info';
-    if (i === 0) kind = 'hook';
-    else if (i === n - 1) kind = 'penutup';
-    else {
-      const tries = [
-        ['bursa', c.ticker && /saham|bursa|\bBEI\b|\bIDX\b|melantai|go public|\bIPO\b|tercatat/i.test(t)],
-        // "Forbes Global 2000" adalah nama daftar peringkat, bukan cerita ekspor
-        ['ekspor', /ekspor|negara|mancanegara|internasional|global|seluruh dunia|luar negeri/i.test(t.replace(/\bForbes\s+Global\s+2000\b|\bGlobal\s+2000\b/gi, ''))],
-        ['sejarah', /didirikan|berdiri|sejarah|awal mula|pada tahun|\b(18|19|20)\d\d\b|bermula|berganti nama/i.test(t)],
-        ['tambang', tema === 'tambang' && /\b(tambang|tambangnya|pertambangan|menambang|batu ?bara|produksi|nikel|emas|bijih|mineral|energi|pembangkit|listrik|alat berat|konsesi|cadangan)\b/i.test(t)],
-        ['layanan', tema === 'bank' && /\b(bank|perbankan|nasabah|tabungan|kredit|pinjaman|transaksi|ATM|cabang|rekening|layanan|simpanan|dana)\b/i.test(t)],
-        ['layanan', tema === 'digital' && /\b(aplikasi|pengguna|pengemudi|ojek|transportasi|pesan antar|belanja|e-?commerce|digital|platform|teknologi|mitra|pembayaran|layanan|online|daring)\b/i.test(t)],
-        // "produksi" bukan "produk": kata dicocokkan utuh
-        ['produk', tema === 'pangan' && /\b(produk|produknya|merek|mereknya|makanan|minuman|camilan|toko|warung|ritel|pasar|konsumen|mi instan)\b/i.test(t)],
-      ];
-      for (const [kd, ok] of tries) if (ok && !used.has(kd)) { kind = kd; break; }
-    }
-    used.add(kind);
-    const a = i === 0 ? 0 : Math.round(starts[i] * 30) - 3;
-    segs.push({ kind, a: Math.max(0, a), line: t, text: (job.onscreen || [])[i - 1] || t.split(/\s+/).slice(0, 5).join(' '),
-      countries: kind === 'ekspor' ? COUNTRIES.filter((x) => new RegExp(`\\b${x}\\b`, 'i').test(t)).slice(0, 3).map((x) => x.toUpperCase()) : [],
-      grow: /tumbuh|berkembang|ekspansi|mengembangkan|terbesar|memperluas/i.test(t) });
-  });
-  // Adegan khas tema jadi inti video: kalimat info diubah menjadi adegan tambang (tambang) atau layanan (bank/digital)
-  // sampai adegan khas muncul dua kali. Adegan khas kedua memakai lokasi lain di zona itu dengan papan teks layar
-  // (board), sehingga teks layar naskah tetap tampil. Yang dipilih jadi papan: hasil ubahan dari info bila ada adegan khas asli.
-  const khas = { tambang: 'tambang', bank: 'layanan', digital: 'layanan' }[tema];
-  if (khas) {
-    for (const s of segs) { if (segs.filter((x) => x.kind === khas).length >= 2) break; if (s.kind === 'info') { s.kind = khas; s.countries = []; s.conv = true; } }
-    const ks = segs.filter((x) => x.kind === khas);
-    if (ks.length === 2) (ks.filter((x) => x.conv).length === 1 ? ks.find((x) => x.conv) : ks[1]).board = true;
-    segs.forEach((s) => { delete s.conv; });
-  }
-  segs.forEach((s, i) => { s.b = i < segs.length - 1 ? segs[i + 1].a - 1 : frames - 1; });
-  // Ketukan mengikuti narasi: momen animasi (letupan, reaksi, kamera menyentak) jatuh tepat saat kata kunci diucapkan
-  // (kata di teks layar, nama diri, awal sebutan angka). Kata papan muncul saat kata itu diucapkan.
-  let w0 = 0;
-  segs.forEach((s, i) => {
-    const ws = words.slice(w0, w0 + (counts[i] || 0)); w0 += counts[i] || 0;
-    const L = Math.max(1, s.b - s.a), uOf = (w) => (w.s * 30 - s.a) / L;
-    const norm = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-    const scr = String(s.text || '').split(/\s+/).map(norm).filter((x) => x.length >= 3);
-    const hit = (w) => { const v = norm(w.w); return v.length >= 3 && scr.some((x) => x.startsWith(v) || v.startsWith(x)); };
-    const cand = ws.map((w, j) => {
-      const prev = ws[j - 1], v = norm(w.w), isNum = NUMW.test(v), prevNum = prev && NUMW.test(norm(prev.w));
-      const score = hit(w) ? 4 : isNum && !prevNum ? 3 : j > 0 && /^\p{Lu}/u.test(w.w) && !/[.!?]$/.test(prev.w) ? 2 : 0;
-      return { u: uOf(w), score };
-    }).filter((c) => c.score && c.u >= 0.08 && c.u <= 0.9).sort((x, y) => y.score - x.score || x.u - y.u);
-    const keys = [], gap = Math.max(24, 0.2 * L); // ketukan menyebar di sepanjang adegan
-    for (const c of cand) if (keys.length < 3 && keys.every((k) => Math.abs(k - c.u) * L >= gap)) keys.push(c.u);
-    for (const d of [0.3, 0.55, 0.8, 0.12, 0.42, 0.68, 0.9]) if (keys.length < 3 && keys.every((k) => Math.abs(k - d) * L >= gap)) keys.push(d);
-    s.keys = keys.sort((x, y) => x - y).map((u) => Math.round(u * 1000) / 1000);
-    if (s.board) { // urutan kata papan: waktu ucapannya, atau disisipkan rata di antara kata yang ditemukan
-      const tw = String(s.text || '').split(/\s+/).filter(Boolean).slice(0, 6), found = tw.map((t) => { const x = norm(t); const w = x.length >= 3 && ws.find((w) => { const v = norm(w.w); return v.length >= 3 && (x.startsWith(v) || v.startsWith(x)); }); return w ? uOf(w) : null; });
-      let last = 0.1; s.reveal = found.map((u, k) => { if (u != null && u > last && u < 0.92) { last = u; return Math.round(u * 1000) / 1000; } const nx = found.slice(k + 1).find((v) => v != null && v > last) ?? Math.min(0.9, last + 0.2); last = last + Math.max(0.03, (nx - last) / (found.slice(k + 1).findIndex((v) => v != null && v > last) + 2 || 2)); return Math.round(last * 1000) / 1000; });
-    }
-  });
-  return segs.filter((s) => s.b > s.a);
-}
+// ---------- pilih adegan dari isi kalimat: lihat tools/adegan.mjs (satu adegan per kalimat) ----------
+export { planSegments } from './tools/adegan.mjs';
+import { planSegments } from './tools/adegan.mjs';
 
 async function render(frames, list) {
   if (STAGE === 'all') fs.rmSync(FR, { recursive: true, force: true });

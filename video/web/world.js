@@ -3,10 +3,12 @@
 // F tambang terbuka (x=260, hanya untuk tema 'tambang'), G layanan (x=330: aula bank untuk tema 'bank', jalan kota digital untuk tema 'digital').
 // Semua produk generik: tanpa logo atau merek di kemasan.
 import { JOB } from './job.js';
-export const ZA = 0, ZB = 60, ZC = -70, ZD = 130, ZE = 190, ZF = 260, ZG = 330;
+export const ZA = 0, ZB = 60, ZC = -70, ZD = 130, ZE = 190, ZF = 260, ZG = 330, ZH = 400;
 export const SIGN = { y: 6.2, z: -3.6 };
 export const SCREEN = { y: 5.4, z: -3.45 };
 export const QUAY = 1.2, FLOOR = 0.3;
+// zona H: papan peta (kiri) dan papan peringkat (kanan), relatif terhadap ZH; menghadap ke tengah
+export const MAPB = { x: -18, y: 5.0, z: -6, rot: 0.3 }, RANKB = { x: 18, y: 6.2, z: -7.5, rot: -0.3 };
 
 export function build(ctx) {
   const { THREE, scene, M, toon, texM, add, box, tbox, P, water } = ctx;
@@ -70,6 +72,22 @@ export function build(ctx) {
     add(tbox(0.36, 0.7, 0.18, 1), C(col), 0, 0.95, -0.65, m); add(box(0.9, 0.06, 0.06), C('#2a2a30'), 0, 1.35, -0.7, m); return m; };
   const glassTex = (base, pane, rx, ry) => { const t = canvasTex(256, 256); t.g.fillStyle = base; t.g.fillRect(0, 0, 256, 256); t.g.fillStyle = pane; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) t.g.fillRect(i * 64 + 5, j * 64 + 5, 54, 54);
     t.t.wrapS = t.t.wrapT = THREE.RepeatWrapping; t.t.repeat.set(rx, ry); t.t.needsUpdate = true; return flat(t.t); };
+  // ikon garis putih sederhana per bidang usaha (bukan logo): dipilih dari kata di label
+  function icon(g, label, x, y, r) {
+    const L = String(label).toLowerCase(); g.save(); g.translate(x, y); g.strokeStyle = '#ffffff'; g.fillStyle = '#ffffff'; g.lineWidth = r * 0.22; g.lineCap = 'round'; g.lineJoin = 'round';
+    const P2 = (pts, fill) => { g.beginPath(); pts.forEach(([a, b], i) => (i ? g.lineTo(a * r, b * r) : g.moveTo(a * r, b * r))); g.closePath(); fill ? g.fill() : g.stroke(); };
+    if (/energi|listrik|pembangkit/.test(L)) P2([[0.2, -1], [-0.5, 0.15], [0, 0.15], [-0.2, 1], [0.5, -0.15], [0, -0.15]], true);
+    else if (/mineral|emas|nikel|logam/.test(L)) { P2([[-0.8, -0.3], [-0.4, -0.8], [0.4, -0.8], [0.8, -0.3], [0, 0.9]]); g.beginPath(); g.moveTo(-0.8 * r, -0.3 * r); g.lineTo(0.8 * r, -0.3 * r); g.stroke(); }
+    else if (/infrastruktur|jalan|pelabuhan|logistik/.test(L)) { g.beginPath(); g.moveTo(-1 * r, 0.3 * r); g.lineTo(1 * r, 0.3 * r); g.stroke(); g.beginPath(); g.arc(0, 0.9 * r, 0.95 * r, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); for (const k of [-0.6, 0, 0.6]) { g.beginPath(); g.moveTo(k * r, 0.3 * r); g.lineTo(k * r, 0.9 * r); g.stroke(); } }
+    else if (/jasa|layanan|servis/.test(L)) { g.beginPath(); g.arc(0, 0, 0.45 * r, 0, 7); g.stroke(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; g.beginPath(); g.moveTo(Math.cos(a) * 0.6 * r, Math.sin(a) * 0.6 * r); g.lineTo(Math.cos(a) * 0.9 * r, Math.sin(a) * 0.9 * r); g.stroke(); } }
+    else if (/batu ?bara|tambang|pertambangan/.test(L)) { g.beginPath(); g.moveTo(-0.8 * r, 0.8 * r); g.lineTo(0.6 * r, -0.6 * r); g.stroke(); g.beginPath(); g.arc(0.25 * r, -0.25 * r, 0.75 * r, Math.PI * 1.05, Math.PI * 1.75); g.stroke(); }
+    else if (/bank|keuangan|asuransi|kredit/.test(L)) { P2([[-0.9, -0.35], [0, -0.95], [0.9, -0.35]]); for (const k of [-0.55, 0, 0.55]) { g.beginPath(); g.moveTo(k * r, -0.2 * r); g.lineTo(k * r, 0.6 * r); g.stroke(); } g.beginPath(); g.moveTo(-0.9 * r, 0.8 * r); g.lineTo(0.9 * r, 0.8 * r); g.stroke(); }
+    else if (/makan|minum|pangan|mi\b|susu/.test(L)) { g.beginPath(); g.arc(0, -0.1 * r, 0.85 * r, 0, Math.PI); g.closePath(); g.stroke(); g.beginPath(); g.moveTo(-0.3 * r, -0.4 * r); g.lineTo(0.3 * r, -0.9 * r); g.stroke(); }
+    else if (/digital|teknologi|aplikasi|telekomunikasi|internet/.test(L)) { g.beginPath(); g.roundRect(-0.5 * r, -0.95 * r, 1.0 * r, 1.9 * r, 0.2 * r); g.stroke(); g.beginPath(); g.arc(0, 0.68 * r, 0.08 * r, 0, 7); g.fill(); }
+    else if (/properti|perumahan|real estat|bangunan/.test(L)) { P2([[-0.85, -0.05], [0, -0.85], [0.85, -0.05], [0.6, -0.05], [0.6, 0.85], [-0.6, 0.85], [-0.6, -0.05]]); }
+    else { g.beginPath(); g.moveTo(-0.5 * r, 0); g.lineTo(-0.1 * r, 0.45 * r); g.lineTo(0.6 * r, -0.45 * r); g.stroke(); }
+    g.restore();
+  }
   // teks layar dari naskah (maks. 5 kata) dibungkus sampai 3 baris, kuning di atas biru gelap
   function bigText(g, text, cy = 470, shown = 1e9) {
     const words = String(text || '').toUpperCase().split(/\s+/).filter(Boolean), rows = []; let fs = 150;
@@ -84,7 +102,7 @@ export function build(ctx) {
       for (const w of r.split(' ')) { g.fillStyle = k < shown ? (k === shown - 1 ? '#ffffff' : '#ffd640') : '#2c4566'; g.fillText(w, x, y0 + i * fs * 1.2); x += g.measureText(w).width + sp; k++; } });
   }
   // papan teks di lokasi khas (adegan kedua tambang/layanan): nama perusahaan di atas, teks layar naskah di tengah
-  let boardDraw = null;
+  let boardDraw = null, signH = null, mapDraw = null, rankDraw = null;
   const textBoard = (w, h, x, y, z, rotY = 0, frame = '#1d2433') => {
     const t = canvasTex(1600, 900), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; world.add(g);
     add(tbox(w + 0.5, h + 0.5, 0.3, 1), C(frame), 0, 0, -0.18, g);
@@ -155,26 +173,32 @@ export function build(ctx) {
   if (TAMBANG) { const bar = add(box(5.6, 0.16, 0.16), C('#d62828'), ZA - 3.9, 1.35, -2.2, world); bar.rotation.z = 0.5; for (let i = 0; i < 3; i++) add(box(0.6, 0.17, 0.17), C('#ffffff'), ZA - 6 + i * 1.6, 0.5 + i * 0.85, -2.2, world); }
   else if (!MODERN) for (const s of [-1, 1]) add(box(4.6, 0.12, 0.08), pole, ZA + s * 4.8, 0.9, -2.2, world);
   const board = add(tbox(6.2, 3.8, 0.3, 1), C('#2e4d6b'), ZA, SIGN.y, SIGN.z - 0.2, world);
-  // papan nama: nama perusahaan dibagi dua baris seimbang + baris kecil (SEJAK tahun / kantor pusat)
-  const nm = String(JOB.company.name || '').toUpperCase().trim(), ws = nm.split(/\s+/);
-  let cut = 1, best = 1e9; for (let i = 1; i < ws.length; i++) { const d = Math.abs(ws.slice(0, i).join(' ').length - ws.slice(i).join(' ').length); if (d < best) { best = d; cut = i; } }
-  const SIGN_LINES = ws.length > 1 ? [ws.slice(0, cut).join(' '), ws.slice(cut).join(' ')] : [nm, ''];
+  // papan nama (dipakai di A dan H): nama dibagi dua baris seimbang + baris kecil (SEJAK tahun / tahun nama / era).
+  // Adegan "nama" mengganti nama di papan mengikuti kalimat; adegan sejarah bisa mengganti baris kecilnya.
+  const splitName = (nm) => { nm = String(nm || '').toUpperCase().trim(); const ws = nm.split(/\s+/);
+    let cut = 1, best = 1e9; for (let i = 1; i < ws.length; i++) { const d = Math.abs(ws.slice(0, i).join(' ').length - ws.slice(i).join(' ').length); if (d < best) { best = d; cut = i; } }
+    return ws.length > 1 ? [ws.slice(0, cut).join(' '), ws.slice(cut).join(' ')] : [nm, '']; };
+  const DEFAULT_NAME = String(JOB.company.name || '');
   const SIGN_SUB = JOB.company.year ? `SEJAK ${JOB.company.year}` : String(JOB.company.headquarters || JOB.company.category || '').toUpperCase().slice(0, 22);
-  const sign = canvasTex(1600, 960), signG = new THREE.Group(); signG.position.set(ZA, SIGN.y, SIGN.z); world.add(signG);
-  const signM = add(new THREE.PlaneGeometry(5.8, 3.48), flat(sign.t), 0, 0, 0, signG, { cast: false });
-  let signKey = '';
-  const drawSign = (s) => {
-    const key = s.v + ':' + s.glow; if (key === signKey) return; signKey = key; const g = sign.g;
-    g.fillStyle = '#fbf6e9'; g.fillRect(0, 0, 1600, 960); g.strokeStyle = '#2e4d6b'; g.lineWidth = 28; g.strokeRect(14, 14, 1572, 932);
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1f2a44';
-    const lines = SIGN_LINES, year = SIGN_SUB;
-    let fs = 190; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; while (Math.max(...lines.map((l) => g.measureText(l).width)) > 1440) { fs -= 6; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; }
-    if (lines[1]) { g.fillText(lines[0], 800, 200); g.fillText(lines[1], 800, 420); } else g.fillText(lines[0], 800, 310);
-    g.fillStyle = '#c0272d'; g.fillRect(200, 540, 1200, 10);
-    if (s.glow > 0) { g.fillStyle = `rgba(255,214,64,${0.9 * s.glow})`; g.beginPath(); g.ellipse(800, 730, 560, 140, 0, 0, 7); g.fill(); }
-    g.fillStyle = '#c0272d'; let ys = 150; g.font = `800 ${ys}px "DejaVu Sans", Arial, sans-serif`; while (g.measureText(year).width > 1400 && ys > 60) { ys -= 6; g.font = `800 ${ys}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(year, 800, 730);
-    sign.t.needsUpdate = true;
+  const makeSign = (x) => {
+    const sign = canvasTex(1600, 960), signG = new THREE.Group(); signG.position.set(x, SIGN.y, SIGN.z); world.add(signG);
+    add(new THREE.PlaneGeometry(5.8, 3.48), flat(sign.t), 0, 0, 0, signG, { cast: false });
+    let signKey = '';
+    const draw = (s) => {
+      const name = s.name || DEFAULT_NAME, year = s.sub ?? SIGN_SUB, key = name + '|' + year + ':' + s.glow; if (key === signKey) return; signKey = key; const g = sign.g;
+      g.fillStyle = '#fbf6e9'; g.fillRect(0, 0, 1600, 960); g.strokeStyle = '#2e4d6b'; g.lineWidth = 28; g.strokeRect(14, 14, 1572, 932);
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1f2a44';
+      const lines = splitName(name);
+      let fs = 190; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; while (Math.max(...lines.map((l) => g.measureText(l).width)) > 1440) { fs -= 6; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; }
+      if (lines[1]) { g.fillText(lines[0], 800, 200); g.fillText(lines[1], 800, 420); } else g.fillText(lines[0], 800, 310);
+      g.fillStyle = '#c0272d'; g.fillRect(200, 540, 1200, 10);
+      if (s.glow > 0) { g.fillStyle = `rgba(255,214,64,${0.9 * s.glow})`; g.beginPath(); g.ellipse(800, 730, 560, 140, 0, 0, 7); g.fill(); }
+      if (year) { g.fillStyle = '#c0272d'; let ys = 150; g.font = `800 ${ys}px "DejaVu Sans", Arial, sans-serif`; while (g.measureText(year).width > 1400 && ys > 60) { ys -= 6; g.font = `800 ${ys}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(year, 800, 730); }
+      sign.t.needsUpdate = true;
+    };
+    return { draw, g: signG };
   };
+  const signA = makeSign(ZA);
   // old boxy cars
   const cars = [];
   const car = (x, z, rot, col) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; world.add(g);
@@ -279,7 +303,7 @@ export function build(ctx) {
     const key = JSON.stringify(s); if (key === scrKey) return; scrKey = key; const g = scr.g;
     g.fillStyle = '#0d1b2e'; g.fillRect(0, 0, 1600, 900);
     g.fillStyle = '#16304f'; g.fillRect(0, 0, 1600, 140); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = '700 70px "DejaVu Sans", Arial, sans-serif'; const head = s.mode === 'ticker' ? 'BURSA EFEK INDONESIA' : String(JOB.company.name || '').toUpperCase(); let hs = 70; while (g.measureText(head).width > 1500 && hs > 34) { hs -= 4; g.font = `700 ${hs}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(head, 800, 72);
+    g.font = '700 70px "DejaVu Sans", Arial, sans-serif'; const head = s.mode === 'ticker' ? 'BURSA EFEK INDONESIA' : s.mode === 'usaha' ? 'BIDANG USAHA' : String(JOB.company.name || '').toUpperCase(); let hs = 70; while (g.measureText(head).width > 1500 && hs > 34) { hs -= 4; g.font = `700 ${hs}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(head, 800, 72);
     const tk = String(JOB.company.ticker || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
     if (s.mode === 'ticker' && tk) {
       g.fillStyle = '#8fb3cf'; g.font = '700 62px "DejaVu Sans", Arial, sans-serif'; g.fillText('KODE SAHAM', 800, 250);
@@ -291,6 +315,15 @@ export function build(ctx) {
       for (let i = 0; i < n; i++) { const x = X[i], on = i < s.lit;
         if (on) { g.fillStyle = 'rgba(255,214,64,.25)'; g.beginPath(); g.ellipse(x, 520, W[i] / 2 + 18, 170, 0, 0, 7); g.fill(); }
         g.fillStyle = on || s.lit === 0 ? '#ffd640' : '#ffffff'; g.fillText(L[i], x, 520); }
+    } else if (s.mode === 'usaha') { // bidang usaha yang disebut kalimat: ikon sederhana + label, muncul satu per satu
+      // satu kolom di tengah layar: video tegak 9:16 hanya menangkap bagian tengah layar lebar
+      const items = s.items || [], n = items.length, cols = 1, ch = 610 / Math.max(1, n);
+      items.forEach((it, k) => { if (k >= s.shown) return; const cI = 0, r = k;
+        const cx = 380, cy = 160 + ch * (r + 0.5), sz = Math.min(150, ch * 0.62), fresh = k === s.shown - 1;
+        g.fillStyle = ['#2f9e5a', '#e2473d', '#f2b417', '#2f6fb8', '#8a4fbf', '#2fb3a8'][k % 6]; g.beginPath(); g.arc(cx, cy, sz * 0.62, 0, 7); g.fill();
+        icon(g, it, cx, cy, sz * 0.36);
+        g.textAlign = 'left'; g.fillStyle = fresh ? '#ffffff' : '#ffd640'; let fs = Math.min(80, ch * 0.5); g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`;
+        while (g.measureText(it).width > 880 && fs > 30) { fs -= 4; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(it, cx + sz * 0.85, cy + 4); g.textAlign = 'center'; });
     } else { // teks layar dari naskah (maks. 5 kata), dibungkus sampai 3 baris
       const words = String(s.text || '').toUpperCase().split(/\s+/).filter(Boolean), rows = []; let fs = 150;
       const wrap = () => { rows.length = 0; let cur = ''; g.font = `900 ${fs}px "DejaVu Sans", Arial, sans-serif`; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > 1420 && cur) { rows.push(cur); cur = w; } else cur = t; } if (cur) rows.push(cur); };
@@ -432,11 +465,83 @@ export function build(ctx) {
     for (const x of [-4, 4]) add(tbox(2.6, 0.45, 0.6, 1), M.wood, ZG + x, 0.45, 1.6, world);
   }
 
+  // ======================= H: kantor pusat di kota (x=400) =======================
+  // Menara kaca dengan papan nama (adegan nama & pendirian), papan peta ilustrasi (kiri), panggung peringkat (kanan).
+  groundPlane(paving, 84, 60, ZH, 4);
+  add(box(84, 0.04, 7), asphalt, ZH, 0.02, 15, world, { cast: false });
+  for (let x = -40; x < 41; x += 4) add(box(2, 0.05, 0.18), lineW, ZH + x, 0.03, 15, world, { cast: false });
+  const hq = new THREE.Group(); hq.position.set(ZH, 0, -8); world.add(hq);
+  add(tbox(14, 9.4, 8, 2), texM(P.plaster(71, 38), 1, 1, '#eef1f4'), 0, 4.7, 0, hq);
+  for (let i = 0; i < 6; i++) if (i !== 2 && i !== 3) { add(box(1.3, 1.5, 0.1), C('#3f6b92'), -5.4 + i * 2.16, 2.0, 4.03, hq, { cast: false }); add(box(1.3, 1.5, 0.1), C('#3f6b92'), -5.4 + i * 2.16, 5.8, 4.03, hq, { cast: false }); }
+  add(box(3.0, 2.8, 0.12), C('#2c3446'), 0, 1.4, 4.04, hq, { cast: false });
+  add(tbox(14.6, 0.5, 8.6, 1), C('#2e4d6b'), 0, 9.6, 0, hq);
+  add(tbox(11, 28, 9, 2), glassTex('#a9c8e0', '#45719a', 4, 9), 0, 14, -9.5, hq);
+  add(tbox(10, 20, 8, 2), glassTex('#b9d6ea', '#5a86ab', 4, 7), -15, 10, -22, hq);
+  add(tbox(9, 24, 8, 2), glassTex('#a3c4dc', '#3f6b92', 4, 8), 15, 12, -22, hq);
+  add(tbox(6.2, 3.8, 0.3, 1), C('#2e4d6b'), ZH, SIGN.y, SIGN.z - 0.2, world);
+  signH = makeSign(ZH);
+  for (const x of [-7, 7]) { add(new THREE.CylinderGeometry(0.35, 0.28, 0.6, 12), C('#c9b98f'), ZH + x, 0.3, -2.6, world); for (let k = 0; k < 3; k++) add(new THREE.SphereGeometry(0.5, 10, 8), k % 2 ? leaf : leaf2, ZH + x + (k - 1) * 0.3, 1.0 + k * 0.3, -2.6, world); }
+  for (const x of [-9, 9, -27, 27]) lamp(ZH + x, 8);
+  [[-34, 2], [34, 3], [-30, -14], [31, -12]].forEach(([x, z]) => tree(ZH + x, z));
+  // papan berkaki dengan kanvas (peta / peringkat)
+  const standBoard = (cw, ch, w, h, x, y, z, rotY) => { const t = canvasTex(cw, ch), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; world.add(g);
+    add(tbox(w + 0.5, h + 0.5, 0.3, 1), C('#1d2433'), 0, 0, -0.18, g);
+    add(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t.t, toneMapped: false }), 0, 0, 0, g, { cast: false });
+    for (const s2 of [-1, 1]) add(tbox(0.3, y - h / 2 + 0.3, 0.3, 1), C('#4a4f5a'), s2 * (w / 2 - 0.6), -(h / 2) - (y - h / 2) / 2 + 0.15, -0.3, g);
+    return t; };
+  // ---- peta ilustrasi (bukan batas resmi): pulau yang disebut, wilayah, kotak blok, blok yang disebut menyala
+  const mapT = standBoard(1200, 1400, 6, 7, ZH + MAPB.x, MAPB.y, MAPB.z, MAPB.rot);
+  const BORNEO = [[0.62, 0.17], [0.70, 0.14], [0.78, 0.20], [0.80, 0.27], [0.74, 0.32], [0.76, 0.40], [0.72, 0.47], [0.75, 0.56], [0.70, 0.64], [0.72, 0.72], [0.66, 0.80], [0.58, 0.84], [0.50, 0.81], [0.42, 0.84], [0.33, 0.80], [0.26, 0.72], [0.18, 0.62], [0.14, 0.52], [0.18, 0.44], [0.28, 0.40], [0.36, 0.33], [0.45, 0.30], [0.52, 0.24], [0.57, 0.20]];
+  const BLOB = [[0.5, 0.2], [0.72, 0.28], [0.82, 0.5], [0.74, 0.74], [0.5, 0.84], [0.27, 0.74], [0.18, 0.5], [0.28, 0.28]];
+  const REG = { TIMUR: [0.66, 0.3], SELATAN: [0.5, 0.82], BARAT: [0.3, 0.56], UTARA: [0.62, 0.26], TENGAH: [0.47, 0.6] };
+  let mapKey = '';
+  mapDraw = (m) => { if (!m) return; const key = JSON.stringify(m); if (key === mapKey) return; mapKey = key; const g = mapT.g, W2 = 1200, H2 = 1400;
+    const X = (u) => 60 + u * 1080, Y = (v) => 180 + v * 1100;
+    g.fillStyle = '#9ccbe8'; g.fillRect(0, 0, W2, H2);
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3; for (let k = 1; k < 8; k++) { g.beginPath(); g.moveTo(0, k * 175); g.lineTo(W2, k * 175 + 30); g.stroke(); }
+    g.fillStyle = '#16304f'; g.fillRect(0, 0, W2, 150); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 84px "DejaVu Sans", Arial, sans-serif';
+    g.fillText(String(m.island || 'INDONESIA').toUpperCase(), W2 / 2, 78);
+    const poly = m.island === 'Kalimantan' ? BORNEO : BLOB;
+    const path = () => { g.beginPath(); poly.forEach(([u, v], i) => (i ? g.lineTo(X(u), Y(v)) : g.moveTo(X(u), Y(v)))); g.closePath(); };
+    g.save(); g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowOffsetY = 12; g.fillStyle = '#8fc36a'; path(); g.fill(); g.restore();
+    g.strokeStyle = '#2c4a2a'; g.lineWidth = 10; path(); g.stroke();
+    if (m.blocks && m.n >= 2) { // kotak blok di bagian timur-selatan pulau (ilustrasi)
+      const cols = 2, rows = Math.ceil(m.blocks / cols), x0 = 0.4, x1 = 0.66, y0 = 0.4, y1 = 0.8;
+      g.save(); path(); g.clip();
+      for (let b = 0; b < m.blocks; b++) { const r = Math.floor(b / cols), cI = b % cols, bx = X(x0 + (x1 - x0) * cI / cols), by = Y(y0 + (y1 - y0) * r / rows), bw = X(x0 + (x1 - x0) / cols) - X(x0), bh = Y(y0 + (y1 - y0) / rows) - Y(y0);
+        const on = m.n >= 3 && b + 1 === m.hi; g.fillStyle = on ? 'rgba(255,214,64,.92)' : 'rgba(255,255,255,.18)'; g.fillRect(bx, by, bw, bh);
+        g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.setLineDash([18, 12]); g.strokeRect(bx, by, bw, bh); g.setLineDash([]);
+        g.fillStyle = on ? '#1f2a44' : '#ffffff'; g.font = '800 64px "DejaVu Sans", Arial, sans-serif'; g.fillText(String(b + 1), bx + bw / 2, by + bh / 2); }
+      g.restore(); }
+    const chip = (txt, cx, cy, bg, fg, fs = 46) => { g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; const w = g.measureText(txt).width + 44; g.fillStyle = bg; g.beginPath(); g.roundRect(cx - w / 2, cy - fs * 0.75, w, fs * 1.5, 18); g.fill(); g.fillStyle = fg; g.fillText(txt, cx, cy + 2); };
+    if (m.n >= 1) (m.places || []).forEach((p, i) => { const r = Object.keys(REG).find((k) => p.endsWith(' ' + k)); if (r) chip(p, X(REG[r][0]) - (r === 'TIMUR' ? 60 : 0), Y(REG[r][1]) + (i % 2 ? 50 : -50), 'rgba(22,48,79,.88)', '#ffffff', 40); });
+    if (m.n >= 3 && m.hi) { chip(`BLOK ${m.hi}`, W2 / 2, 1230, '#d62828', '#ffffff', 64); const pl = (m.places || []).find((p) => !Object.keys(REG).some((k) => p.endsWith(' ' + k))); if (pl) chip(pl, W2 / 2, 1320, '#16304f', '#ffd640', 48); }
+    g.fillStyle = 'rgba(22,48,79,.75)'; g.font = '700 34px "DejaVu Sans", Arial, sans-serif'; g.textAlign = 'right'; g.fillText('ILUSTRASI', W2 - 30, 190); g.textAlign = 'center';
+    mapT.t.needsUpdate = true; };
+  // ---- panggung peringkat: papan daftar + podium + piala (tanpa logo)
+  const rankT = standBoard(1200, 1000, 6, 5, ZH + RANKB.x, RANKB.y, RANKB.z, RANKB.rot);
+  const pod = new THREE.Group(); pod.position.set(ZH + RANKB.x - 0.6, 0, RANKB.z + 3.2); pod.rotation.y = RANKB.rot; world.add(pod);
+  for (const [x, h, col] of [[-1.5, 0.8, '#c9ccd2'], [0, 1.25, '#f2c13a'], [1.5, 0.55, '#c98a4a']]) { add(tbox(1.45, h, 1.4, 1), C('#2e4d6b'), x, h / 2, 0, pod); add(box(1.47, 0.08, 1.42), C(col), x, h + 0.04, 0, pod); }
+  const gold = C('#f2c13a'); add(new THREE.CylinderGeometry(0.28, 0.36, 0.18, 16), C('#5a3a1a'), 0, 1.34, 0, pod); add(new THREE.CylinderGeometry(0.06, 0.06, 0.35, 10), gold, 0, 1.6, 0, pod);
+  const cup = add(new THREE.SphereGeometry(0.34, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), gold, 0, 2.12, 0, pod); cup.rotation.x = Math.PI;
+  for (const s2 of [-1, 1]) add(new THREE.TorusGeometry(0.14, 0.035, 8, 14), gold, s2 * 0.38, 2.02, 0, pod).rotation.y = Math.PI / 2;
+  let rankKey = '';
+  rankDraw = (r) => { if (!r) return; const key = JSON.stringify(r); if (key === rankKey) return; rankKey = key; const g = rankT.g;
+    g.fillStyle = '#0d1b2e'; g.fillRect(0, 0, 1200, 1000); g.fillStyle = '#16304f'; g.fillRect(0, 0, 1200, 170);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = r.n >= 1 ? '#ffd640' : '#ffffff'; let fs = 78; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; while (g.measureText(r.title).width > 1120 && fs > 40) { fs -= 4; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(r.title, 600, 88);
+    (r.rows || []).forEach((row, i) => { if (r.n < i + 2) return; const y = 300 + i * 240;
+      g.fillStyle = i % 2 ? '#13263f' : '#18304f'; g.fillRect(40, y - 95, 1120, 190);
+      g.textAlign = 'left'; g.fillStyle = '#ffd640'; g.font = '900 130px "DejaVu Sans", Arial, sans-serif'; const num = row.count ? row.n : '#' + row.n; g.fillText(num, 80, y + 6);
+      const nw = g.measureText(num).width; g.fillStyle = '#ffffff'; let ws = 64; g.font = `800 ${ws}px "DejaVu Sans", Arial, sans-serif`; while (g.measureText(row.where).width > 1020 - nw && ws > 30) { ws -= 4; g.font = `800 ${ws}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(row.where, 120 + nw, y + 6); g.textAlign = 'center'; });
+    rankT.t.needsUpdate = true; };
+
   return {
     ground: 0, clouds: 12,
     update(W, f) {
       const s = W.sign || { v: 0, flip: 0, glow: 0 };
-      drawSign({ v: s.v, glow: s.glow }); signG.scale.y = Math.max(0.02, Math.abs(Math.cos(Math.PI * (s.flip || 0))));
+      signA.draw(s); signA.g.scale.y = Math.max(0.02, Math.abs(Math.cos(Math.PI * (s.flip || 0))));
+      if (signH) { const h = W.sign2 || {}; signH.draw(h); signH.g.scale.y = Math.max(0.02, Math.abs(Math.cos(Math.PI * (h.flip || 0)))); }
+      if (mapDraw) mapDraw(W.map || null); if (rankDraw) rankDraw(W.rank || null);
       drawScreen(W.screen || { mode: 'text', text: '', lit: 0, tick: 0 });
       ship.position.z = -30 - (W.ship || 0); ship.rotation.x = 0.008 * Math.sin(f * 0.05);
       // mobil pertama datang lalu parkir di jalan (tidak menembus gerbang/gedung), mobil kedua menjauh; tanpa lompatan posisi

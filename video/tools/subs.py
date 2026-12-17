@@ -4,7 +4,7 @@ Diletakkan di atas area tombol/caption YouTube. Di adegan papan (sejarah: papan 
 subtitle pindah ke atas layar agar tidak menutupi papannya. usage: subs.py <words.json> <out.ass> [job.json]"""
 import json, sys, re
 words, out = json.load(open(sys.argv[1], encoding='utf-8')), sys.argv[2]
-TOP_KINDS = {'sejarah', 'bursa', 'info'}
+TOP_KINDS = {'sejarah', 'bursa', 'info', 'nama', 'peta', 'peringkat', 'usaha'}
 segs = json.load(open(sys.argv[3], encoding='utf-8')).get('segs', []) if len(sys.argv) > 3 else []
 def top_at(t):
     f = t * 30

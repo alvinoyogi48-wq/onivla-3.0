@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.27"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.28"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1987,22 +1987,48 @@ test("Adegan video menurut kategori: rak makanan hanya pangan, 'produksi' bukan 
   const words = lines.join(" ").split(/\s+/).map((w, i) => ({ w, s: i * 0.5, e: i * 0.5 + 0.4 }));
   const kinds = (cat) => planSegments(job(cat), words, 400).map((s) => s.kind);
   assert.deepEqual(kinds("Makanan & Minuman"), ["hook", "produk", "info", "penutup"], "produksi tidak dianggap produk");
-  assert.deepEqual(kinds("Perbankan"), ["hook", "layanan", "layanan", "penutup"], "bank tanpa rak makanan; adegan layanan jadi inti (dua kali)");
-  assert.deepEqual(kinds("Teknologi"), ["hook", "layanan", "layanan", "penutup"]);
-  const bank = planSegments(job("Perbankan"), words, 400);
-  assert.deepEqual(bank.map((s) => !!s.board), [false, false, true, false], "adegan khas kedua memakai papan teks layar");
-  assert.deepEqual(kinds("Otomotif & Konglomerasi"), ["hook", "info", "info", "penutup"]);
+  // satu adegan per kalimat, sesuai isi kalimatnya: kalimat tanpa kata khas tema tidak dipaksa jadi adegan khas
+  assert.deepEqual(kinds("Perbankan"), ["hook", "info", "penutup"], "kalimat info berurutan digabung");
+  assert.deepEqual(kinds("Teknologi"), ["hook", "info", "penutup"]);
+  assert.deepEqual(kinds("Otomotif & Konglomerasi"), ["hook", "info", "penutup"]);
   const app = ["Pembuka.", "Berdiri tahun 2010.", "Jutaan pengguna memakai aplikasinya.", "Penutup."];
   assert.deepEqual(planSegments({ narration: app.join("\n\n"), lines: app, onscreen: [], company: { category: "Teknologi" } }, words, 400).map((s) => s.kind), ["hook", "sejarah", "layanan", "penutup"]);
-  assert.deepEqual(kinds("Pertambangan"), ["hook", "tambang", "tambang", "penutup"], "produksi = adegan tambang, info ikut jadi lokasi tambang");
-  assert.deepEqual(planSegments(job("Pertambangan"), words, 400).map((s) => !!s.board), [false, true, false, false], "yang berasal dari kalimat info yang memakai papan");
-  assert.deepEqual(planSegments(job("Pertambangan"), words, 400).length, 4);
+  assert.deepEqual(kinds("Pertambangan"), ["hook", "info", "tambang", "penutup"], "produksi = adegan tambang");
   const two = ["Pembuka.", "Kantor pusatnya di Jakarta.", "Penutup."];
-  assert.deepEqual(planSegments({ narration: two.join("\n\n"), lines: two, onscreen: [], company: { category: "Pertambangan" } }, words, 300).map((s) => s.kind), ["hook", "tambang", "penutup"], "info pertama jadi lokasi tambang");
+  assert.deepEqual(planSegments({ narration: two.join("\n\n"), lines: two, onscreen: [], company: { category: "Pertambangan" } }, words, 300).map((s) => s.kind), ["hook", "info", "penutup"]);
   const forbes = ["Pembuka.", "Dalam daftar Forbes Global 2000 tahun 2023, perusahaan ini masuk peringkat dunia.", "Penutup."];
-  assert.deepEqual(planSegments({ narration: forbes.join("\n\n"), lines: forbes, onscreen: [], company: { category: "Perbankan" } }, words, 300).map((s) => s.kind), ["hook", "sejarah", "penutup"], "Forbes Global 2000 bukan adegan ekspor");
+  assert.deepEqual(planSegments({ narration: forbes.join("\n\n"), lines: forbes, onscreen: [], company: { category: "Perbankan" } }, forbes.join(" ").split(/\s+/).map((w, i) => ({ w, s: i * 0.3, e: i * 0.3 + 0.25 })), 300).map((s) => s.kind), ["hook", "peringkat", "penutup"], "Forbes Global 2000 = adegan peringkat, bukan ekspor");
   const coal = ["Pembuka.", "Mereka menambang batu bara di Kalimantan.", "Penutup."];
   assert.deepEqual(planSegments({ narration: coal.join("\n\n"), lines: coal, onscreen: [], company: { category: "Pertambangan" } }, words, 300).map((s) => s.kind), ["hook", "tambang", "penutup"]);
+});
+
+test("Adegan per kalimat (Alamtri): nama berganti, peta blok, bidang usaha, peringkat Forbes muncul saat diucapkan", async () => {
+  const A = await import("../video/tools/adegan.mjs");
+  assert.deepEqual(A.sentences("Produksi 62,88 juta ton. Peringkat ke-1.393 di dunia. Tonton!"), ["Produksi 62,88 juta ton.", "Peringkat ke-1.393 di dunia.", "Tonton!"]);
+  assert.deepEqual(A.namesIn("Namanya dulu Adaro, kini PT Alamtri Resources Indonesia Tbk.").map((n) => n.label), ["ADARO", "ALAMTRI RESOURCES INDONESIA"]);
+  assert.deepEqual(A.namesIn("Namanya PT Adaro Energy Tbk pada 2008 sampai 2022, lalu PT Adaro Energy Indonesia Tbk sampai 2024, sebelum menjadi Alamtri."),
+    [{ label: "ADARO ENERGY", years: "2008–2022" }, { label: "ADARO ENERGY INDONESIA", years: "HINGGA 2024" }, { label: "ALAMTRI", years: "" }]);
+  assert.deepEqual(A.mapIn("Pemerintah membagi Kalimantan Timur dan Kalimantan Selatan menjadi delapan blok batu bara. Enadimsa mengajukan tawaran untuk Blok 8 di Tabalong."),
+    { island: "Kalimantan", blocks: 8, hi: 8, places: ["KALIMANTAN TIMUR", "KALIMANTAN SELATAN", "TABALONG"] });
+  assert.deepEqual(A.ranksIn("Dalam daftar Forbes Global 2000 tahun 2023, perusahaan ini menempati peringkat ke-1.393 di dunia dan ke-7 di Indonesia. Hanya dua perusahaan batu bara Indonesia yang masuk daftar itu."),
+    { title: "FORBES GLOBAL 2000 · 2023", rows: [{ n: "1.393", where: "DUNIA" }, { n: "7", where: "INDONESIA" }, { n: "2", where: "PERUSAHAAN BATU BARA INDONESIA", count: true }] });
+  assert.deepEqual(A.itemsIn("Usahanya mencakup tambang dan jasa batu bara, energi, mineral, hingga infrastruktur pendukung."), ["TAMBANG", "JASA BATU BARA", "ENERGI", "MINERAL", "INFRASTRUKTUR PENDUKUNG"]);
+  const lines = ["Pada 2022, perusahaan ini memproduksi 62,88 juta ton batu bara. Namanya dulu Adaro, kini PT Alamtri Resources Indonesia Tbk.",
+    "Usahanya mencakup tambang dan jasa batu bara, energi, mineral, hingga infrastruktur pendukung.", "Tonton juga kisah lainnya!"];
+  const narration = lines.join("\n\n"), words = narration.split(/\s+/).map((w, i) => ({ w, s: i * 0.4, e: i * 0.4 + 0.35 }));
+  const segs = A.planSegments({ narration, lines, onscreen: [], company: { name: "Alamtri", category: "Pertambangan", ticker: "ADRO" } }, words, 1200);
+  assert.deepEqual(segs.map((s) => s.kind), ["tambang", "nama", "usaha", "penutup"]);
+  const [, nama, usaha] = segs;
+  assert.equal(nama.ev.length, 2); assert.ok(nama.ev[0] < nama.ev[1]);
+  // momen "kini PT Alamtri" jatuh tepat saat kata Alamtri diucapkan
+  const iAl = words.findIndex((w) => w.w === "Alamtri"); assert.equal(Math.round(nama.a + nama.ev[1] * (nama.b - nama.a)), Math.round(words[iAl].s * 30));
+  assert.equal(usaha.items.length, 5); assert.equal(usaha.ev.length, 5); assert.ok(usaha.ev.every((u, i) => i === 0 || u > usaha.ev[i - 1]));
+  // zona kota H ada di dunia 3D; subtitle pindah ke atas di adegan papan baru; suara ketukan ikut ev
+  const fs = await import("node:fs");
+  const world = fs.readFileSync(new URL("../video/web/world.js", import.meta.url), "utf8"), story = fs.readFileSync(new URL("../video/web/story.js", import.meta.url), "utf8");
+  assert.match(world, /ZH = 400/); assert.match(world, /s\.mode === 'usaha'/); assert.match(story, /sign2: sign2At/);
+  assert.match(fs.readFileSync(new URL("../video/tools/subs.py", import.meta.url), "utf8"), /'nama', 'peta', 'peringkat', 'usaha'/);
+  assert.match(fs.readFileSync(new URL("../video/tools/audio.py", import.meta.url), "utf8"), /k in \("nama", "peta", "peringkat", "usaha"\)/);
 });
 
 test("Jadwal kerja publik: sesuai cron (WIB), waktu berikutnya benar, video dijeda bila video otomatis mati", async () => {

@@ -113,7 +113,8 @@ def sting():
 
 # ---------------- TABEL CUE (dari segmen) ----------------
 # zona dunia per jenis adegan (selaras dengan zoneOf di web/story.js); jenis baru tidak boleh bikin crash
-ZONE = {"hook": "A", "sejarah": "A", "produk": "B", "ekspor": "C", "bursa": "D", "info": "D", "tambang": "F", "layanan": "G",
+ZONE = {"hook": "A", "sejarah": "H" if JOB.get("tema", "pangan") == "tambang" else "A", "produk": "B", "ekspor": "C", "bursa": "D", "info": "D",
+        "usaha": "D", "tambang": "F", "layanan": "G", "nama": "H", "peta": "H", "peringkat": "H",
         "penutup": "E" if JOB.get("tema", "pangan") == "pangan" else "A"}
 for i, sg in enumerate(SEGS):
     a, b, k = sg["a"], sg["b"], sg["kind"]; L = b - a
@@ -149,6 +150,10 @@ for i, sg in enumerate(SEGS):
                 place(sfx, pop(), F(a + u * L), 0.8); place(sfx, ding((784 if k == "tambang" else 1046) * 2 ** (j * 4 / 12)), F(a + u * L), 0.45)
             if k == "tambang": place(sfx, sting(), F(a + 0.3 * L), 0.25)  # dentum batu bara dibongkar
             place(sfx, boing(), F(a + 0.82 * L), 0.5)
+    if k in ("nama", "peta", "peringkat", "usaha"):  # momen saat kata diucapkan (ev, selaras evFrames di web/story.js): pop + ding naik
+        ev = sg.get("ev") or []
+        for j, u in enumerate(ev): place(sfx, pop(), F(a + u * L), 0.7); place(sfx, ding(1046 * 2 ** (j * 3 / 12)), F(a + u * L), 0.4)
+        if ev: place(sfx, chime_up(), F(a + ev[-1] * L) + 0.6, 0.4)
     if k == "penutup": place(sfx, sting(), MUSIC_END, 0.5)
 
 def save(name, x):
