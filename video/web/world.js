@@ -69,10 +69,10 @@ export function build(ctx) {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const y0 = cy - (rows.length - 1) * fs * 0.6;
     if (shown >= words.length) { rows.forEach((r, i) => { g.fillStyle = '#ffd640'; g.fillText(r, 800, y0 + i * fs * 1.2); }); return; }
-    // tampil kata per kata di posisi akhirnya (tata letak tidak bergeser); kata terbaru putih sebentar
+    // gaya karaoke: semua kata tampil redup, menyala kuning saat diucapkan (kata terbaru putih); tata letak tidak bergeser
     let k = 0; g.textAlign = 'left'; const sp = g.measureText(' ').width;
     rows.forEach((r, i) => { let x = 800 - g.measureText(r).width / 2;
-      for (const w of r.split(' ')) { if (k < shown) { g.fillStyle = k === shown - 1 ? '#ffffff' : '#ffd640'; g.fillText(w, x, y0 + i * fs * 1.2); } x += g.measureText(w).width + sp; k++; } });
+      for (const w of r.split(' ')) { g.fillStyle = k < shown ? (k === shown - 1 ? '#ffffff' : '#ffd640') : '#2c4566'; g.fillText(w, x, y0 + i * fs * 1.2); x += g.measureText(w).width + sp; k++; } });
   }
   // papan teks di lokasi khas (adegan kedua tambang/layanan): nama perusahaan di atas, teks layar naskah di tengah
   let boardDraw = null;
