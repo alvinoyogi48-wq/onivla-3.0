@@ -179,9 +179,13 @@ export function build(ctx) {
     const tk = String(JOB.company.ticker || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
     if (s.mode === 'ticker' && tk) {
       g.fillStyle = '#8fb3cf'; g.font = '700 62px "DejaVu Sans", Arial, sans-serif'; g.fillText('KODE SAHAM', 800, 250);
-      const L = tk.split(''), n = L.length, step = Math.min(250, 1300 / n); g.font = `900 ${Math.round(step * 1.2)}px "DejaVu Sans", Arial, sans-serif`;
-      for (let i = 0; i < n; i++) { const x = 800 + (i - (n - 1) / 2) * step, on = i < s.lit;
-        if (on) { g.fillStyle = 'rgba(255,214,64,.25)'; g.beginPath(); g.ellipse(x, 520, step / 2, 170, 0, 0, 7); g.fill(); }
+      // huruf diletakkan menurut lebarnya masing-masing (huruf sempit seperti "I" tidak membuat celah: "INDF", bukan "I NDF")
+      const L = tk.split(''), n = L.length; let fs = Math.round(Math.min(250, 1300 / n) * 1.2), W, gap, tot;
+      const fit = () => { g.font = `900 ${fs}px "DejaVu Sans", Arial, sans-serif`; W = L.map((c) => g.measureText(c).width); gap = fs * 0.06; tot = W.reduce((a, b) => a + b, 0) + gap * (n - 1); };
+      fit(); while (tot > 1400 && fs > 80) { fs -= 8; fit(); }
+      const X = []; let cx = 800 - tot / 2; for (let i = 0; i < n; i++) { X.push(cx + W[i] / 2); cx += W[i] + gap; }
+      for (let i = 0; i < n; i++) { const x = X[i], on = i < s.lit;
+        if (on) { g.fillStyle = 'rgba(255,214,64,.25)'; g.beginPath(); g.ellipse(x, 520, W[i] / 2 + 18, 170, 0, 0, 7); g.fill(); }
         g.fillStyle = on || s.lit === 0 ? '#ffd640' : '#ffffff'; g.fillText(L[i], x, 520); }
     } else { // teks layar dari naskah (maks. 5 kata), dibungkus sampai 3 baris
       const words = String(s.text || '').toUpperCase().split(/\s+/).filter(Boolean), rows = []; let fs = 150;

@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """Subtitle gaya Shorts (ASS): 1-3 kata per tampilan, huruf besar, kata yang sedang diucapkan kuning.
-Diletakkan di atas area tombol/caption YouTube. usage: subs.py <words.json> <out.ass>"""
+Diletakkan di atas area tombol/caption YouTube. Di adegan papan (sejarah: papan nama "SEJAK ...", bursa: papan kode saham)
+subtitle pindah ke atas layar agar tidak menutupi papannya. usage: subs.py <words.json> <out.ass> [job.json]"""
 import json, sys, re
 words, out = json.load(open(sys.argv[1], encoding='utf-8')), sys.argv[2]
+TOP_KINDS = {'sejarah', 'bursa'}
+segs = json.load(open(sys.argv[3], encoding='utf-8')).get('segs', []) if len(sys.argv) > 3 else []
+def top_at(t):
+    f = t * 30
+    return any(s['a'] <= f <= s['b'] and s['kind'] in TOP_KINDS for s in segs)
 
 def ts(t):
     t = max(0, t); h = int(t // 3600); m = int(t % 3600 // 60); s = t % 60
@@ -30,7 +36,8 @@ for gi, g in enumerate(groups):
             t = re.sub(r'[{}\\]', '', x['w']).upper()
             parts.append(('{\\c' + (YEL if j == k else WHT) + '}') + t)
         pop = '{\\fscx112\\fscy112\\t(0,90,\\fscx100\\fscy100)}' if k == 0 else ''
-        ev.append(f'Dialogue: 0,{ts(a)},{ts(b)},S,,0,0,0,,{pop}' + ' '.join(parts))
+        pos = '{\\an8}' if top_at(g[0]['s']) else ''
+        ev.append(f'Dialogue: 0,{ts(a)},{ts(b)},S,,0,0,{300 if pos else 0},,{pos}{pop}' + ' '.join(parts))
 
 head = """[Script Info]
 ScriptType: v4.00+

@@ -13,9 +13,11 @@ name: Video OnivLa
 
 on:
   schedule:
-    # Dua kali sehari, selesai sebelum jam ramai penonton Indonesia (render 4 server ±15-20 menit):
-    - cron: "7 4 * * *"     # mulai 11.07 WIB -> siap sekitar 11.30 WIB, sebelum jam makan siang
-    - cron: "7 11 * * *"    # mulai 18.07 WIB -> siap sekitar 18.30 WIB, sebelum jam ramai malam
+    # Pemicu utama: cron Cloudflare (11.17 & 18.17 WIB, butuh secret GITHUB_TOKEN di Cloudflare), lebih tepat waktu
+    # dan tidak dimatikan GitHub saat repo 60 hari tanpa aktivitas. Jadwal di bawah hanya CADANGAN: tidak merender
+    # bila Cloudflare sudah memicu render dalam 3 jam terakhir.
+    - cron: "37 5 * * *"    # cadangan 12.37 WIB
+    - cron: "37 12 * * *"   # cadangan 19.37 WIB
   workflow_dispatch:
     inputs:
       job_id:
@@ -50,7 +52,8 @@ jobs:
         id: q
         run: |
           test -n "$ONIVLA_ADMIN_TOKEN" || { echo "Secret ONIVLA_ADMIN_TOKEN belum diisi"; exit 1; }
-          body=$(printf '{"id":"%s","peek":true}' "$JOB_ID")
+          slot=false; [ "${{ github.event_name }}" = "schedule" ] && slot=true
+          body=$(printf '{"id":"%s","peek":true,"slot":%s}' "$JOB_ID" "$slot")
           res=$(curl -sS -X POST "$ONIVLA_SITE/api/admin/kantor/video/next" -H "authorization: Bearer $ONIVLA_ADMIN_TOKEN" -H "content-type: application/json" -H "user-agent: onivla-video" -d "$body")
           if echo "$res" | grep -q '"job":{'; then echo "ada=1" >> "$GITHUB_OUTPUT"; echo "Ada naskah siap."; else echo "ada=0" >> "$GITHUB_OUTPUT"; echo "$res" | head -c 400; fi
       - name: Cek secret YouTube

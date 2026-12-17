@@ -30,6 +30,20 @@ export async function quotaAlert(env, kind, text, now = Date.now()) {
 }
 const perScript = 1000; // ±huruf per naskah video
 
+const b64bytes = (b) => { try { const bin = atob(String(b)); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; } catch { return new Uint8Array(0); } };
+/** Waktu per huruf dari ElevenLabs → [{w, s, e}] per kata (format words.json pipa video). */
+export function wordTimes(al) {
+  const ch = (al && al.characters) || [], st = (al && al.character_start_times_seconds) || [], en = (al && al.character_end_times_seconds) || [];
+  const out = []; let cur = null;
+  for (let i = 0; i < ch.length; i++) {
+    if (/\s/.test(ch[i])) { if (cur) { out.push(cur); cur = null; } continue; }
+    if (!cur) cur = { w: "", s: Number(st[i]) || 0, e: 0 };
+    cur.w += ch[i]; cur.e = Number(en[i]) || cur.s;
+  }
+  if (cur) out.push(cur);
+  return out.map((x) => ({ w: x.w, s: Math.round(x.s * 1000) / 1000, e: Math.round(x.e * 1000) / 1000 }));
+}
+
 /** Buat audio mp3 untuk satu naskah. */
 export async function makeAudio(env, id, { trigger = "admin", now = Date.now() } = {}) {
   if (!ttsConfigured(env)) throw Object.assign(new Error("Kunci API ElevenLabs belum dipasang (secret ELEVENLABS_API_KEY di Cloudflare)."), { status: 400 });
@@ -47,9 +61,10 @@ export async function makeAudio(env, id, { trigger = "admin", now = Date.now() }
 
   let r;
   try {
-    r = await fetch(`${API}${st.voice_id}?output_format=mp3_44100_128`, {
+    // /with-timestamps: audio + waktu tiap huruf (biaya sama) → subtitle video sinkron per kata, tanpa tebakan.
+    r = await fetch(`${API}${st.voice_id}/with-timestamps?output_format=mp3_44100_128`, {
       method: "POST", signal: AbortSignal.timeout(60000),
-      headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },
+      headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({ text, model_id: st.model_id, voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),
     });
   } catch (e) { throw Object.assign(new Error(`ElevenLabs tidak terjangkau: ${String(e && e.message || e).slice(0, 120)}`), { status: 502 }); }
@@ -60,13 +75,19 @@ export async function makeAudio(env, id, { trigger = "admin", now = Date.now() }
     if (/quota|credit|character.?limit|exceed|insufficient/i.test(msg)) await quotaAlert(env, "habis-akun", `ElevenLabs menolak karena kuota akun habis (${msg.slice(0, 120)}). Audio otomatis berhenti sampai kuota terisi lagi atau paket dinaikkan.`, now);
     throw Object.assign(new Error(`ElevenLabs menolak: ${msg}`), { status: r.status === 401 ? 401 : 502 });
   }
-  const audio = new Uint8Array(await r.arrayBuffer());
+  let audio, words = [];
+  if (/json/i.test(r.headers.get("content-type") || "")) {
+    const j = await r.json().catch(() => ({}));
+    audio = b64bytes(j.audio_base64 || "");
+    words = wordTimes(j.alignment || j.normalized_alignment);
+  } else audio = new Uint8Array(await r.arrayBuffer()); // jawaban audio biasa (tanpa waktu)
   if (audio.length < 1000) throw Object.assign(new Error("Audio dari ElevenLabs kosong; coba lagi."), { status: 502 });
   await env.MEDIA.put(`${AUDIO_PREFIX}${id}.mp3`, audio, { httpMetadata: { contentType: "audio/mpeg" } });
+  if (words.length) await env.MEDIA.put(`${AUDIO_PREFIX}${id}.words.json`, JSON.stringify(words), { httpMetadata: { contentType: "application/json" } });
 
   const fresh = await readJson(env, SCRIPTS_KEY, []);
   const it = fresh.find((s) => s.id === id);
-  const info = { at: new Date(now).toISOString(), chars: text.length, size: audio.length, voice_id: st.voice_id };
+  const info = { at: new Date(now).toISOString(), chars: text.length, size: audio.length, voice_id: st.voice_id, ...(words.length ? { words: words.length } : {}) };
   if (it) { it.audio = info; await writeJson(env, SCRIPTS_KEY, fresh); }
   const st2 = await readTts(env);
   const nowUsed = usedThisMonth(st2, now) + text.length;
@@ -119,6 +140,10 @@ export async function ttsAdmin(request, env, path, url) {
       if (method === "GET") {
         const id = url.searchParams.get("id") || "";
         if (!/^n-[a-z0-9]+$/.test(id)) return fail("ID naskah tidak valid", 400);
+        if (url.searchParams.get("words") === "1") { // waktu tiap kata (untuk subtitle video)
+          const w = await env.MEDIA.get(`${AUDIO_PREFIX}${id}.words.json`);
+          return w ? new Response(w.body, { headers: { "content-type": "application/json", "cache-control": "private, no-store" } }) : fail("Waktu kata belum ada", 404);
+        }
         const obj = await env.MEDIA.get(`${AUDIO_PREFIX}${id}.mp3`);
         if (!obj) return fail("Audio belum dibuat", 404);
         const dl = url.searchParams.get("download") === "1";

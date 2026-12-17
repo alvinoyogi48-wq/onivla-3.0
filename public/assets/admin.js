@@ -797,10 +797,17 @@
       h("div", { class: "acts" }, ...[act(x), x.state !== "render" ? h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(`Buang naskah "${x.title}" beserta audionya? Tidak bisa dibatalkan.`)) post({ id: x.id, action: "buang" }, "Naskah dibuang.")(e); } }) : null].filter(Boolean))));
     box.append(
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Buat dan unggah video otomatis" }), " ", h("span", { class: "badge " + (on ? "published" : "archived"), text: on ? "aktif" : "mati" }),
-        h("p", { class: "muted small", text: "Dua kali sehari (jadi sekitar 11.30 dan 18.30 WIB, sebelum jam ramai), GitHub Actions merender 1 video kartun 3D dari naskah Bagong yang sudah punya audio dan lewat masa tinjau 24 jam, lalu Petrok mengunggahnya ke YouTube dengan judul, deskripsi, tag, dan thumbnail otomatis. Naskah dengan angka yang belum terverifikasi butuh izin Anda." })),
+        h("p", { class: "muted small", text: "Dua kali sehari (11.17 dan 18.17 WIB, jadi sekitar 11.40 dan 18.40 WIB, sebelum jam ramai), Cloudflare memicu GitHub Actions merender 1 video kartun 3D dari naskah Bagong yang sudah punya audio dan lewat masa tinjau 24 jam, lalu Petrok mengunggahnya ke YouTube dengan judul, deskripsi, tag, dan thumbnail otomatis. Naskah dengan angka yang belum terverifikasi butuh izin Anda." })),
         h("button", { class: "btn ghost sm", type: "button", text: on ? "Matikan" : "Nyalakan", onclick: post({ auto_video: !on }, on ? "Video otomatis dimatikan." : "Video otomatis dinyalakan.") })),
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Status unggahan" }), h("p", { class: "muted small", text: "Selama proyek Google belum diaudit, YouTube mengunci unggahan lewat API sebagai privat. Ubah jadi publik di YouTube Studio." })),
         h("div", { class: "acts" }, ...[["private", "Privat"], ["unlisted", "Tidak publik"], ["public", "Publik"]].map(([v, t]) => h("button", { class: v === st.privacy ? "btn sm" : "btn ghost sm", type: "button", text: t, "aria-pressed": String(v === st.privacy), onclick: post({ privacy: v }, `Status unggahan: ${t}.`) })))),
+      (() => { // pemicu render dari Cloudflare
+        const tg = d.trigger || {}, last = st.trigger;
+        const txt = !tg.configured ? "⚠️ Pemicu render belum dipasang: simpan secret GITHUB_TOKEN di Cloudflare (lihat docs/VIDEO-OTOMATIS.md). Sementara itu hanya jadwal cadangan GitHub (12.37 & 19.37 WIB) yang jalan, dan GitHub bisa terlambat atau mematikannya bila repo 60 hari sepi."
+          : last ? `✓ Pemicu render aktif. Terakhir ${ago(last.at)}: ${last.error ? "gagal, " + last.error : last.started ? "render dimulai" : last.note || "tidak ada naskah siap"}.` : "✓ Pemicu render aktif; belum pernah berjalan.";
+        return h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Pemicu render" }), h("p", { class: "small " + (tg.configured && !(last && last.error) ? "ok-text" : "muted"), text: txt })),
+          tg.configured ? h("button", { class: "btn ghost sm", type: "button", text: "Render sekarang", onclick: post({ trigger: true }, "Dicek: bila ada naskah siap, render dimulai di GitHub.") }) : null);
+      })(),
       rows.length ? h("div", { class: "cat-list" }, ...rows) : h("p", { class: "muted small", text: "Belum ada naskah." }),
       h("p", { class: "muted small", text: "Kunci YouTube disimpan di GitHub Secrets (lihat docs/VIDEO-OTOMATIS.md), tidak pernah di sini." }));
   }

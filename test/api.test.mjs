@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.16"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.17"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1508,7 +1508,7 @@ test("Audio narasi ElevenLabs: kunci rahasia tidak bocor, kuota bulanan, audio p
 
     const a = (await j(await post(env, "/api/admin/kantor/audio", { id: s1.id }))).data;
     assert.equal(tts.length, 1);
-    assert.match(tts[0].u, /text-to-speech\/21m00Tcm4TlvDq8ikWAM\?output_format=mp3_44100_128/);
+    assert.match(tts[0].u, /text-to-speech\/21m00Tcm4TlvDq8ikWAM\/with-timestamps\?output_format=mp3_44100_128/);
     assert.equal(tts[0].init.headers["xi-api-key"], "sk_rahasia_123");
     assert.equal(tts[0].body.model_id, "eleven_multilingual_v2");
     assert.match(tts[0].body.text, /^Berdiri seribu sembilan ratus lima puluh tujuh\./, "teks narasi yang mudah diucapkan");
@@ -1901,4 +1901,76 @@ test("Bagong: judul artikel wajib menyebut perusahaan (singkatan BCA/Antam dihit
   assert.equal(titleWithName("Kisah Bangkitnya BCA", "PT Bank Central Asia Tbk"), "Kisah Bangkitnya BCA");
   assert.equal(titleWithName("Emas dan Nikel dari Antam", "PT Aneka Tambang Tbk"), "Emas dan Nikel dari Antam");
   assert.equal(titleWithName("Bank Digital Masa Kini", "PT Allo Bank Indonesia Tbk"), "Allo Bank Indonesia: Bank Digital Masa Kini");
+});
+
+test("Pemicu render dari Cloudflare: 11.17 & 18.17 WIB bila ada naskah siap; jadwal cadangan GitHub tidak dobel", async () => {
+  const { VIDEO_DELAY_MS } = await import("../src/video.js");
+  const worker = (await import("../worker.js")).default;
+  const real = globalThis.fetch, calls = [];
+  globalThis.fetch = async (u, o = {}) => { u = String(u); if (u.startsWith("https://api.github.com/")) { calls.push({ u, o }); return new Response(null, { status: 204 }); } if (u.startsWith("https://www.youtube.com/")) return new Response("<feed></feed>"); return Response.json({ query: { pages: [] } }); };
+  try {
+    const env = createEnv();
+    const old = new Date(Date.now() - VIDEO_DELAY_MS - 60e3).toISOString();
+    await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "n-siap", title: "Kisah Siap", company: "X", hook: "H.", points: ["A."], closing: "C.", words: 120, unverified: [], eleven: "H.", audio: { at: old } }]));
+    await post(env, "/api/admin/kantor/video", { auto_video: true });
+    const run = async (iso) => { const jobs = []; await worker.scheduled({ scheduledTime: Date.parse(iso) }, env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs); };
+    // tanpa token: tidak memanggil GitHub, admin memberi tahu
+    await run("2026-12-21T04:17:00Z");
+    assert.equal(calls.length, 0);
+    let d = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data;
+    assert.deepEqual(d.trigger, { configured: false, repo: "alvinoyogi48-wq/onivla-3.0" });
+    env.GITHUB_TOKEN = "github_pat_contoh";
+    await run("2026-12-21T05:17:00Z"); assert.equal(calls.length, 0, "jam lain tidak memicu");
+    await run("2026-12-21T04:17:00Z");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].u, "https://api.github.com/repos/alvinoyogi48-wq/onivla-3.0/actions/workflows/video.yml/dispatches");
+    assert.equal(calls[0].o.headers.authorization, "Bearer github_pat_contoh");
+    assert.deepEqual(JSON.parse(calls[0].o.body), { ref: "main", inputs: {} });
+    d = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data;
+    assert.equal(d.settings.trigger.started, true); assert.equal(d.settings.trigger.job, "n-siap"); assert.equal(d.trigger.configured, true);
+    // runner mengambil pekerjaan → jadwal cadangan GitHub (slot) menolak dalam 3 jam
+    await post(env, "/api/admin/kantor/video/next", {});
+    const slot = (await j(await post(env, "/api/admin/kantor/video/next", { peek: true, slot: true }))).data;
+    assert.equal(slot.job, null); assert.match(slot.reason, /pemicu Cloudflare/);
+    // tidak ada naskah siap → tidak memicu; GitHub menolak → dicatat
+    const again = (await j(await post(env, "/api/admin/kantor/video", { trigger: true }))).data;
+    assert.equal(again.started, false); assert.equal(calls.length, 1, "naskah sedang dirender, tidak dipicu lagi");
+    globalThis.fetch = async (u) => String(u).startsWith("https://api.github.com/") ? new Response('{"message":"Bad credentials"}', { status: 401 }) : Response.json({});
+    await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "n-2", title: "Kisah Dua", company: "X", hook: "H.", points: ["A."], closing: "C.", words: 120, unverified: [], eleven: "H.", audio: { at: old } }]));
+    const r = (await j(await post(env, "/api/admin/kantor/video", { trigger: true }))).data;
+    assert.equal(r.ok, false); assert.match(r.error, /HTTP 401/);
+    const k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.ok(k.log.some((e) => /Pemicu render gagal: GitHub menjawab HTTP 401/.test(e.text)));
+  } finally { globalThis.fetch = real; }
+});
+
+test("Video: waktu kata asli dari ElevenLabs, subtitle ditulis seperti naskah (1990, INDF, PT)", async () => {
+  const { wordTimes } = await import("../src/tts.js");
+  const { displayWords } = await import("../video/tools/display.mjs");
+  const text = "Berdiri seribu sembilan ratus.";
+  const al = { characters: [...text], character_start_times_seconds: [...text].map((_, i) => i * 0.1), character_end_times_seconds: [...text].map((_, i) => i * 0.1 + 0.08) };
+  assert.deepEqual(wordTimes(al).map((w) => [w.w, w.s]), [["Berdiri", 0], ["seribu", 0.8], ["sembilan", 1.5], ["ratus.", 2.4]]);
+  // ElevenLabs menjawab JSON (audio base64 + waktu huruf) → audio & waktu kata disimpan; job video memuat alamat waktu kata
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u) => String(u).startsWith("https://api.elevenlabs.io/") ? Response.json({ audio_base64: Buffer.alloc(2000, 7).toString("base64"), alignment: al }) : Response.json({});
+  try {
+    const env = createEnv({ ELEVENLABS_API_KEY: "sk_contoh_kunci_panjang_123" });
+    await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "n-w1", title: "T", company: "X", hook: "Berdiri 1900.", points: [], closing: "", words: 120, unverified: [], eleven: text }]));
+    await post(env, "/api/admin/kantor/tts", { voice_id: "21m00Tcm4TlvDq8ikWAM" });
+    const a = (await j(await post(env, "/api/admin/kantor/audio", { id: "n-w1" }))).data;
+    assert.equal(a.words, 4); assert.equal(a.size, 2000);
+    const w = await j(await call(env, "/api/admin/kantor/audio?id=n-w1&words=1", { headers: bearer }));
+    assert.equal(w.length, 4);
+    await post(env, "/api/admin/kantor/video", { auto_video: true });
+    const job = (await j(await post(env, "/api/admin/kantor/video/next", { id: "n-w1", peek: true }))).data.job;
+    assert.equal(job.timing, "/api/admin/kantor/audio?id=n-w1&words=1");
+  } finally { globalThis.fetch = real; }
+  // subtitle: ucapan → tulisan naskah, waktu digabung
+  const spokenW = "Didirikan pada tahun seribu sembilan ratus sembilan puluh sebagai pe te Panganjaya, kode saham i en de ef.".split(" ").map((w, i) => ({ w, s: i, e: i + 0.5 }));
+  const shown = displayWords(["Didirikan pada tahun 1990 sebagai PT Panganjaya, kode saham INDF."], spokenW);
+  assert.deepEqual(shown.map((x) => x.w), ["Didirikan", "pada", "tahun", "1990", "sebagai", "PT", "Panganjaya,", "kode", "saham", "INDF."]);
+  assert.deepEqual([shown[3].s, shown[3].e], [3, 7.5], "1990 tampil selama kelima kata ucapannya");
+  // naskah dan ucapan tidak cocok sebagian → kata ucapan tetap tampil, lalu kembali sejajar
+  const odd = displayWords(["Halo semua, Indofood 1990."], "Halo eh semua, Indofood seribu sembilan ratus sembilan puluh.".split(" ").map((w, i) => ({ w, s: i, e: i })));
+  assert.deepEqual(odd.map((x) => x.w), ["Halo", "eh", "semua,", "Indofood", "1990."]);
 });

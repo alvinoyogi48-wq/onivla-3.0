@@ -5,11 +5,15 @@
 import { json, fail, cleanText } from "./util.js";
 import { readJson, writeJson, logActivity, SCRIPTS_KEY } from "./kantor.js";
 import { elevenNarration } from "./narration.js";
+import { waConfigured, sendWhatsApp } from "./notify.js";
 
 export const VIDEO_KEY = "_system/video-settings.json";
 export const VIDEO_DELAY_MS = 24 * 3600e3; // masa tinjau setelah audio jadi
 const STALE_MS = 3 * 3600e3;               // render yang tidak melapor dianggap gagal
 const MAX_TRIES = 2;
+const SLOT_GAP_MS = 3 * 3600e3;            // jarak minimal jadwal cadangan GitHub dari render terakhir
+export const RENDER_HOURS_UTC = [4, 11];   // pemicu Cloudflare: 11.17 & 18.17 WIB (cron menit 17)
+export const GITHUB_REPO = "alvinoyogi48-wq/onivla-3.0";
 const DEFAULTS = { auto_video: false, privacy: "private", per_run: 1 };
 export const readVideoSettings = async (env) => ({ ...DEFAULTS, ...(await readJson(env, VIDEO_KEY, {})) });
 
@@ -66,6 +70,7 @@ export async function jobFor(env, s, settings) {
     id: s.id, title: s.title, company: { id: c.id || "", name: c.name || s.company, year: c.year || "", ticker: c.ticker || "", category: c.category || "", headquarters: c.headquarters || "" },
     lines: [s.hook, ...(s.points || []), s.closing].filter(Boolean), onscreen: s.onscreen || [], narration: s.eleven || elevenNarration(s),
     audio: `/api/admin/kantor/audio?id=${encodeURIComponent(s.id)}&download=1`,
+    ...(s.audio && s.audio.words ? { timing: `/api/admin/kantor/audio?id=${encodeURIComponent(s.id)}&words=1` } : {}),
     meta: uploadMeta(s, c, site), privacy: ["private", "unlisted", "public"].includes(settings.privacy) ? settings.privacy : "private",
   };
 }
@@ -78,7 +83,7 @@ async function update(env, id, fn) {
 }
 
 /** Runner minta pekerjaan berikutnya (dan menandainya sedang dirender). force=id untuk naskah tertentu (tanpa masa tunggu). */
-export async function nextJob(env, { now = Date.now(), force = "", peek = false } = {}) {
+export async function nextJob(env, { now = Date.now(), force = "", peek = false, slot = false } = {}) {
   const settings = await readVideoSettings(env);
   const all = await readJson(env, SCRIPTS_KEY, []);
   let pick = null;
@@ -88,6 +93,9 @@ export async function nextJob(env, { now = Date.now(), force = "", peek = false 
     if (!pick.audio) throw Object.assign(new Error("Audio narasi naskah ini belum dibuat"), { status: 400 });
   } else {
     if (!settings.auto_video) return { job: null, reason: "Video otomatis sedang dimatikan di admin." };
+    // Jadwal cadangan GitHub tidak jalan bila render baru saja dimulai (oleh pemicu Cloudflare).
+    if (slot && all.some((s) => s.video && s.video.at && ["render", "terunggah", "gagal"].includes(s.video.state) && now - Date.parse(s.video.at) < SLOT_GAP_MS))
+      return { job: null, reason: "Render sudah dimulai pemicu Cloudflare dalam 3 jam terakhir; jadwal cadangan GitHub tidak dipakai." };
     pick = all.find((s) => videoState(s, now).state === "siap") || null;
     if (!pick) return { job: null, reason: "Tidak ada naskah yang siap (butuh audio, lolos masa tinjau 24 jam, dan tidak ditahan)." };
   }
@@ -97,6 +105,29 @@ export async function nextJob(env, { now = Date.now(), force = "", peek = false 
     await logActivity(env, "sosmed", `Mulai merender video "${pick.title}".`);
   }
   return { job };
+}
+
+/** Pemicu render dari cron Cloudflare (lebih tepat waktu daripada jadwal GitHub, dan tidak mati setelah 60 hari repo sepi).
+ * Butuh secret Cloudflare GITHUB_TOKEN (fine-grained, repo OnivLa saja, izin Actions: Read and write). Hanya memicu bila ada naskah siap. */
+export async function triggerRender(env, { now = Date.now(), force = false } = {}) {
+  const st = await readVideoSettings(env);
+  const save = async (t) => { const cur = await readVideoSettings(env); cur.trigger = t; await writeJson(env, VIDEO_KEY, cur); return t; };
+  if (!env.GITHUB_TOKEN) return { ok: false, skipped: "Secret GITHUB_TOKEN belum dipasang di Cloudflare" };
+  if (!st.auto_video && !force) return { ok: false, skipped: "Video otomatis dimatikan" };
+  const { job, reason } = await nextJob(env, { now, peek: true }).catch((e) => ({ job: null, reason: e.message }));
+  if (!job) return save({ at: new Date(now).toISOString(), ok: true, started: false, note: reason || "tidak ada naskah siap" });
+  const repo = String(env.GITHUB_REPO || GITHUB_REPO);
+  let r, err = "";
+  try {
+    r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/video.yml/dispatches`, {
+      method: "POST", body: JSON.stringify({ ref: "main", inputs: {} }), signal: AbortSignal.timeout(15000),
+      headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "onivla-worker", "content-type": "application/json" } });
+    if (r.status !== 204) err = `GitHub menjawab HTTP ${r.status}: ${(await r.text()).slice(0, 160)}`;
+  } catch (e) { err = `GitHub tidak bisa dihubungi: ${String(e && e.message || e).slice(0, 120)}`; }
+  const t = await save({ at: new Date(now).toISOString(), ok: !err, started: !err, job: job.id, ...(err ? { error: err } : {}) });
+  await logActivity(env, "sosmed", err ? `Pemicu render gagal: ${err}` : `Memicu render video "${job.title}" di GitHub.`).catch(() => {});
+  if (err && waConfigured(env)) await sendWhatsApp(env, `OnivLa: pemicu render video gagal. ${err}`).catch(() => {});
+  return t;
 }
 
 /** Runner melapor hasil: {id, ok, youtube_id, thumbnail, error}. */
@@ -120,7 +151,7 @@ export async function videoAdmin(request, env, path, url) {
     if (path.endsWith("/video/next")) {
       if (request.method !== "POST") return fail("Method not allowed", 405);
       let b; try { b = await request.json(); } catch { b = {}; }
-      return json({ ok: true, data: await nextJob(env, { force: cleanText(String(b.id || ""), 40), peek: b.peek === true }) });
+      return json({ ok: true, data: await nextJob(env, { force: cleanText(String(b.id || ""), 40), peek: b.peek === true, slot: b.slot === true }) });
     }
     if (path.endsWith("/video/done")) {
       if (request.method !== "POST") return fail("Method not allowed", 405);
@@ -130,6 +161,7 @@ export async function videoAdmin(request, env, path, url) {
     const st = await readVideoSettings(env);
     if (request.method === "POST") {
       let b; try { b = await request.json(); } catch { b = {}; }
+      if (b && b.trigger === true) return json({ ok: true, data: await triggerRender(env, { force: true }) }); // tombol "Render sekarang"
       if (b.id) {
         const act = String(b.action || ""), id = cleanText(String(b.id), 40);
         if (!["tahan", "lepas", "izinkan", "ulang", "buang"].includes(act)) return fail("Aksi tidak dikenal", 400);
@@ -139,7 +171,7 @@ export async function videoAdmin(request, env, path, url) {
           if (!s) return fail("Naskah tidak ditemukan", 404);
           if ((s.video || {}).state === "render") return fail("Naskah sedang dirender; tunggu selesai dulu", 409);
           await writeJson(env, SCRIPTS_KEY, all.filter((x) => x.id !== id));
-          if (env.MEDIA && env.MEDIA.delete) await env.MEDIA.delete(`_system/audio/${id}.mp3`).catch(() => {});
+          if (env.MEDIA && env.MEDIA.delete) { await env.MEDIA.delete(`_system/audio/${id}.mp3`).catch(() => {}); await env.MEDIA.delete(`_system/audio/${id}.words.json`).catch(() => {}); }
           await logActivity(env, "penulis", `Naskah dibuang: "${String(s.title || id).slice(0, 80)}".`).catch(() => {});
         }
         const s = act === "buang" ? true : await update(env, id, (s) => {
@@ -157,6 +189,6 @@ export async function videoAdmin(request, env, path, url) {
     } else if (request.method !== "GET") return fail("Method not allowed", 405);
     const now = Date.now(), all = await readJson(env, SCRIPTS_KEY, []);
     const items = all.slice().reverse().map((s) => ({ id: s.id, title: s.title, company: s.company, ...videoState(s, now) }));
-    return json({ ok: true, data: { settings: await readVideoSettings(env), items } });
+    return json({ ok: true, data: { settings: await readVideoSettings(env), items, trigger: { configured: !!env.GITHUB_TOKEN, repo: String(env.GITHUB_REPO || GITHUB_REPO) } } });
   } catch (e) { return json({ ok: false, error: String(e && e.message || e).slice(0, 300) }, (e && e.status) || 502); }
 }

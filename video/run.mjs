@@ -7,6 +7,7 @@
 //       JOB_FILE=<path job.json> (uji lokal tanpa Worker; butuh AUDIO_FILE).
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
+import { displayWords } from './tools/display.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname), WEB = path.join(HERE, 'web'), TOOLS = path.join(HERE, 'tools');
 const WORK = path.resolve(process.env.WORK_DIR || path.join(HERE, 'work')), FR = path.join(WORK, 'frames');
@@ -125,6 +126,14 @@ async function prepare() {
     else { const r = await fetch(SITE + job.audio, { headers: { authorization: `Bearer ${TOKEN}`, 'user-agent': 'onivla-video' } }); if (!r.ok) throw new Error(`audio tidak bisa diunduh (HTTP ${r.status})`); fs.writeFileSync(voice, Buffer.from(await r.arrayBuffer())); }
     fs.writeFileSync(path.join(WORK, 'naskah.txt'), job.narration);
     sh('python3', [path.join(TOOLS, 'timing.py'), voice, path.join(WORK, 'naskah.txt'), '--out', WORK]);
+    // Waktu kata asli dari ElevenLabs (bila ada) menggantikan perkiraan timing.py → subtitle tepat dengan suara.
+    if (job.timing && !process.env.JOB_FILE) {
+      try {
+        const r = await fetch(SITE + job.timing, { headers: { authorization: `Bearer ${TOKEN}`, 'user-agent': 'onivla-video' } });
+        const w = r.ok ? await r.json() : null;
+        if (Array.isArray(w) && w.length >= 10) { fs.writeFileSync(path.join(WORK, 'words.json'), JSON.stringify(w)); log(`waktu kata dari ElevenLabs: ${w.length} kata`); }
+      } catch (e) { log('waktu kata ElevenLabs tidak terbaca, pakai perkiraan:', e.message); }
+    }
     const ph = JSON.parse(fs.readFileSync(path.join(WORK, 'phrases.json'), 'utf8')), words = JSON.parse(fs.readFileSync(path.join(WORK, 'words.json'), 'utf8'));
     const frames = Math.round(ph.duration * 30);
     const segs = planSegments(job, words, frames);
@@ -142,7 +151,10 @@ async function finish(job) {
   sh('python3', [path.join(TOOLS, 'audio.py'), path.join(WORK, 'job.json'), WORK]);
   sh('python3', [path.join(TOOLS, 'mix.py'), voice, path.join(WORK, 'music.wav'), path.join(WORK, 'sfx.wav'), '--sfx-db', '-10', '--out', path.join(WORK, 'mix_raw.wav')]);
   // subtitle gaya Shorts dari waktu kata (font Anton di video/fonts)
-  sh('python3', [path.join(TOOLS, 'subs.py'), path.join(WORK, 'words.json'), path.join(WORK, 'subs.ass')]);
+  // subtitle ditulis seperti naskah (1990, INDF, PT), bukan seperti ucapan; posisi atas di adegan papan
+  const shown = displayWords(job.lines || [], JSON.parse(fs.readFileSync(path.join(WORK, 'words.json'), 'utf8')));
+  fs.writeFileSync(path.join(WORK, 'words_tampil.json'), JSON.stringify(shown));
+  sh('python3', [path.join(TOOLS, 'subs.py'), path.join(WORK, 'words_tampil.json'), path.join(WORK, 'subs.ass'), path.join(WORK, 'job.json')]);
   const vf = [...(SCALE < 1 ? ['scale=1080:1920:flags=lanczos'] : []), `ass=${path.join(WORK, 'subs.ass')}:fontsdir=${path.join(HERE, 'fonts')}`].join(',');
   const mp4 = path.join(WORK, `onivla-${job.id}.mp4`);
   sh('ffmpeg', ['-v', 'error', '-y', '-framerate', '30', '-i', path.join(FR, 'f%04d.jpg'), '-i', path.join(WORK, 'mix_raw.wav'), '-af', 'loudnorm=I=-14:TP=-1.5:LRA=7', '-ar', '48000', '-ac', '2',

@@ -32,14 +32,14 @@ import { autoPublish, autoArticles, holdAdmin } from "./src/growth.js";
 import { readQueue } from "./src/agents.js";
 import { whatsappAdmin, sendWeeklyWhatsApp, waConfigured } from "./src/notify.js";
 import { ttsAdmin } from "./src/tts.js";
-import { videoAdmin } from "./src/video.js";
+import { videoAdmin, triggerRender, RENDER_HOURS_UTC } from "./src/video.js";
 import { siteOpsAdmin, backupDatabase, isMonthlySlot, serveGoogleVerification } from "./src/siteops.js";
 import { factCheck, factCheckPending } from "./src/factcheck.js";
 import { queueEdit, runResearchQueue } from "./src/agents.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.16";
+const VERSION = "4.0.17";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -548,6 +548,8 @@ export default {
       // Senin: setelah ide mingguan disusun di atas. Naskah lolos masa tinjau 24 jam → video otomatis keesokan harinya.
       if (new Date(at).getUTCHours() === 1) { try { await autoScripts(env, { now: at, max: Math.max(1, Math.min(3, Number(st.scripts_daily) || 1)) }); } catch (e) { console.error("naskah otomatis", e); } }
       if (isWeeklySlot(at) && waConfigured(env)) { try { await sendWeeklyWhatsApp(env, { trigger: "cron", now: at }); } catch (e) { console.error("whatsapp", e && e.message); } }
+      // Video: Cloudflare memicu render di GitHub Actions 11.17 & 18.17 WIB bila ada naskah siap (jadwal GitHub hanya cadangan).
+      if (RENDER_HOURS_UTC.includes(new Date(at).getUTCHours())) { try { await triggerRender(env, { now: at }); } catch (e) { console.error("pemicu render", e && e.message); } }
       // Cadangan database D1 → R2: tiap tanggal 1, 09.17 WIB.
       if (isMonthlySlot(at)) { try { await backupDatabase(env, { trigger: "cron", now: at }); } catch (e) { console.error("cadangan", e); } }
       // Periset: tiap hari 09.17 WIB, research_daily nama (bawaan 2). Antrean kurang → Giman mengisi ulang dulu.
