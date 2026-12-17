@@ -39,7 +39,7 @@ env:
   ONIVLA_ADMIN_TOKEN: ${{ secrets.ONIVLA_ADMIN_TOKEN }}
   JOB_ID: ${{ inputs.job_id }}
   NO_UPLOAD: ${{ inputs.no_upload && '1' || '0' }}
-  RENDER_SCALE: ${{ vars.RENDER_SCALE || '0.667' }}   # render 720x1280 lalu diperbesar ke 1080x1920
+  RENDER_SCALE: ${{ vars.RENDER_SCALE || '1' }}   # render langsung 1080x1920 (tajam); 0.667 = 720x1280 diperbesar (lebih cepat, lebih lembek)
 
 jobs:
   siapkan:
@@ -102,7 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        bagian: [0, 1, 2, 3]
+        bagian: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -121,7 +121,7 @@ jobs:
         working-directory: video
         env:
           STAGE: render
-          SHARD: ${{ matrix.bagian }}/4
+          SHARD: ${{ matrix.bagian }}/6
         run: node run.mjs
       - uses: actions/upload-artifact@v4
         with:

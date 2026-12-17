@@ -2115,6 +2115,6 @@ test("Video beda per tema: gedung pembuka, pola pembuka bervariasi, palet dan mu
   assert.match(world, /textBoard\(8, 4\.5, ZF - 22/, "papan informasi di lokasi tambang");
   assert.match(story, /export const POLA = /); assert.match(story, /POLA === 1/); assert.match(story, /POLA === 2/);
   assert.match(story, /const TINT = \{\s*tambang:/); assert.match(story, /S\.board/);
-  assert.match(audio, /"tambang": dict\(bpm=96/); assert.match(audio, /"digital": dict\(bpm=124/);
+  assert.match(audio, /"tambang": dict\(bpm=110/); assert.match(audio, /"digital": dict\(bpm=124/);
   assert.doesNotMatch(world + story, /\bONIVLA\b|\bOnivla\b/, "penulisan brand");
 });

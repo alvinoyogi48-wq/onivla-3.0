@@ -10,7 +10,7 @@ export const FPS = 30, TOTAL = JOB.frames;
 export const TEMA = JOB.tema || 'pangan';
 const MAKAN = TEMA === 'pangan'; // penutup makan mi di teras hanya untuk perusahaan pangan; lainnya di jalan depan papan nama
 const LIGHT_OF = { hook: 'day', sejarah: 'retro', produk: 'day', tambang: 'day', layanan: 'day', ekspor: 'day', bursa: 'day', info: 'day', penutup: 'golden' };
-export const SHOTS = JOB.segs.map((s, i) => ({ id: s.kind + i, kind: s.kind, i, a: s.a, b: s.b, text: s.text || '', countries: s.countries || [], grow: !!s.grow, board: !!s.board, light: LIGHT_OF[s.kind] || 'day' }));
+export const SHOTS = JOB.segs.map((s, i) => ({ id: s.kind + i, kind: s.kind, i, a: s.a, b: s.b, text: s.text || '', countries: s.countries || [], grow: !!s.grow, board: !!s.board, keys: s.keys || null, reveal: s.reveal || null, light: LIGHT_OF[s.kind] || 'day' }));
 // pola pembuka (0: dorong ke papan nama, 1: turun dari udara, 2: mulai dekat Alvino lalu mundur) dipilih dari id naskah
 // agar tiap video tidak dibuka dengan gerak kamera yang sama. job.pola (0-2) bisa memaksa pola tertentu.
 const hashId = (t) => { let h = 7; for (const ch of String(t || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
@@ -32,9 +32,9 @@ export const LIGHTS = {
 };
 // palet per tema: tambang hangat berdebu, bank biru bersih, digital cerah. Adegan sejarah (retro) tetap sama untuk semua.
 const TINT = {
-  tambang: { day: { skyTop: '#4f86c4', skyHor: '#ead8b6', fog: '#e4d0ae', sky: '#dccdb0', ground: '#8a6a48', sat: 1.02, gain: '#fff2e0', vig: 0.24 },
+  tambang: { day: { skyTop: '#4f86c4', skyHor: '#ead8b6', fog: '#e4d0ae', sky: '#dccdb0', ground: '#8a6a48', sat: 1.16, gain: '#fff6ea', vig: 0.2 },
     golden: { skyTop: '#6a5f9c', skyHor: '#ffb070', fog: '#f0b386', sat: 1.08 } },
-  bank: { day: { skyTop: '#2c6cc2', skyHor: '#d6e8f8', fog: '#d6e6f6', sky: '#cfe0f6', sat: 1.04, gain: '#f2f8ff', vig: 0.18 },
+  bank: { day: { skyTop: '#2c6cc2', skyHor: '#d6e8f8', fog: '#d6e6f6', sky: '#cfe0f6', sat: 1.14, gain: '#f6faff', vig: 0.18 },
     golden: { skyTop: '#5d6fb8', skyHor: '#ffcf96', sat: 1.08 } },
   digital: { day: { skyTop: '#2f8cf0', skyHor: '#c6ecff', fog: '#cdebff', sky: '#c6e4fa', sat: 1.24, vig: 0.15 },
     golden: { skyTop: '#7a62c4', skyHor: '#ffb98a', sat: 1.2 } },
@@ -86,16 +86,30 @@ const camKeys = (S) => {
   return [K(S, 0, [ZA, 3, 20], [ZA, 4, 0], 46), K(S, 1, [ZA, 3, 18], [ZA, 4, 0], 46)];
 };
 const CAMS = new Map(SHOTS.map((S) => [S.i, camKeys(S)]));
+// ketukan adegan khas: tiga momen (kamera menyentak, letupan, SFX) seperti adegan produk; adegan papan: kata muncul satu per satu
+export const KHAS_U = [0.3, 0.55, 0.8];
+const boardWords = (S) => String(S.text || '').split(/\s+/).filter(Boolean).length;
+// job dari run.mjs membawa S.keys (saat kata kunci narasi diucapkan) dan S.reveal (saat kata papan diucapkan); job lama memakai jarak tetap
+export const revealU = (S) => { if (S.reveal && S.reveal.length) return S.reveal; const n = Math.min(6, boardWords(S)); return Array.from({ length: n }, (_, k) => 0.15 + k * Math.min(0.1, 0.45 / Math.max(1, n))); };
+const keysU = (S) => S.keys && S.keys.length ? S.keys : KHAS_U;
+const khasBeats = (S) => (S.board ? revealU(S) : keysU(S)).map((u) => Math.round(S.a + u * (S.b - S.a)));
 const beats = (S) => S.kind === 'produk' ? [0.33, 0.5, 0.67].map((u) => Math.round(S.a + u * (S.b - S.a)))
+  : S.kind === 'tambang' || S.kind === 'layanan' ? khasBeats(S)
   : S.kind === 'bursa' ? litFrames(S) : S.kind === 'ekspor' ? stampFrames(S) : [];
 const litFrames = (S) => { const n = String(JOB.company.ticker || '').replace(/[^A-Za-z0-9]/g, '').length || 4, f0 = Math.round(S.a + 0.62 * (S.b - S.a)), st = Math.max(5, Math.round(0.06 * (S.b - S.a))); return Array.from({ length: n }, (_, i) => f0 + i * st); };
 const stampFrames = (S) => S.countries.slice(0, 3).map((_, i) => Math.round(S.a + (0.35 + i * 0.12) * (S.b - S.a)));
 const KICKS = SHOTS.flatMap((S) => beats(S).map((f) => ({ f, a: 0.02 })));
+// kamera aktif: zoom cepat (punch-in) tiap kata kunci narasi di semua adegan + goyangan kamera tangan yang halus
+const PUNCH = SHOTS.flatMap((S) => (S.kind === 'produk' || S.kind === 'bursa' ? [] : S.board ? revealU(S) : keysU(S)).map((u) => Math.round(S.a + u * (S.b - S.a))));
+const punchAt = (f) => { let p = 0; for (const a of PUNCH) { const d = f - a; if (d >= 0 && d < 26) p = Math.max(p, d < 4 ? M.easeOut(d / 4) : 1 - M.smooth((d - 4) / 22)); } return p; };
 const FLASH = SHOTS.filter((S, i) => i > 0 && zoneOf(S.kind) !== zoneOf(SHOTS[i - 1].kind)).map((S) => S.a);
 const SHADOW = { A: [ZA, 2, 2], B: [ZB, 1, 0.5], C: [ZC, 2, -10], D: [ZD, 3, 0], E: [ZE, 1, -0.5], F: [ZF, 3, -2], G: [ZG, 2, 0] };
 const BOARD_SHADOW = { tambang: [ZF - 21, 2, -3], layanan: TEMA === 'bank' ? [ZG + 8, 2, -1] : [ZG - 14, 2, -3] };
 export const camAt = (f) => {
   const S = shotAt(f), c = camFromKeys(CAMS.get(S.i), f, { kicks: KICKS });
+  c.fov *= 1 - 0.075 * punchAt(f);
+  const hs = (f - S.a) / 30, hand = [0.05 * Math.sin(hs * 1.7 + S.i) + 0.025 * Math.sin(hs * 4.1), 0.035 * Math.sin(hs * 2.3 + 1 + S.i) + 0.015 * Math.sin(hs * 5.3), 0];
+  c.look = [c.look[0] + hand[0], c.look[1] + hand[1], c.look[2]]; c.roll = (c.roll || 0) + 0.35 * Math.sin(hs * 1.3 + S.i);
   c.flash = 0; for (const a of FLASH) if (f >= a && f < a + 6) c.flash = (1 - (f - a) / 6) * 0.7;
   c.shadowAt = S.board ? BOARD_SHADOW[S.kind] : SHADOW[zoneOf(S.kind)];
   return c;
@@ -121,13 +135,13 @@ export const worldAt = (f) => {
   return {
     sign: { v: 0, flip: 0, glow },
     screen: { mode: S.kind === 'bursa' ? 'ticker' : 'text', text: S.kind === 'info' ? S.text : (SHOTS.find((x) => x.kind === 'info') || {}).text || '', lit, tick: Math.floor(f / 2) },
-    board: (SHOTS.find((x) => x.board) || {}).text || '', // papan teks di lokasi khas
+    board: S.board ? { text: S.text, n: khasBeats(S).filter((x) => f >= x).length >= revealU(S).length ? 1e9 : khasBeats(S).filter((x) => f >= x).length }
+      : { text: (SHOTS.find((x) => x.board) || {}).text || '' }, // papan teks di lokasi khas, kata muncul satu per satu
     ship: ek && f > ek.a ? q(Math.max(0, f - ek.a - 20) * 0.045, 2) : 0,
     dig: S.kind === 'tambang' ? q(1.35 * Math.cos((f - S.a) * 0.045), 3) : 1.35, // ekskavator berayun: tumpukan batu bara <-> bak truk
     haul: S.kind === 'tambang' && !S.board ? q(Math.min(45, (f - S.a) * 0.22), 2) : 0, // truk angkut melintas di gambar lebar lalu keluar
-    queue: S.kind === 'layanan' ? 12 + Math.floor((f - S.a) / 75) : 12, // nomor antrean bank berganti
+    queue: S.kind === 'layanan' && !S.board ? 12 + khasBeats(S).filter((x) => f >= x).length : 12, // nomor antrean berganti tiap ketukan
     ride: S.kind === 'layanan' && !S.board ? q(Math.min(60, (f - S.a) * 0.3), 2) : 0, // motor kurir melintas
-    car: S.kind === 'penutup' && !MAKAN ? 0 : q(f * 0.08 % 30, 2), // mobil diam di belakang kamera saat warga berkumpul di jalan
   };
 };
 
@@ -173,41 +187,46 @@ export const actorsAt = (f, T) => {
       P('pemuda', 9, happy ? { R: 'thumb', expr: 'laugh', facing: -1, ...laughO(f, 7) } : { L: 'phone', expr: 'smile', facing: -1 }, [ZB + 1.7, 0, 2.5]);
       break;
     }
-    case 'tambang': // Alvino di tepi jalan tambang bersama dua pekerja (topi proyek)
-      if (S.board) { // di depan papan informasi lokasi
-        A(u < 0.75 ? { R: 'point', L: 'hip', expr: 'yakin', facing: -1, look: -0.5 } : { R: 'thumb', expr: 'grin', facing: 0, look: 0.2 }, [ZF - 20.6, 0, 0.6]);
-        P('penambang', 23, { R: u > 0.5 ? 'point' : 'hang', L: 'hip', expr: 'smile', facing: 1, look: 0.3 }, [ZF - 22.2, 0, -0.4]);
-        P('penambang2', 24, { R: u > 0.75 ? 'thumb' : 'hang', expr: u > 0.75 ? 'grin' : 'smile', facing: -1, look: -0.2 }, [ZF - 19.4, 0, -1.0]);
-        break;
-      }
-      A(u < 0.7 ? { R: 'point', L: 'hip', expr: 'yakin', facing: -1, look: -0.5 } : { R: 'thumb', expr: 'grin', facing: 1, look: 0.3 }, [ZF + 2.6, 0, 5.2]);
-      P('penambang', 23, u < 0.7 ? { R: 'point', expr: 'smile', facing: -1, look: -0.4 } : { R: 'wave', wv: q(f * 0.35, 1), expr: 'grin', facing: 0 }, [ZF + 4.6, 0, 3.8]);
-      P('penambang2', 24, { L: 'hip', R: u > 0.7 ? 'thumb' : 'hang', expr: 'smile', facing: 1, look: 0.2 }, [ZF + 0.6, 0, 3.4]);
-      break;
-    case 'layanan':
-      if (S.board && TEMA === 'bank') { // pojok ATM dan layar informasi
-        A(u < 0.75 ? { R: 'point', L: 'hip', expr: 'yakin', facing: 1, look: 0.4 } : { R: 'thumb', expr: 'grin', facing: 0, look: -0.2 }, [ZG + 8.2, 0, 1.0]);
-        P('bapak', 4, { R: 'lift', expr: 'smile', facing: 1, look: 0.3 }, [ZG + 10.5, 0, -1.4]);
-        P('pemuda', 9, { L: 'phone', R: u > 0.6 ? 'thumb' : 'hang', expr: u > 0.6 ? 'grin' : 'smile', facing: -1, look: -0.3 }, [ZG + 9.2, 0, 0.2]);
+    case 'tambang': case 'layanan': { // adegan khas: reaksi di tiap ketukan, akhir adegan semua tertawa (seperti adegan produk)
+      const bt = khasBeats(S), nb = bt.filter((x) => f >= x).length, near = bt.some((x) => f >= x && f < x + 18);
+      const happy = S.board ? u > 0.82 : nb >= 3, wow = near && !happy;
+      const AL = happy ? { L: 'up', R: 'belly', expr: 'laugh', facing: 0, ...laughO(f, 9) } : wow ? { L: 'up', R: 'point', expr: 'shock', facing: -1, look: -0.4 }
+        : { R: 'point', L: 'hip', expr: nb ? 'grin' : 'yakin', facing: -1, look: -0.5 };
+      const cheer = (seed, base) => happy ? { L: 'up', R: 'up', expr: 'laugh', facing: 0, ...laughO(f, seed) } : wow ? { ...base, expr: 'grin' } : base;
+      const walkIn = (x0, x1, z, f0, dur) => { const k = clamp((f - f0) / dur); return [q(lerp(x0, x1, M.smooth(k)), 2), 0, z]; };
+      const walking = (f0, dur) => f < f0 + dur ? stepO(f, f0, 4) : {};
+      if (S.kind === 'tambang' && S.board) { // di depan papan informasi lokasi
+        A(AL, [ZF - 20.6, 0, 0.6]);
+        P('penambang', 23, cheer(1, { R: nb ? 'point' : 'hang', L: 'hip', expr: 'smile', facing: 1, look: 0.3 }), [ZF - 22.2, 0, -0.4]);
+        P('penambang2', 24, cheer(5, { R: 'wave', wv: q(f * 0.35, 1), expr: 'smile', facing: -1, look: -0.2, ...walking(S.a, 60) }), walkIn(ZF - 16.5, ZF - 19.4, -1.0, S.a, 60));
+      } else if (S.kind === 'tambang') { // tepi jalan tambang: ekskavator membongkar, truk lewat, pekerja datang
+        A(AL, [ZF + 2.6, 0, 5.2]);
+        P('penambang', 23, cheer(2, { R: 'wave', wv: q(f * 0.35, 1), expr: 'grin', facing: -1, look: -0.4 }), [ZF + 4.6, 0, 3.8]);
+        P('penambang2', 24, cheer(6, { L: 'hip', R: nb ? 'thumb' : 'hang', expr: 'smile', facing: 1, look: 0.2, ...walking(S.a, 75) }), walkIn(ZF - 3.0, ZF + 0.6, 3.4, S.a, 75));
+      } else if (S.board && TEMA === 'bank') { // pojok ATM dan layar informasi
+        A(AL, [ZG + 8.2, 0, 1.0]);
+        P('bapak', 4, cheer(3, { R: 'lift', expr: 'smile', facing: 1, look: 0.3 }), [ZG + 10.5, 0, -1.4]);
+        P('pemuda', 9, cheer(7, { L: 'phone', R: nb ? 'thumb' : 'hang', expr: 'smile', facing: f < S.a + 60 ? 1 : -1, look: -0.3, ...walking(S.a, 60) }), walkIn(ZG + 5.6, ZG + 9.2, 0.2, S.a, 60));
       } else if (S.board) { // depan layar gedung: kurir mengantar paket
-        A(u < 0.75 ? { R: 'point', L: 'hip', expr: 'yakin', facing: -1, look: -0.4 } : { R: 'thumb', expr: 'grin', facing: 0 }, [ZG - 13.4, 0, 3.4]);
-        P('kurir', 27, { R: 'lift', expr: 'smile', facing: 1, look: 0.3 }, [ZG - 14.6, 0, 2.0]);
-        P('ibu', 13, { L: 'phone', R: u > 0.6 ? 'thumb' : 'hang', expr: u > 0.6 ? 'grin' : 'smile', facing: -1 }, [ZG - 14.0, 0, 0.6]);
-      } else if (TEMA === 'bank') { // aula kantor cabang: petugas di loket, nasabah antre, Alvino menunjuk lalu mengacungkan jempol
-        P('petugas', 25, { R: u > 0.4 ? 'wave' : 'hang', wv: q(f * 0.3, 1), expr: 'smile', facing: 0 }, [ZG + 0.0, 0.75, -3.3], { ground: 0.75 }); // di tengah jendela loket, berdiri di panggung loket agar terlihat di atas meja
-        P('petugas2', 26, { expr: 'smile', facing: 0, look: 0.2 }, [ZG + 4.33, 0.75, -3.3], { ground: 0.75 });
-        P('ibu', 13, { expr: 'smile', facing: 0, look: -0.2 }, [ZG - 0.5, 0, -1.7]);
-        P('bapak', 4, { L: 'hip', expr: 'smile', facing: -1 }, [ZG - 2.8, 0, 0.6]);
-        P('pemuda', 9, { L: 'phone', expr: u > 0.6 ? 'grin' : 'squint', facing: 1, look: 0.4 }, [ZG + 6.2, 0, 1.8]);
-        A(u < 0.72 ? { R: 'point', L: 'hip', expr: 'yakin', facing: -1, look: -0.4 } : { R: 'thumb', expr: 'grin', facing: 1, look: 0.3 }, [ZG + 1.8, 0, 3.4]);
-      } else { // jalan kota: pengemudi ojek di motor, kurir paket, warga memegang ponsel
-        P('pemuda', 9, { L: 'phone', R: u > 0.5 ? 'thumb' : 'hang', expr: 'grin', facing: 1, look: 0.3 }, [ZG - 1.4, 0, 5.0]);
-        P('kurir', 27, { R: 'lift', expr: 'smile', facing: -1 }, [ZG + 2.9, 0, 3.6]);
-        P('anakSMA', 14, { L: 'phone', expr: u > 0.5 ? 'laugh' : 'smile', facing: 0, ...(u > 0.5 ? laughO(f, 5) : {}) }, [ZG + 0.3, 0, 3.3]);
-        P('ibu', 13, { L: 'phone', expr: 'smile', facing: 1 }, [ZG + 4.4, 0, 2.8]);
-        A(u < 0.72 ? { R: 'point', L: 'hip', expr: 'yakin', facing: -1, look: -0.4 } : { R: 'thumb', expr: 'grin', facing: 1, look: 0.3 }, [ZG + 1.4, 0, 5.6]);
+        A(AL, [ZG - 13.4, 0, 3.4]);
+        P('kurir', 27, cheer(3, { R: 'lift', expr: 'smile', facing: 1, look: 0.3, ...walking(S.a, 70) }), walkIn(ZG - 18.5, ZG - 14.6, 2.0, S.a, 70));
+        P('ibu', 13, cheer(8, { L: 'phone', R: nb ? 'thumb' : 'hang', expr: 'smile', facing: -1 }), [ZG - 14.0, 0, 0.6]);
+      } else if (TEMA === 'bank') { // aula kantor cabang: nomor antrean berganti tiap ketukan, petugas memanggil
+        P('petugas', 25, { R: near ? 'wave' : 'hang', wv: q(f * 0.4, 1), expr: happy ? 'laugh' : 'smile', facing: 0, ...(happy ? laughO(f, 4) : {}) }, [ZG + 0.0, 0.75, -3.3], { ground: 0.75 });
+        P('petugas2', 26, { R: happy ? 'thumb' : 'hang', expr: happy ? 'grin' : 'smile', facing: 0, look: 0.2 }, [ZG + 4.33, 0.75, -3.3], { ground: 0.75 });
+        P('ibu', 13, cheer(1, { expr: 'smile', facing: 0, look: -0.2 }), [ZG - 0.5, 0, -1.7]);
+        P('bapak', 4, cheer(5, { L: 'hip', expr: 'smile', facing: -1 }), [ZG - 2.8, 0, 0.6]);
+        P('pemuda', 9, cheer(7, { L: 'phone', expr: nb ? 'grin' : 'squint', facing: 1, look: 0.4 }), [ZG + 6.2, 0, 1.8]);
+        A(AL, [ZG + 1.8, 0, 3.4]);
+      } else { // jalan kota: ikon aplikasi meletup di papan layar, kurir melintas, warga memegang ponsel
+        P('pemuda', 9, cheer(1, { L: 'phone', R: nb ? 'thumb' : 'hang', expr: 'grin', facing: 1, look: 0.3 }), [ZG - 1.4, 0, 5.0]);
+        P('kurir', 27, cheer(4, { R: 'lift', expr: 'smile', facing: -1 }), [ZG + 2.9, 0, 3.6]);
+        P('anakSMA', 14, cheer(5, { L: 'phone', expr: nb ? 'grin' : 'smile', facing: 0 }), [ZG + 0.3, 0, 3.3]);
+        P('ibu', 13, cheer(8, { L: 'phone', expr: 'smile', facing: 1 }), [ZG + 4.4, 0, 2.8]);
+        A(AL, [ZG + 1.4, 0, 5.6]);
       }
       break;
+    }
     case 'ekspor':
       A(u < 0.5 ? { R: 'wave', wv: q(f * 0.4, 1), expr: 'grin', facing: -1 } : { L: 'up', R: 'point', expr: 'shock', facing: -1, look: -0.3 }, [ZC + 6.0, QUAY, -4.2]);
       P('workA', 21, { R: 'wave', wv: q(f * 0.35, 1), expr: 'grin', facing: -1 }, [ZC - 0.2, QUAY, -8.0]);
@@ -268,12 +287,22 @@ const grow = (p, t) => { // tiga gedung tumbuh + panah naik (ilustrasi, tanpa an
 
 export const fxAt = (f, T) => {
   const S = shotAt(f), out = [], u = (f - S.a) / Math.max(1, S.b - S.a);
-  if (S.kind === 'sejarah' || S.kind === 'hook' || S.kind === 'penutup' || S.kind === 'ekspor') {
-    const t = q((f % 300) / 300, 3), base = S.kind === 'penutup' ? (MAKAN ? [ZE - 6, 7, -8] : [ZA - 8, 14, -6]) : S.kind === 'ekspor' ? [ZC - 6, 14, -30] : [ZA - 8, 14, -6];
+  const outdoor = S.kind === 'tambang' || (S.kind === 'layanan' && TEMA !== 'bank');
+  if (S.kind === 'sejarah' || S.kind === 'hook' || S.kind === 'penutup' || S.kind === 'ekspor' || outdoor) {
+    const t = q((f % 300) / 300, 3), base = S.kind === 'penutup' ? (MAKAN ? [ZE - 6, 7, -8] : [ZA - 8, 14, -6]) : S.kind === 'ekspor' ? [ZC - 6, 14, -30]
+      : S.kind === 'tambang' ? (S.board ? [ZF - 30, 13, -14] : [ZF - 8, 13, -10]) : S.kind === 'layanan' ? (S.board ? [ZG - 22, 14, -16] : [ZG - 8, 15, -10]) : [ZA - 8, 14, -6];
     out.push(FX('birds' + t, (p) => birds(p, t), [base[0] + t * 14, base[1] + t * 2, base[2]], 3.2));
   }
   if (S.kind === 'hook') { const f0 = Math.round(S.a + 0.78 * (S.b - S.a)); if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('bh' + t, (p) => T.fxBurst(p, t, '#ffe27a', 12, 60, 280), [ZA, SY - 2.8, SZ + 0.4], 3.2)); } }
   if (S.kind === 'produk') beats(S).forEach((f0, k) => { if (f >= f0 && f < f0 + 15) { const t = q((f - f0) / 15, 2), x = [-2.2, 0, 2.25][k]; out.push(FX('pk' + k + t, (p) => T.fxBurst(p, t, '#ffe27a', 10, 40, 230), [ZB + x, 1.25, -1.2], 0.55)); } });
+  if (S.kind === 'tambang' || S.kind === 'layanan') { // letupan di tiap ketukan adegan khas (kata papan / bongkar batu bara / antrean / ikon aplikasi)
+    const BX = { tambang: [ZF - 22, 4.9, -8.1], layanan: TEMA === 'bank' ? [ZG + 7.4, 4.3, -5.4] : [ZG - 15, 6.5, -11.8] }[S.kind];
+    const spots = S.board ? khasBeats(S).map(() => [BX, 2.4]) : S.kind === 'tambang' ? [[[ZF + 1.6, 3.8, -6.0], 3.2], [[ZF - 9, 3.4, -6.4], 3.2], [[ZF + 2.4, 2.4, 4.6], 1.6]]
+      : TEMA === 'bank' ? [[[ZG, 4.4, -5.5], 2.4], [[ZG, 4.4, -5.5], 2.4], [[ZG + 1.4, 2.4, 2.6], 1.6]] : [[[ZG, 9.6, -7.0], 4.5], [[ZG, 7.4, -7.0], 4.5], [[ZG + 1.2, 2.4, 4.2], 1.6]];
+    const cols = ['#ffe27a', '#9fd36a', '#7ad0ff', '#ff9a7a', '#ffe27a', '#c8a2ff'];
+    khasBeats(S).forEach((f0, k) => { if (f >= f0 && f < f0 + 16 && spots[k]) { const t = q((f - f0) / 16, 2), [pos, sc] = spots[k];
+      out.push(FX('kb' + k + t, (p) => T.fxBurst(p, t, cols[k % cols.length], 12, 50, 260), pos, sc)); } });
+  }
   if (S.kind === 'tambang' && !S.board) { // debu di belakang roda truk yang melintas
     const hx = ZF + 12 - Math.min(45, (f - S.a) * 0.22) + 3.2; if (hx > ZF - 25)
     for (let i = 0; i < 3; i++) { const t = ((f + i * 9) % 27) / 27;

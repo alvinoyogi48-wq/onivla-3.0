@@ -62,12 +62,17 @@ export function build(ctx) {
   const glassTex = (base, pane, rx, ry) => { const t = canvasTex(256, 256); t.g.fillStyle = base; t.g.fillRect(0, 0, 256, 256); t.g.fillStyle = pane; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) t.g.fillRect(i * 64 + 5, j * 64 + 5, 54, 54);
     t.t.wrapS = t.t.wrapT = THREE.RepeatWrapping; t.t.repeat.set(rx, ry); t.t.needsUpdate = true; return flat(t.t); };
   // teks layar dari naskah (maks. 5 kata) dibungkus sampai 3 baris, kuning di atas biru gelap
-  function bigText(g, text, cy = 470) {
+  function bigText(g, text, cy = 470, shown = 1e9) {
     const words = String(text || '').toUpperCase().split(/\s+/).filter(Boolean), rows = []; let fs = 150;
     const wrap = () => { rows.length = 0; let cur = ''; g.font = `900 ${fs}px "DejaVu Sans", Arial, sans-serif`; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > 1420 && cur) { rows.push(cur); cur = w; } else cur = t; } if (cur) rows.push(cur); };
     wrap(); while ((rows.length > 3 || rows.some((r) => g.measureText(r).width > 1440)) && fs > 60) { fs -= 8; wrap(); }
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    const y0 = cy - (rows.length - 1) * fs * 0.6; rows.forEach((r, i) => { g.fillStyle = '#ffd640'; g.fillText(r, 800, y0 + i * fs * 1.2); });
+    const y0 = cy - (rows.length - 1) * fs * 0.6;
+    if (shown >= words.length) { rows.forEach((r, i) => { g.fillStyle = '#ffd640'; g.fillText(r, 800, y0 + i * fs * 1.2); }); return; }
+    // tampil kata per kata di posisi akhirnya (tata letak tidak bergeser); kata terbaru putih sebentar
+    let k = 0; g.textAlign = 'left'; const sp = g.measureText(' ').width;
+    rows.forEach((r, i) => { let x = 800 - g.measureText(r).width / 2;
+      for (const w of r.split(' ')) { if (k < shown) { g.fillStyle = k === shown - 1 ? '#ffffff' : '#ffd640'; g.fillText(w, x, y0 + i * fs * 1.2); } x += g.measureText(w).width + sp; k++; } });
   }
   // papan teks di lokasi khas (adegan kedua tambang/layanan): nama perusahaan di atas, teks layar naskah di tengah
   let boardDraw = null;
@@ -75,11 +80,11 @@ export function build(ctx) {
     const t = canvasTex(1600, 900), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; world.add(g);
     add(tbox(w + 0.5, h + 0.5, 0.3, 1), C(frame), 0, 0, -0.18, g);
     add(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t.t, toneMapped: false }), 0, 0, 0, g, { cast: false });
-    let key = null; boardDraw = (text) => { if (text === key) return; key = text; const c = t.g;
+    let key = null; boardDraw = (b) => { const text = b.text || '', k0 = text + ':' + b.n; if (k0 === key) return; key = k0; const c = t.g;
       c.fillStyle = '#0d1b2e'; c.fillRect(0, 0, 1600, 900); c.fillStyle = '#16304f'; c.fillRect(0, 0, 1600, 150);
       c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle'; const head = String(JOB.company.name || '').toUpperCase(); let hs = 72;
       c.font = `700 ${hs}px "DejaVu Sans", Arial, sans-serif`; while (c.measureText(head).width > 1500 && hs > 34) { hs -= 4; c.font = `700 ${hs}px "DejaVu Sans", Arial, sans-serif`; } c.fillText(head, 800, 78);
-      bigText(c, text, 520); t.t.needsUpdate = true; };
+      bigText(c, text, 520, b.n ?? 1e9); t.t.needsUpdate = true; };
     return g; };
 
   // ======================= A: jalan Jakarta 1990 / gedung pembuka per tema =======================
@@ -425,12 +430,13 @@ export function build(ctx) {
       drawSign({ v: s.v, glow: s.glow }); signG.scale.y = Math.max(0.02, Math.abs(Math.cos(Math.PI * (s.flip || 0))));
       drawScreen(W.screen || { mode: 'text', text: '', lit: 0, tick: 0 });
       ship.position.z = -30 - (W.ship || 0); ship.rotation.x = 0.008 * Math.sin(f * 0.05);
-      cars[0].position.z = 14 - (W.car || 0); cars[1].position.z = 26 + (W.car || 0) * 0.8;
+      // mobil pertama datang lalu parkir di jalan (tidak menembus gerbang/gedung), mobil kedua menjauh; tanpa lompatan posisi
+      cars[0].position.z = 14 + Math.max(0, 30 - f * 0.08); cars[1].position.z = 26 + f * 0.064;
       if (exUpper) exUpper.rotation.y = W.dig || 0;
       if (hauler) hauler.position.x = ZF + 12 - (W.haul || 0);
       if (queueDraw) queueDraw(W.queue || 12);
       if (courier) { courier.position.x = ZG + 26 - (W.ride || 0); }
-      if (boardDraw) boardDraw(W.board || '');
+      if (boardDraw) boardDraw(W.board || { text: '' });
     },
   };
 }

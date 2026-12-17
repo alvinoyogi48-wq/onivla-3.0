@@ -42,13 +42,13 @@ def shaker(): n = int(0.07 * SR); t = np.arange(n) / SR; return hp(noise(0.07) *
 
 # ---------------- musik per tema ----------------
 # pangan/kota: pentatonik mayor ceria (talempong + kendang), perilaku lama.
-# tambang: lebih lambat dan berat, pentatonik minor, bedug rendah. bank: tenang dan rapi, petikan seperti piano.
+# tambang: pentatonik mayor dengan bedug rendah dan bas lebih dalam (tetap ceria). bank: tenang dan rapi, petikan seperti piano.
 # digital: lebih cepat, hi-hat rapat dan arpeggio petik.
 TEMA = JOB.get("tema", "pangan")
 STYLE = {
     "pangan": dict(bpm=112, scale=[62, 64, 66, 69, 71, 74, 76, 78], bass=[50, 50, 47, 45], pad=(50, 57, 62, 66), lead="gong", drum=1.0, hat=2, boom=0),
-    "tambang": dict(bpm=96, scale=[62, 65, 67, 69, 72, 74, 77, 79], bass=[38, 38, 41, 36], pad=(38, 45, 50, 53), lead="gong", drum=1.15, hat=1, boom=1),
-    "bank": dict(bpm=100, scale=[62, 64, 66, 67, 69, 71, 73, 74], bass=[50, 47, 43, 45], pad=(43, 50, 55, 59), lead="pluck", drum=0.45, hat=2, boom=0),
+    "tambang": dict(bpm=110, scale=[62, 64, 66, 69, 71, 74, 76, 78], bass=[38, 38, 41, 36], pad=(38, 45, 50, 53), lead="gong", drum=1.15, hat=1, boom=1),
+    "bank": dict(bpm=108, scale=[62, 64, 66, 67, 69, 71, 73, 74], bass=[50, 47, 43, 45], pad=(43, 50, 55, 59), lead="pluck", drum=0.45, hat=2, boom=0),
     "digital": dict(bpm=124, scale=[64, 66, 68, 71, 73, 76, 78, 80], bass=[52, 52, 49, 47], pad=(52, 59, 64, 68), lead="pluck", drum=0.8, hat=4, boom=0),
 }.get(TEMA if TEMA in ("tambang", "bank", "digital") else "pangan")
 def boom():  # bedug rendah untuk tema tambang
@@ -138,12 +138,17 @@ for i, sg in enumerate(SEGS):
         if sg.get("grow"):
             for u in (0.2, 0.3, 0.4): place(sfx, pop(), F(a + u * L), 0.6)
             place(sfx, chime_up(), F(a + 0.56 * L), 0.5)
-    if k == "tambang":
-        for j in range(3): place(sfx, tick(), F(a + 0.3 * L) + j * 0.5, 0.45)
-        place(sfx, ding(784), F(a + 0.6 * L), 0.4)
-    if k == "layanan":
-        place(sfx, ding(1318), F(a + 0.25 * L), 0.55); place(sfx, ding(1046), F(a + 0.25 * L) + 0.35, 0.55)
-        place(sfx, pop(), F(a + 0.6 * L), 0.5)
+    if k in ("tambang", "layanan"):  # ketukan selaras dengan web/story.js (khasBeats/revealU)
+        if sg.get("board"):  # kata papan muncul satu per satu (saat diucapkan): pop + ding naik
+            n = min(6, len(str(sg.get("text", "")).split()))
+            us = sg.get("reveal") or [0.15 + j * min(0.1, 0.45 / max(1, n)) for j in range(n)]
+            for j, u in enumerate(us): place(sfx, pop(), F(a + u * L), 0.7); place(sfx, ding(1046 * 2 ** (j * 2 / 12)), F(a + u * L), 0.35)
+            place(sfx, chime_up(), F(a + 0.82 * L), 0.45)
+        else:
+            for j, u in enumerate(sg.get("keys") or (0.3, 0.55, 0.8)):
+                place(sfx, pop(), F(a + u * L), 0.8); place(sfx, ding((784 if k == "tambang" else 1046) * 2 ** (j * 4 / 12)), F(a + u * L), 0.45)
+            if k == "tambang": place(sfx, sting(), F(a + 0.3 * L), 0.25)  # dentum batu bara dibongkar
+            place(sfx, boing(), F(a + 0.82 * L), 0.5)
     if k == "penutup": place(sfx, sting(), MUSIC_END, 0.5)
 
 def save(name, x):
