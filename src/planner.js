@@ -379,6 +379,7 @@ export async function plannerAdmin(request, env, path) {
       const st = await readSettings(env);
       if (typeof b.auto_research === "boolean") st.auto_research = b.auto_research;
       if (typeof b.auto_scripts === "boolean") st.auto_scripts = b.auto_scripts;
+      if ([1, 2, 3].includes(Number(b.scripts_daily))) st.scripts_daily = Number(b.scripts_daily);
       if (typeof b.auto_publish === "boolean") st.auto_publish = b.auto_publish;
       if (typeof b.auto_articles === "boolean") st.auto_articles = b.auto_articles;
       if ([1, 2, 3].includes(Number(b.research_daily))) st.research_daily = Number(b.research_daily);

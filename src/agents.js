@@ -12,6 +12,14 @@ import { readSource, htmlToText } from "./sources.js";
 export { htmlToText };
 
 const MAX_URLS = 3;
+/** Buang kata/huruf nyasar di depan nama ("E Alamtri …", "Emiten PT Aneka Tambang …"): nama dimulai dari "PT" atau kata pertama nama yang diminta. */
+export function cleanName(got, asked) {
+  const w = String(got || "").split(/\s+/).filter(Boolean), first = tokens(asked)[0];
+  if (!w.length || !first) return String(got || "");
+  const at = w.findIndex((x) => tokens(x)[0] === first);
+  if (at <= 0) return w.join(" ");
+  return (/^PT$/i.test(w[at - 1]) ? w.slice(at - 1) : w.slice(at)).join(" ").replace(/^pt\b/i, "PT");
+}
 const fixBrand = (s) => String(s || "").replace(/\bonivla\b/gi, "OnivLa");
 
 const PROFILE_FIELDS = ["name", "category", "description", "year", "founder", "country", "founded_city", "headquarters", "website", "products",
@@ -21,11 +29,11 @@ const RESEARCH_SYSTEM = `Kamu periset redaksi OnivLa, ensiklopedia perusahaan In
 ATURAN WAJIB:
 1. Gunakan HANYA informasi yang tertulis di SUMBER. Jangan memakai pengetahuanmu sendiri. Jika tidak ada di SUMBER, isi "" (string kosong).
 2. Jangan mengarang angka, tahun, nama orang, atau klaim. Bukan saran investasi.
-3. Kolom: name (nama resmi lengkap, mis. "PT ... Tbk"), category (industri singkat, mis. "Perbankan"), description (1-2 kalimat ringkas),
+3. Kolom: name (nama resmi lengkap, mis. "PT ... Tbk"), category (industri singkat, mis. "Perbankan"), description (2 kalimat ringkas, 120-250 huruf: apa usahanya dan seberapa besar/dikenal menurut sumber),
    year (tahun berdiri, 4 digit), founder, country, founded_city, headquarters, website (URL https situs resmi), products (dipisah koma),
    business_model (1-2 kalimat: cara perusahaan menghasilkan uang), story (2 paragraf dipisah baris kosong), key_facts (3-6 fakta, satu per baris, tanpa tanda "-"),
    ticker (kode saham BEI 4 huruf bila tercatat), sector (sektor IDX-IC, salah satu: ${SECTORS.map((s) => s.slug).join(", ")}; isi HANYA bila sumber jelas menyebut sektornya, jika ragu ""), parent (induk usaha), brands (merek milik perusahaan, dipisah koma; jangan mengulang isi products).
-Tulis bentuk badan usaha tanpa titik: "PT", bukan "P.T.".
+Tulis bentuk badan usaha tanpa titik: "PT", bukan "P.T.". Kolom name HANYA nama perusahaan: tanpa kata seperti "Emiten", "Profil", "Perusahaan", atau huruf lepas di depannya.
 Jawab HANYA dengan JSON berisi kolom-kolom di atas.`;
 
 /**
@@ -55,12 +63,14 @@ export async function researchCompany(env, { name, urls, preread = [] }, cols) {
   const legal = (x) => String(x || "").replace(/\bP\.\s?T\.?(?=\s)/g, "PT").replace(/\bTbk\./g, "Tbk").replace(/\s+/g, " ").trim()
     .replace(/^[^\p{L}\p{N}]+/u, "").replace(/[\s:;,\-–—]+$/u, "").trim();
   // Nama yang diminta (antrean/form) diutamakan; AI kadang menambah kata ("Eksisting PT …").
-  const asked = legal(want), got = legal(v.name);
+  const asked = legal(want), got = cleanName(legal(v.name), asked);
   v.name = /^PT\s|\bTbk$/.test(asked) || !got || !tokens(got).some((t) => tokens(asked).includes(t)) ? asked : got;
   v.parent = legal(v.parent);
   if (v.description) v.description = v.description[0].toUpperCase() + v.description.slice(1);
   if (v.brands && v.products && v.brands.toLowerCase() === v.products.toLowerCase()) v.products = "";
   v.ticker = /^[A-Z]{4}$/.test(v.ticker.toUpperCase().replace(/\.JK$/, "")) ? v.ticker.toUpperCase().replace(/\.JK$/, "") : "";
+  // Kode saham hanya dipakai bila tertulis di sumber (AI kadang menebak kode milik emiten lain).
+  if (v.ticker && !new RegExp(`\\b${v.ticker}\\b`).test(read.map((x) => x.text).join("\n"))) v.ticker = "";
   v.sector = SECTORS.some((s) => s.slug === v.sector.toLowerCase()) ? v.sector.toLowerCase() : "";
   v.website = /^https:\/\//.test(v.website) ? v.website : "";
   v.year = /^\d{4}$/.test(v.year) ? v.year : "";
@@ -75,6 +85,11 @@ export async function researchCompany(env, { name, urls, preread = [] }, cols) {
   ].filter(Boolean);
   while (facts.length < 3 && extra.length) facts.push(extra.shift());
   v.key_facts = facts.slice(0, 6).join("\n");
+  // Ringkasan terlalu pendek → tambah kalimat pertama kisah (sudah dari sumber, tanpa klaim baru).
+  if (v.description.length < 100 && v.story) {
+    const first = (v.story.split(/\n\s*\n/)[0].match(/[^.!?]+[.!?]/) || [""])[0].trim();
+    if (first && !v.description.includes(first)) v.description = `${v.description.replace(/\s*$/, "")}${/[.!?]$/.test(v.description) ? "" : "."} ${first}`.trim();
+  }
   if (!v.category) v.category = "Lainnya";
   if (!v.description) throw Object.assign(new Error("Sumber tidak cukup untuk menulis deskripsi perusahaan; tambahkan tautan lain"), { status: 422, failed });
 

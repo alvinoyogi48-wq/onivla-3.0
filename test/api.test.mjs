@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.10"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.11"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1389,7 +1389,7 @@ test("Ide ramai & melonjak: pantauan Wikipedia bertahap tiap jam (lanjut dari po
   } finally { globalThis.fetch = realFetch; }
 });
 
-test("Bagong otomatis: 2 naskah tiap Senin (ide berprofil dulu, lalu profil terbit tanpa video); bisa dimatikan", async () => {
+test("Bagong otomatis: naskah tiap hari 08.17 WIB (ide berprofil dulu, lalu profil terbit tanpa video); jumlah per hari; bisa dimatikan", async () => {
   const worker = (await import("../worker.js")).default;
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (u) => { if (String(u).startsWith("https://www.youtube.com/")) return new Response("<feed></feed>"); return Response.json({ query: { pages: [] } }); };
@@ -1411,6 +1411,7 @@ test("Bagong otomatis: 2 naskah tiap Senin (ide berprofil dulu, lalu profil terb
     for (let i = 0; i < 30; i++) items[`Kecil ${i}`] = { d7: 1, d30: 5, base: 1, at: "2026-12-20" };
     await env.MEDIA.put("_system/wiki-listed.json", JSON.stringify({ category: "K", items }));
 
+    assert.equal((await post(env, "/api/admin/kantor/settings", { scripts_daily: 2 })).status, 200);
     const jobs = []; await worker.scheduled({ scheduledTime: Date.parse("2026-12-21T01:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs[0];
     assert.deepEqual(written, ["PT Sumber Alfaria Trijaya Tbk", "Jardine Cycle & Carriage Limited"], "ide yang profilnya terbit; Astra sudah punya video");
     let k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
@@ -1422,6 +1423,13 @@ test("Bagong otomatis: 2 naskah tiap Senin (ide berprofil dulu, lalu profil terb
     // tombol manual: tidak menulis ulang perusahaan yang sudah punya naskah
     const r = (await j(await post(env, "/api/admin/kantor/auto-scripts", {}))).data;
     assert.deepEqual(r.map((x) => [x.company, x.why]), [["PT Bank Central Asia Tbk", "profil tanpa video"]], "cadangan: profil terbit tanpa video & naskah");
+    // hari biasa (Selasa) juga menulis; jam lain tidak
+    await post(env, "/api/admin/kantor/settings", { scripts_daily: 1 });
+    await post(env, "/api/admin/companies", { id: "gojek", name: "PT GoTo Gojek Tokopedia Tbk", category: "X", description: "d", sources: SRC, status: "published" });
+    await worker.scheduled({ scheduledTime: Date.parse("2026-12-22T05:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs.at(-1);
+    assert.ok(!written.includes("PT GoTo Gojek Tokopedia Tbk"), "bukan jam 08.17 WIB");
+    await worker.scheduled({ scheduledTime: Date.parse("2026-12-22T01:17:00Z") }, env, { waitUntil: (p) => jobs.push(p) }); await jobs.at(-1);
+    assert.equal(written.at(-1), "PT GoTo Gojek Tokopedia Tbk", "Selasa 08.17 WIB: 1 naskah");
     // dimatikan → cron tidak menulis
     await post(env, "/api/admin/kantor/settings", { auto_scripts: false });
     const n = written.length;
@@ -1738,4 +1746,27 @@ test("Video otomatis: adegan dipilih dari isi kalimat (pembuka, sejarah, produk,
   for (let i = 1; i < segs.length; i++) assert.equal(segs[i].a, segs[i - 1].b + 1);
   // tanpa kode saham: kalimat bursa jadi adegan info
   assert.equal(planSegments({ narration, lines, company: {} }, words, 900)[4].kind, "info");
+});
+
+test("Periset & Tedy: huruf nyasar di nama dibuang, kode saham harus ada di sumber", async () => {
+  const { cleanName } = await import("../src/agents.js");
+  const { formatIssues } = await import("../src/factcheck.js");
+  assert.equal(cleanName("E Alamtri Resources Indonesia Tbk", "Alamtri Resources Indonesia"), "Alamtri Resources Indonesia Tbk");
+  assert.equal(cleanName("Emiten PT Aneka Tambang Tbk", "Aneka Tambang"), "PT Aneka Tambang Tbk");
+  assert.equal(cleanName("PT Bank Central Asia Tbk", "Bank Central Asia"), "PT Bank Central Asia Tbk");
+  const base = { category: "X", description: "d".repeat(120), story: "s".repeat(320), sources: JSON.stringify([{ url: "https://a.test" }, { url: "https://b.test" }]) };
+  assert.ok(formatIssues("companies", { ...base, name: "E Alamtri Resources Indonesia Tbk" }).some((x) => /huruf lepas/.test(x)));
+  assert.ok(formatIssues("companies", { ...base, name: "Emiten PT Aneka Tambang Tbk" }).some((x) => /bukan bagian nama/.test(x)));
+  assert.deepEqual(formatIssues("companies", { ...base, name: "PT Aneka Tambang Tbk" }), []);
+
+  // Periset: kode saham yang tidak tertulis di sumber dikosongkan; ringkasan pendek dilengkapi dari kisah
+  const AI = { run: async () => ({ response: { name: "E Alamtri Resources Indonesia Tbk", category: "Pertambangan", description: "Perusahaan energi.", ticker: "ALMI",
+    story: "Alamtri didirikan sebagai perusahaan batu bara besar di Kalimantan.\n\nKemudian tumbuh.", key_facts: "Fakta satu\nFakta dua\nFakta tiga" } }) };
+  const env = createEnv({ AI });
+  const { researchCompany } = await import("../src/agents.js");
+  const r = await researchCompany(env, { name: "Alamtri Resources Indonesia", preread: [{ url: "https://id.wikipedia.org/wiki/Alamtri", title: "Alamtri", text: "Alamtri Resources Indonesia adalah perusahaan batu bara. ".repeat(10) }] }, null);
+  const row = await env.DB.prepare("SELECT name, ticker, description FROM companies WHERE id=?").bind(r.id).first();
+  assert.equal(row.name, "Alamtri Resources Indonesia Tbk");
+  assert.ok(!row.ticker, "ALMI tidak ada di sumber");
+  assert.match(row.description, /Perusahaan energi\. Alamtri didirikan sebagai perusahaan batu bara besar di Kalimantan\./);
 });

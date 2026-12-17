@@ -39,7 +39,7 @@ import { queueEdit, runResearchQueue } from "./src/agents.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.10";
+const VERSION = "4.0.11";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -536,9 +536,11 @@ export default {
         try { await buildReport(env, { trigger: "cron" }); } catch (e) { console.error("laporan mingguan", e); }
         try { await buildIdeas(env, { trigger: "cron", now: at }); } catch (e) { console.error("ide konten", e); }
         try { await autoQueue(env, { now: at }); } catch (e) { console.error("antrean otomatis", e); }
-        try { await autoScripts(env, { now: at }); } catch (e) { console.error("naskah otomatis", e); }
-        if (waConfigured(env)) { try { await sendWeeklyWhatsApp(env, { trigger: "cron", now: at }); } catch (e) { console.error("whatsapp", e && e.message); } }
       }
+      // Bagong: tiap hari 08.17 WIB menulis naskah video (+ audio ElevenLabs) dari profil terbit tanpa video.
+      // Senin: setelah ide mingguan disusun di atas. Naskah lolos masa tinjau 24 jam → video otomatis keesokan harinya.
+      if (new Date(at).getUTCHours() === 1) { try { await autoScripts(env, { now: at, max: Math.max(1, Math.min(3, Number(st.scripts_daily) || 1)) }); } catch (e) { console.error("naskah otomatis", e); } }
+      if (isWeeklySlot(at) && waConfigured(env)) { try { await sendWeeklyWhatsApp(env, { trigger: "cron", now: at }); } catch (e) { console.error("whatsapp", e && e.message); } }
       // Cadangan database D1 → R2: tiap tanggal 1, 09.17 WIB.
       if (isMonthlySlot(at)) { try { await backupDatabase(env, { trigger: "cron", now: at }); } catch (e) { console.error("cadangan", e); } }
       // Periset: tiap hari 09.17 WIB, research_daily nama (bawaan 2). Antrean kurang → Giman mengisi ulang dulu.

@@ -25,7 +25,8 @@ export function formatIssues(type, row) {
     const name = String(row.name || "");
     if (/^\s*P\.\s*T\.?\s/i.test(name) || /\bP\.T\.?\s/.test(name)) out.push("Nama memakai \"P.T.\"; tulis \"PT\".");
     if (/^[^\p{L}\p{N}]/u.test(name)) out.push("Nama diawali tanda baca.");
-    if (/\b(eksisting|existing|draft|untitled)\b/i.test(name)) out.push("Nama mengandung kata yang bukan bagian nama perusahaan.");
+    if (/\b(eksisting|existing|draft|untitled|emiten|profil)\b/i.test(name)) out.push("Nama mengandung kata yang bukan bagian nama perusahaan.");
+    if (/^(?!PT\b)\p{L}\s/u.test(name)) out.push("Nama diawali huruf lepas (mis. \"E Alamtri\"); periksa nama resminya.");
     if (/\s{2,}/.test(name)) out.push("Nama berisi spasi ganda.");
     if (src.length < 2) out.push(`Hanya ${src.length} sumber; usahakan minimal 2 sumber berbeda.`);
     if (cleanText(row.description, 3000).length < 100) out.push("Ringkasan terlalu pendek (kurang dari 100 huruf).");
@@ -81,6 +82,10 @@ Jawab JSON {"issues":[{"claim":"kutipan singkat dari DRAF","reason":"tidak ada d
     result = { verdict: issues.length || numbers.length ? "perlu dicek" : "lolos", issues, numbers };
   }
   result.format = formatIssues(type, row);
+  // Kode saham wajib tertulis di sumber (mencegah kode emiten lain, mis. ALMI untuk Alamtri).
+  const tk = String(row.ticker || "").toUpperCase().trim();
+  if (type === "companies" && tk && evidence.length && !new RegExp(`\\b${tk.replace(/[^A-Z0-9]/g, "")}\\b`).test(evidence.join("\n")))
+    result.format.push(`Kode saham ${tk} tidak ditemukan di sumber; periksa kode BEI yang benar.`);
   if (result.format.length && result.verdict === "lolos") result.verdict = "perlu dicek";
   const checks = await readChecks(env);
   checks[`${type}:${id}`] = { ...result, at: new Date().toISOString(), updated_at: row.updated_at || row.created_at || "", sources_read: read.length, failed };

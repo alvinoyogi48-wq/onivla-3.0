@@ -727,7 +727,10 @@
       h("summary", {}, h("b", { text: x.title }), h("span", { class: "muted small", text: ` · ${x.company.replace(/^PT\s+|\s+Tbk\.?$/g, "")} · ±${Math.round(x.words / 2.5)} dtk${x.audio ? " · 🔊" : ""}` })),
       scriptCard(x));
     box.replaceChildren(...[h("h3", { text: "Naskah Shorts / TikTok" }),
-      h("p", { class: "small " + (autoOn ? "ok-text" : "muted"), text: autoOn ? "✓ Otomatis tiap Senin: Bagong menulis 2 naskah + audio." : "Naskah otomatis mati." }),
+      h("p", { class: "small " + (autoOn ? "ok-text" : "muted"), text: autoOn ? `✓ Otomatis tiap hari 08.17 WIB: Bagong menulis ${Number(st.scripts_daily) || 1} naskah + audio dari profil terbit tanpa video. Setelah 24 jam masa tinjau, naskah jadi video otomatis.` : "Naskah otomatis mati." }),
+      autoOn ? h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Naskah per hari" }), h("p", { class: "muted small", text: "Sesuaikan dengan kuota ElevenLabs (±1.000 huruf per naskah) dan stok profil terbit." })),
+        h("div", { class: "acts" }, ...[1, 2, 3].map((n) => h("button", { class: n === (Number(st.scripts_daily) || 1) ? "btn sm" : "btn ghost sm", type: "button", text: String(n), "aria-pressed": String(n === (Number(st.scripts_daily) || 1)), onclick: async (e) => {
+          e.target.disabled = true; try { await api("/api/admin/kantor/settings", "POST", { scripts_daily: n }); toast(`Bagong menulis ${n} naskah per hari.`); renderKantor(); } catch (er) { toast(er.message); e.target.disabled = false; } } })))) : null,
       usable.length ? h("div", { class: "script-list" }, ...usable.map(item)) : h("p", { class: "muted small", text: "Belum ada naskah siap pakai." }),
       lastAuto, h("div", { class: "toolbar" }, autoRun), out,
       h("details", { class: "fold" }, h("summary", { text: "Tulis manual, audio ElevenLabs & pengaturan" }),
