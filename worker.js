@@ -38,9 +38,10 @@ import { siteOpsAdmin, backupDatabase, isMonthlySlot, serveGoogleVerification } 
 import { factCheck, factCheckPending } from "./src/factcheck.js";
 import { queueEdit, runResearchQueue } from "./src/agents.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
+import { kartuAdmin, autoCards } from "./src/kartu.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.29";
+const VERSION = "4.0.30";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -318,6 +319,7 @@ async function adminApi(request, env, url, path, method) {
   if (path === "/api/admin/kantor/whatsapp") return whatsappAdmin(request, env);
   if (path === "/api/admin/kantor/tts" || path === "/api/admin/kantor/audio") return ttsAdmin(request, env, path, url);
   if (path === "/api/admin/kantor/video" || path === "/api/admin/kantor/video/next" || path === "/api/admin/kantor/video/done") return videoAdmin(request, env, path, url);
+  if (path === "/api/admin/facebook/kartu") return kartuAdmin(request, env);
   if (path === "/api/admin/backup" || path === "/api/admin/backup/file" || path === "/api/admin/site") return siteOpsAdmin(request, env, path, url);
   if (["/api/admin/kantor/ideas", "/api/admin/kantor/idea", "/api/admin/kantor/script", "/api/admin/kantor/check-next", "/api/admin/kantor/settings", "/api/admin/kantor/auto-queue", "/api/admin/kantor/auto-scripts"].includes(path)) return plannerAdmin(request, env, path);
   if (path === "/api/admin/kantor/check" || path === "/api/admin/kantor/queue" || path === "/api/admin/kantor/research-next") {
@@ -566,6 +568,8 @@ export default {
       }
       // Bagong: tiap hari 10.17 WIB, 1 draft artikel dari profil terbit yang belum punya artikel.
       if (new Date(at).getUTCHours() === 3 && st.auto_articles !== false) { try { await autoArticles(env, { max: 1 }); } catch (e) { console.error("artikel otomatis", e); } }
+      // Petrok: tiap hari 13.17 WIB menyiapkan 1 kartu Facebook dari profil terbit (hanya antre; tayang setelah admin menekan Posting).
+      if (new Date(at).getUTCHours() === 6) { try { await autoCards(env, { now: at }); } catch (e) { console.error("kartu facebook", e); } }
       return r;
     })());
   },

@@ -489,8 +489,10 @@
     const tools = h("details", { class: "fold" }, h("summary", { text: "Laporan, aktivitas & alat manual" }), repBox, logBox, ...agentTools());
     const growBox = h("details", { class: "fold grow-fold" }, h("summary", { text: "Pertumbuhan otomatis" }));
     const vidBox = h("details", { class: "fold vid-fold" }, h("summary", { text: "Video otomatis YouTube" }));
-    view().replaceChildren(head, inBox, growBox, vidBox, ideaBox, scriptBox, qBox, roomFold, tools);
+    const fbBox = h("details", { class: "fold fb-fold" }, h("summary", { text: "Kartu berita Facebook" }));
+    view().replaceChildren(head, inBox, growBox, vidBox, fbBox, ideaBox, scriptBox, qBox, roomFold, tools);
     videoView(vidBox);
+    kartuView(fbBox);
     let d;
     try { d = (await api("/api/admin/kantor")).data; } catch (e) { inBox.replaceChildren(h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "err", text: e.message })); return; }
 
@@ -777,6 +779,52 @@
   // ---------- Video otomatis (render + unggah YouTube lewat GitHub Actions) ----------
   const VSTATE = { siap: ["published", "siap dirender"], tunggu: ["draft", "masa tinjau"], ditahan: ["archived", "ditahan"], "perlu-izin": ["archived", "perlu izin"],
     render: ["draft", "sedang dirender"], terunggah: ["published", "terunggah"], gagal: ["archived", "gagal"], tidak: ["archived", "belum bisa"] };
+  // Kartu berita Facebook: Petrok menyiapkan teks dari profil/artikel terbit, gambar digambar di sini, tayang hanya setelah tombol Posting.
+  const KSTATE = { antre: ["draft", "menunggu Anda"], gagal: ["archived", "gagal"], terposting: ["published", "terposting"] };
+  async function kartuView(box) {
+    const reload = () => { const open = box.open; box.replaceChildren(h("summary", { text: "Kartu berita Facebook" })); box.open = open; kartuView(box); };
+    let d; try { d = (await api("/api/admin/facebook/kartu")).data; } catch (e) { box.append(h("p", { class: "err", text: e.message })); return; }
+    const waiting = d.items.filter((x) => x.state !== "terposting");
+    box.querySelector("summary").textContent = `Kartu berita Facebook — ${waiting.length} menunggu`;
+    const sel = h("select", { "aria-label": "Perusahaan" }, h("option", { value: "", text: "Pilih profil perusahaan…" }), ...(d.companies || []).map((c) => h("option", { value: c.id, text: c.name })));
+    const make = h("button", { class: "btn sm", type: "button", text: "Buat kartu", onclick: async (e) => {
+      if (!sel.value) return toast("Pilih perusahaan dulu.");
+      busy(e.target, true); try { await api("/api/admin/facebook/kartu", "POST", { buat: { kind: "company", ref: sel.value } }); toast("Kartu disiapkan. Periksa sebelum posting."); reload(); } catch (er) { toast(er.message); busy(e.target, false, "Buat kartu"); } } });
+    box.append(
+      h("p", { class: "muted small", text: "Tiap hari 13.17 WIB Petrok menyiapkan 1 kartu dari profil yang sudah terbit. Teks hanya dari bahan OnivLa; angka yang tidak ada di bahan ditandai dan harus dibetulkan dulu. Kartu baru tayang di Halaman Facebook setelah Anda menekan Posting." }),
+      d.configured ? null : h("p", { class: "err", text: "Secret Cloudflare FB_PAGE_ID dan FB_PAGE_TOKEN belum dipasang, jadi tombol Posting belum bisa dipakai." }),
+      h("div", { class: "toolbar" }, sel, make));
+    for (const x of d.items) box.append(kartuCard(x, d, reload));
+    if (!d.items.length) box.append(h("p", { class: "muted small", text: "Belum ada kartu." }));
+  }
+  function kartuCard(x, d, reload) {
+    const K = window.OnivLaKartu, cv = h("canvas", { class: "kartu-cv", width: 1080, height: 1350, "aria-label": `Pratinjau kartu ${x.judul}` });
+    const it = { ...x }, done = x.state === "terposting";
+    const draw = () => K && K.draw(cv, it).catch((e) => console.warn(e));
+    const field = (k, label, rows) => { const el = h(rows > 1 ? "textarea" : "input", { rows: rows > 1 ? rows : null, disabled: done }); el.value = it[k] || ""; el.oninput = () => { it[k] = el.value; draw(); }; return h("label", { class: "kartu-f" }, h("span", { class: "small muted", text: label }), el); };
+    const warn = [x.unverified && x.unverified.length ? `Angka belum terverifikasi: ${x.unverified.join(", ")}` : "", x.long && x.long.length ? `Terlalu panjang: ${x.long.join(", ")}` : "", x.error ? `Galat terakhir: ${x.error}` : ""].filter(Boolean);
+    const send = (action, okMsg) => async (e) => {
+      const btn = e.target; btn.disabled = true;
+      try {
+        const body = { id: x.id, action, judul: it.judul, sub: it.sub, penjelas: it.penjelas, caption: it.caption };
+        if (action === "posting") { await draw(); body.image = K.toJpeg(cv); }
+        await api("/api/admin/facebook/kartu", "POST", body); toast(okMsg); reload();
+      } catch (er) { toast(er.message); btn.disabled = false; }
+    };
+    draw();
+    return h("div", { class: "panel kartu-item" },
+      h("p", {}, h("b", { text: x.company || x.judul }), " ", h("span", { class: "badge " + (KSTATE[x.state] || ["draft"])[0], text: (KSTATE[x.state] || [, x.state])[1] }),
+        done && x.post_id ? [" ", h("a", { href: `https://www.facebook.com/${x.post_id}`, target: "_blank", rel: "noopener", text: "Lihat di Facebook" })] : null),
+      warn.length ? h("p", { class: "err small", text: warn.join(" · ") }) : null,
+      h("div", { class: "kartu-grid" }, cv, h("div", {},
+        field("judul", "Judul (maks 26 huruf)", 1), field("sub", "Subjudul (maks 70)", 2), field("penjelas", "Penjelas (maks 160)", 3), field("caption", "Teks postingan (sumber, tautan OnivLa, dan tagar ditambahkan otomatis)", 5),
+        x.sumber ? h("p", { class: "muted small", text: `Sumber: ${x.sumber}` }) : null,
+        done ? null : h("div", { class: "acts" },
+          h("button", { class: "btn ghost sm", type: "button", text: "Simpan", onclick: send("simpan", "Kartu disimpan.") }),
+          h("button", { class: "btn sm", type: "button", text: "Posting ke Facebook", disabled: !d.configured, onclick: (e) => { if (confirm(`Posting kartu "${it.judul}" ke Halaman Facebook OnivLa sekarang? Langsung tayang publik.`)) send("posting", "Terposting di Facebook.")(e); } }),
+          h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(`Buang kartu "${it.judul}"?`)) send("buang", "Kartu dibuang.")(e); } })))));
+  }
+
   async function videoView(box) {
     let d; try { d = (await api("/api/admin/kantor/video")).data; } catch (e) { box.append(h("p", { class: "err", text: e.message })); return; }
     const st = d.settings || {}, on = !!st.auto_video;

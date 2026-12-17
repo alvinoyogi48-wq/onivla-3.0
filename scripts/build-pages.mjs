@@ -67,6 +67,7 @@ for (const p of PAGES) {
   const html = readFileSync(dest, "utf8")
     .replace(/href="\/assets\/admin\.css(?:\?v=[0-9a-f]+)?"/, () => `href="${asset("admin.css")}"`)
     .replace(/src="\/assets\/admin\.js(?:\?v=[0-9a-f]+)?"/, () => `src="${asset("admin.js")}"`)
+    .replace(/src="\/assets\/kartu\.js(?:\?v=[0-9a-f]+)?"/, () => `src="${asset("kartu.js")}"`)
     .replace(/href="\/assets\/office\.css(?:\?v=[0-9a-f]+)?"/, () => `href="${asset("office.css")}"`)
     .replace(/src="\/assets\/office\.js(?:\?v=[0-9a-f]+)?"/, () => `src="${asset("office.js")}"`);
   writeFileSync(dest, html);

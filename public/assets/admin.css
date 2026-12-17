@@ -240,3 +240,11 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 .stats-3 .stat{padding:12px 10px;min-width:0}.stats-3 .stat small{font-size:.62rem;overflow:hidden;text-overflow:ellipsis}
 .auto-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}.auto-line span{flex:1 1 200px}
 .sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;padding:0}
+
+/* Kartu berita Facebook */
+.kartu-grid{display:grid;grid-template-columns:minmax(0,360px) 1fr;gap:16px;align-items:start}
+.kartu-cv{width:100%;height:auto;border-radius:8px;display:block}
+.kartu-f{display:block;margin-bottom:8px}
+.kartu-f input,.kartu-f textarea{width:100%}
+.kartu-item{margin-top:12px}
+@media (max-width:700px){.kartu-grid{grid-template-columns:1fr}}

@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.29"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.30"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -2220,4 +2220,51 @@ test("Tipografi kinetik: angka dan nama penting tampil besar saat diucapkan, tid
     const k = readFileSync(join(dir, "o.ass"), "utf8").split("\n").filter((l) => l.startsWith("Dialogue: 1,")).map((l) => l.replace(/\{[^}]*\}/g, "").split(",,").pop());
     assert.deepEqual(k, ["2022", "62,88 JUTA TON"], "angka + satuan, maks. 2 per adegan, tidak di adegan papan (detik 10+)");
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("Kartu berita Facebook: teks dari bahan terbit, angka karangan diblokir, posting foto hanya lewat tombol admin", async () => {
+  const { temaKartu, postCaption, autoCards, KARTU_KEY } = await import("../src/kartu.js");
+  assert.deepEqual(["Pertambangan", "Bank", "Makanan & Minuman", "Teknologi", "Properti"].map(temaKartu), ["tambang", "bank", "pangan", "digital", "kota"]);
+  const AI = { run: async () => ({ response: { judul: "adaro kini alamtri onivla", sub: "Produsen batu bara terbesar kedua ganti nama tahun 2019", penjelas: "Produksi 62,88 juta ton pada 2022.", caption: "Adaro kini bernama Alamtri." } }) };
+  const env = createEnv({ AI, FB_PAGE_ID: "123", FB_PAGE_TOKEN: "tok" });
+  await post(env, "/api/admin/companies", { id: "alamtri", name: "PT Alamtri Resources Indonesia Tbk", category: "Pertambangan", ticker: "ADRO", description: "Produsen batu bara.", key_facts: "Produsen batu bara terbesar kedua di Indonesia. Produksi 62,88 juta ton pada 2022.", sources: [{ title: "Wiki", url: "https://id.wikipedia.org/wiki/Alamtri" }], status: "published" });
+  await post(env, "/api/admin/companies", { id: "draf", name: "PT Draf", category: "Bank", description: "d", sources: SRC, status: "draft" });
+  assert.equal((await post(env, "/api/admin/facebook/kartu", { buat: { kind: "company", ref: "draf" } })).status, 404, "hanya konten terbit");
+  const it = (await j(await post(env, "/api/admin/facebook/kartu", { buat: { kind: "company", ref: "alamtri" } }))).data.item;
+  assert.equal(it.judul, "ADARO KINI ALAMTRI OnivLa", "huruf besar tetap menulis OnivLa");
+  assert.deepEqual([it.tema, it.ticker, it.sumber, it.state], ["tambang", "ADRO", "Wikipedia", "antre"]);
+  assert.deepEqual(it.unverified, ["2019"], "tahun karangan ditandai");
+  assert.equal(it.material, undefined, "bahan tidak dikirim ke browser");
+  const list = (await j(await call(env, "/api/admin/facebook/kartu", { headers: bearer }))).data;
+  assert.equal(list.configured, true); assert.deepEqual(list.companies.map((c) => c.id), ["alamtri"]);
+  assert.equal((await call(createEnv(), "/api/admin/facebook/kartu")).status, 401);
+  const img = "data:image/jpeg;base64," + Buffer.alloc(6000, 1).toString("base64");
+  const r1 = await post(env, "/api/admin/facebook/kartu", { id: it.id, action: "posting", image: img });
+  assert.equal(r1.status, 422); assert.match((await j(r1)).error, /2019/);
+  const calls = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push({ url: String(url), body: init.body }); return new Response(JSON.stringify({ id: "9", post_id: "123_9" })); };
+  try {
+    const r2 = await post(env, "/api/admin/facebook/kartu", { id: it.id, action: "posting", judul: "Adaro kini Alamtri", sub: "Produsen batu bara terbesar kedua ganti nama", image: img });
+    assert.equal(r2.status, 200, JSON.stringify(await r2.clone().json()));
+    const done = (await j(r2)).data.item;
+    assert.deepEqual([done.state, done.post_id, done.judul], ["terposting", "123_9", "ADARO KINI ALAMTRI"]);
+    assert.equal(calls.length, 1); assert.equal(calls[0].url, "https://graph.facebook.com/v23.0/123/photos");
+    const cap = calls[0].body.get("caption");
+    assert.match(cap, /Sumber: https:\/\/id\.wikipedia\.org\/wiki\/Alamtri/); assert.match(cap, /onivla\.test\/companies\/alamtri/); assert.match(cap, /#OnivLa #BisnisIndonesia #ADRO/);
+    assert.equal(calls[0].body.get("source").type, "image/jpeg");
+    assert.equal((await post(env, "/api/admin/facebook/kartu", { id: it.id, action: "posting", image: img })).status, 409, "tidak terposting dua kali");
+  } finally { globalThis.fetch = realFetch; }
+  // tanpa secret Cloudflare: tidak bisa posting
+  const env2 = createEnv({ AI });
+  await post(env2, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Bank", description: "Bank swasta.", sources: SRC, status: "published" });
+  const k2 = (await autoCards(env2)); assert.equal(k2.ref, "bca", "cron memilih profil terbit tanpa kartu");
+  assert.equal(await autoCards(env2), null, "satu kartu per profil");
+  const r3 = await post(env2, "/api/admin/facebook/kartu", { id: k2.id, action: "posting", judul: "BCA", sub: "BANK SWASTA", penjelas: "Bank swasta.", caption: "Bank swasta.", image: img });
+  assert.equal(r3.status, 503);
+  assert.equal(JSON.parse(await new Response((await env2.MEDIA.get(KARTU_KEY)).body).text())[0].state, "antre");
+  assert.equal(postCaption({ caption: "x", sources: [], path: "/companies/a", ticker: "" }, "https://s"), "x\n\nSelengkapnya di OnivLa: https://s/companies/a\n\n#OnivLa #BisnisIndonesia");
+  const admin = readFileSync(join(ROOT, "public/assets/admin.js"), "utf8"), kartu = readFileSync(join(ROOT, "public/assets/kartu.js"), "utf8");
+  assert.match(admin, /Posting kartu .* ke Halaman Facebook OnivLa sekarang\?/, "posting butuh konfirmasi");
+  assert.match(kartu, /fillText\("OnivLa"/); assert.match(kartu, /\/assets\/fonts\/Anton-Regular\.ttf/);
+  assert.doesNotMatch(kartu, /<img|drawImage/, "tanpa foto/logo");
 });
