@@ -62,9 +62,10 @@ const camKeys = (S) => {
       : [K(S, 0, [ZA + 3.5, 11, 42], [ZA, 3.5, 0], 48), K(S, 0.6, [ZA + 1.4, 3.4, 18], [ZA, 5.0, -4], 42, 'smooth', { path: [[ZA + 3, 7, 30]] }), K(S, 1, [ZA + 0.5, 4.6, 14], [ZA, SY, SZ], 38)];
     case 'nama': return [K(S, 0, [ZH + 3, 3, 21], [ZH, 4.6, SZ], 46), K(S, 0.35, [ZH + 1, 4, 14], [ZH, SY, SZ], 42, 'smooth'), K(S, 1, [ZH + 0.4, 4.6, 12], [ZH, SY, SZ], 40, 'smooth')];
     case 'peta': { const bx = ZH + MAPB.x, bz = MAPB.z;
-      return [K(S, 0, [ZH - 10.5, 6.5, 13], [bx + 1, 4.2, bz], 46), K(S, 0.3, [bx + 4.58, 4.2, bz + 14.81], [bx, 4.4, bz], 42, 'smooth'), K(S, 1, [bx + 4.23, 4.2, bz + 13.66], [bx, 4.4, bz], 41, 'smooth')]; }
+      // papan diletakkan agak rendah di gambar: judul papan tidak tertutup subtitle atas (subs.py TOP_KINDS)
+      return [K(S, 0, [ZH - 10.5, 7, 15], [bx + 1, 5.0, bz], 46), K(S, 0.3, [bx + 5.38, 4.9, bz + 17.39], [bx, 5.4, bz], 42, 'smooth'), K(S, 1, [bx + 5.03, 4.8, bz + 16.24], [bx, 5.4, bz], 41, 'smooth')]; }
     case 'peringkat': { const tx = ZH + RANKB.x - 0.8, tz = RANKB.z + 2;
-      return [K(S, 0, [ZH + 10, 6, 15], [tx, 4.4, tz], 46), K(S, 0.3, [ZH + 12.8, 4.2, 8.8], [tx, 4.2, tz], 42, 'smooth'), K(S, 1, [ZH + 13.0, 4.0, 8.2], [tx, 4.2, tz], 41, 'smooth')]; }
+      return [K(S, 0, [ZH + 10, 6.5, 16], [tx, 5.2, tz], 46), K(S, 0.3, [ZH + 11.93, 4.8, 11.7], [tx, 5.6, tz], 42, 'smooth'), K(S, 1, [ZH + 12.22, 4.6, 10.75], [tx, 5.6, tz], 41, 'smooth')]; }
     case 'usaha': return [K(S, 0, [ZD - 2.5, 3.2, 22], [ZD, 5.2, -3], 46), K(S, 0.25, [ZD - 0.4, 4.6, 15.5], [ZD, SCREEN.y, SCREEN.z], 41, 'smooth'), K(S, 1, [ZD - 0.3, 4.7, 15], [ZD, SCREEN.y, SCREEN.z], 41)];
     case 'produk': return [K(S, 0, [ZB + 0.6, 2.0, 11], [ZB, 1.9, 0], 44), K(S, 0.25, [ZB + 0.2, 2.0, 7.5], [ZB, 2.0, -1.6], 40),
       K(S, 0.33, [ZB - 2.2, 2.0, 2.2], [ZB - 2.2, 1.95, -1.6], 38, 'smooth', { path: [[ZB - 1.4, 2.5, 4.8]] }), K(S, 0.43, [ZB - 2.0, 2.0, 2.15], [ZB - 2.0, 1.95, -1.6], 37.5),

@@ -148,6 +148,8 @@ export function planSegments(job, words, frames) {
     const when = (phrase) => { const toks = String(phrase).split(/\s+/).map(norm).filter((x) => x.length >= 3); if (!toks.length) return null;
       const j = s.words.findIndex((w, j) => j > after && (norm(w.w).startsWith(toks[0]) || (norm(w.w).length >= 3 && toks[0].startsWith(norm(w.w)))));
       if (j < 0) return null; after = j; return uOf(s.words[j]); };
+    // awal sebutan urutan ("ke-1.393" atau ucapan "ke-seribu ...") supaya baris peringkat muncul saat angkanya mulai diucapkan
+    const ordinal = () => { const j = s.words.findIndex((w, j) => j > after && /^ke(-\S|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas)/i.test(w.w)); if (j < 0) return null; after = j; return uOf(s.words[j]); };
     const spread = (n, a = 0.2, b = 0.78) => Array.from({ length: n }, (_, i) => Math.round((a + (n > 1 ? (b - a) * i / (n - 1) : 0)) * 1000) / 1000);
     const fill = (us) => { const sp = spread(us.length); let lastU = 0.05; return us.map((u, i) => { const v = u != null && u > lastU && u < 0.95 ? u : Math.max(lastU + 0.06, sp[i]); lastU = v; return Math.round(Math.min(0.95, v) * 1000) / 1000; }); };
     const out = { kind: s.kind, a: s.a, b: s.b, line: t, text,
@@ -157,7 +159,7 @@ export function planSegments(job, words, frames) {
     if (s.kind === 'peta') { // ev[0]: pulau + wilayah muncul, ev[1]: kotak blok muncul ("... blok"), ev[2]: blok yang disebut menyala ("Blok 8")
       out.map = mapIn(t); const e0 = when(out.map.island || 'wilayah'), e1 = when('blok'), e2 = out.map.hi ? when('blok') : null;
       out.ev = fill(out.map.hi ? [e0, e1, e2] : [e0, e1]); }
-    if (s.kind === 'peringkat') { out.ranks = ranksIn(t); out.ev = fill([when(out.ranks.title.split(' ')[0]), ...out.ranks.rows.map((r) => r.count ? when('hanya') : when(r.where.split(' ')[0]))]); }
+    if (s.kind === 'peringkat') { out.ranks = ranksIn(t); out.ev = fill([when(out.ranks.title.split(' ')[0]), ...out.ranks.rows.map((r) => r.count ? when('hanya') : ordinal() ?? when(r.where.split(' ')[0]))]); }
     if (s.kind === 'usaha') { out.items = itemsIn(t); out.ev = fill(out.items.map((x) => when(x))); }
     if (s.kind === 'sejarah') { // papan "SEJAK tahun" hanya untuk kalimat pendirian; selain itu dekade/tahun dari kalimat
       const founded = /didirikan|berdiri/i.test(t) || (c.year && new RegExp(`\\b${c.year}\\b`).test(t));
