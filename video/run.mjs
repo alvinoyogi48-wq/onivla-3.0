@@ -55,7 +55,8 @@ export function planSegments(job, words, frames) {
 }
 
 async function render(frames, list) {
-  fs.rmSync(FR, { recursive: true, force: true }); fs.mkdirSync(FR, { recursive: true });
+  if (STAGE === 'all') fs.rmSync(FR, { recursive: true, force: true });
+  fs.mkdirSync(FR, { recursive: true });
   const all = list || Array.from({ length: frames }, (_, k) => k);
   const n = Math.max(1, Math.min(6, Number(process.env.RENDER_PROCS) || os.cpus().length)), per = Math.ceil(all.length / n);
   log(`render ${all.length} frame, ${n} proses, skala ${SCALE}`);
@@ -92,14 +93,29 @@ async function upload(mp4, job, thumb) {
   return { id: v.id, privacy: v.status?.privacyStatus || job.privacy, thumbnail };
 }
 
-async function main() {
+// Tahap (STAGE): all (bawaan, satu mesin) | prep (ambil naskah + audio + adegan) | render (SHARD=i/n, sebagian frame) | finish (gabung, subtitle, unggah).
+// Di GitHub, render dibagi ke beberapa server sekaligus (lihat .github/workflows/video.yml).
+const STAGE = process.env.STAGE || 'all';
+const readJob = () => JSON.parse(fs.readFileSync(path.join(WORK, 'job.json'), 'utf8'));
+const outp = (k, v) => { if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`); };
+function stageWeb(full) {
+  fs.writeFileSync(path.join(WEB, 'job.json'), JSON.stringify(full));
+  fs.writeFileSync(path.join(WEB, 'toon.js'), fs.readFileSync(path.join(WEB, 'toonbase.js'), 'utf8') + fs.readFileSync(path.join(WEB, 'tokoh.js'), 'utf8'));
+}
+const reportFail = async (job, e) => {
+  log('GAGAL:', e.message);
+  if (job && !NO_UPLOAD && !BENCH && !process.env.JOB_FILE) await api('/api/admin/kantor/video/done', { id: job.id, ok: false, error: e.message.slice(0, 280) }).catch(() => {});
+  process.exitCode = 1;
+};
+
+async function prepare() {
   fs.mkdirSync(WORK, { recursive: true });
   let job;
   if (process.env.JOB_FILE) job = JSON.parse(fs.readFileSync(process.env.JOB_FILE, 'utf8'));
   else {
     if (!SITE || !TOKEN) throw new Error('ONIVLA_SITE dan ONIVLA_ADMIN_TOKEN wajib diisi');
     const d = await api('/api/admin/kantor/video/next', { id: process.env.JOB_ID || '', peek: NO_UPLOAD || BENCH > 0 });
-    if (!d.job) { log('tidak ada pekerjaan:', d.reason || ''); return; }
+    if (!d.job) { log('tidak ada pekerjaan:', d.reason || ''); return null; }
     job = d.job;
   }
   log(`naskah ${job.id}: ${job.title}`);
@@ -114,40 +130,58 @@ async function main() {
     const segs = planSegments(job, words, frames);
     log('adegan:', segs.map((s) => `${s.kind}@${s.a}`).join(' '));
     const full = { ...job, frames, segs };
-    fs.writeFileSync(path.join(WEB, 'job.json'), JSON.stringify(full)); fs.writeFileSync(path.join(WORK, 'job.json'), JSON.stringify(full, null, 1));
-    fs.writeFileSync(path.join(WEB, 'toon.js'), fs.readFileSync(path.join(WEB, 'toonbase.js'), 'utf8') + fs.readFileSync(path.join(WEB, 'tokoh.js'), 'utf8'));
+    fs.writeFileSync(path.join(WORK, 'job.json'), JSON.stringify(full, null, 1));
+    return full;
+  } catch (e) { await reportFail(job, e); return null; }
+}
+
+async function finish(job) {
+  const frames = job.frames, segs = job.segs, voice = path.join(WORK, 'voice.mp3');
+  const have = fs.existsSync(FR) ? fs.readdirSync(FR).filter((f) => /^f\d{4}\.jpg$/.test(f)).length : 0;
+  if (have < frames) throw new Error(`render tidak lengkap: ${have}/${frames} frame`);
+  sh('python3', [path.join(TOOLS, 'audio.py'), path.join(WORK, 'job.json'), WORK]);
+  sh('python3', [path.join(TOOLS, 'mix.py'), voice, path.join(WORK, 'music.wav'), path.join(WORK, 'sfx.wav'), '--sfx-db', '-10', '--out', path.join(WORK, 'mix_raw.wav')]);
+  // subtitle gaya Shorts dari waktu kata (font Anton di video/fonts)
+  sh('python3', [path.join(TOOLS, 'subs.py'), path.join(WORK, 'words.json'), path.join(WORK, 'subs.ass')]);
+  const vf = [...(SCALE < 1 ? ['scale=1080:1920:flags=lanczos'] : []), `ass=${path.join(WORK, 'subs.ass')}:fontsdir=${path.join(HERE, 'fonts')}`].join(',');
+  const mp4 = path.join(WORK, `onivla-${job.id}.mp4`);
+  sh('ffmpeg', ['-v', 'error', '-y', '-framerate', '30', '-i', path.join(FR, 'f%04d.jpg'), '-i', path.join(WORK, 'mix_raw.wav'), '-af', 'loudnorm=I=-14:TP=-1.5:LRA=7', '-ar', '48000', '-ac', '2',
+    '-map', '0:v:0', '-map', '1:a:0', '-vf', vf, '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4]);
+  const qa = String(spawnSync('ffmpeg', ['-i', mp4, '-vf', 'freezedetect=n=0.0005:d=0.4,blackdetect=d=0.05', '-an', '-f', 'null', '-']).stderr || '');
+  if (/black_start/.test(qa)) log('peringatan QA: ada frame hitam');
+  // thumbnail: akhir adegan pembuka (papan nama + Alvino) + judul besar dari judul naskah (tools/thumb.py)
+  const h = segs[0], tf = Math.round(h.a + 0.95 * (h.b - h.a)), thumb = path.join(WORK, 'thumbnail.jpg');
+  sh('python3', [path.join(TOOLS, 'thumb.py'), path.join(FR, `f${String(tf).padStart(4, '0')}.jpg`), path.join(WORK, 'job.json'), thumb]);
+  log('video jadi:', mp4, `${(fs.statSync(mp4).size / 1e6).toFixed(1)} MB`);
+  if (NO_UPLOAD || process.env.JOB_FILE) { log('NO_UPLOAD: tidak diunggah'); return; }
+  const up = await upload(mp4, job, thumb);
+  log(`terunggah: https://youtu.be/${up.id} (${up.privacy})`);
+  await api('/api/admin/kantor/video/done', { id: job.id, ok: true, youtube_id: up.id, thumbnail: up.thumbnail, privacy: up.privacy });
+}
+
+async function main() {
+  if (STAGE === 'prep') { const full = await prepare(); outp('ada', full ? 1 : 0); if (full) outp('frames', full.frames); return; }
+  if (STAGE === 'render') {
+    const job = readJob(); stageWeb(job);
+    const [i, n] = String(process.env.SHARD || '0/1').split('/').map(Number), per = Math.ceil(job.frames / n);
+    const list = Array.from({ length: Math.max(0, Math.min(job.frames, (i + 1) * per) - i * per) }, (_, k) => i * per + k);
+    log(`bagian ${i + 1}/${n}: frame ${list[0]}-${list[list.length - 1]}`);
+    await render(job.frames, list); return;
+  }
+  if (STAGE === 'finish') { const job = readJob(); try { await finish(job); } catch (e) { await reportFail(job, e); } return; }
+  // all: semua tahap di satu mesin (uji lokal, BENCH)
+  const job = await prepare(); if (!job) return;
+  try {
+    stageWeb(job);
     if (BENCH) {
-      const list = Array.from({ length: Math.min(BENCH, frames) }, (_, k) => Math.floor((k + 0.5) * frames / Math.min(BENCH, frames)));
+      const frames = job.frames, list = Array.from({ length: Math.min(BENCH, frames) }, (_, k) => Math.floor((k + 0.5) * frames / Math.min(BENCH, frames)));
       const t = Date.now(); await render(frames, list); const sec = (Date.now() - t) / 1000;
       log(`UJI: ${list.length} frame dalam ${sec.toFixed(0)} dtk; perkiraan video penuh ${(sec / list.length * frames / 60).toFixed(0)} menit`);
       if (process.env.YT_REFRESH_TOKEN) { try { await ytToken(); log('UJI: token YouTube diterima Google'); } catch (e) { log('UJI GAGAL:', e.message); process.exitCode = 1; } }
       return;
     }
-    await render(frames);
-    sh('python3', [path.join(TOOLS, 'audio.py'), path.join(WORK, 'job.json'), WORK]);
-    sh('python3', [path.join(TOOLS, 'mix.py'), voice, path.join(WORK, 'music.wav'), path.join(WORK, 'sfx.wav'), '--sfx-db', '-10', '--out', path.join(WORK, 'mix_raw.wav')]);
-    // subtitle gaya Shorts dari waktu kata (font Anton di video/fonts)
-    sh('python3', [path.join(TOOLS, 'subs.py'), path.join(WORK, 'words.json'), path.join(WORK, 'subs.ass')]);
-    const vf = [...(SCALE < 1 ? ['scale=1080:1920:flags=lanczos'] : []), `ass=${path.join(WORK, 'subs.ass')}:fontsdir=${path.join(HERE, 'fonts')}`].join(',');
-    const mp4 = path.join(WORK, `onivla-${job.id}.mp4`);
-    sh('ffmpeg', ['-v', 'error', '-y', '-framerate', '30', '-i', path.join(FR, 'f%04d.jpg'), '-i', path.join(WORK, 'mix_raw.wav'), '-af', 'loudnorm=I=-14:TP=-1.5:LRA=7', '-ar', '48000', '-ac', '2',
-      '-map', '0:v:0', '-map', '1:a:0', '-vf', vf, '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4]);
-    const qa = String(spawnSync('ffmpeg', ['-i', mp4, '-vf', 'freezedetect=n=0.0005:d=0.4,blackdetect=d=0.05', '-an', '-f', 'null', '-']).stderr || '');
-    if (/black_start/.test(qa)) log('peringatan QA: ada frame hitam');
-    // thumbnail: akhir adegan pembuka (papan nama perusahaan + Alvino terlihat)
-    const h = segs[0], tf = Math.round(h.a + 0.95 * (h.b - h.a)), thumb = path.join(WORK, 'thumbnail.jpg');
-    const tsrc = path.join(FR, `f${String(tf).padStart(4, '0')}.jpg`);
-    // thumbnail: frame pembuka + judul besar dari judul naskah (tools/thumb.py)
-    sh('python3', [path.join(TOOLS, 'thumb.py'), tsrc, path.join(WORK, 'job.json'), thumb]);
-    log('video jadi:', mp4, `${(fs.statSync(mp4).size / 1e6).toFixed(1)} MB`);
-    if (NO_UPLOAD || process.env.JOB_FILE) { log('NO_UPLOAD: tidak diunggah'); return; }
-    const up = await upload(mp4, job, thumb);
-    log(`terunggah: https://youtu.be/${up.id} (${up.privacy})`);
-    await api('/api/admin/kantor/video/done', { id: job.id, ok: true, youtube_id: up.id, thumbnail: up.thumbnail, privacy: up.privacy });
-  } catch (e) {
-    log('GAGAL:', e.message);
-    if (!NO_UPLOAD && !BENCH && !process.env.JOB_FILE) await api('/api/admin/kantor/video/done', { id: job.id, ok: false, error: e.message.slice(0, 280) }).catch(() => {});
-    process.exitCode = 1;
-  }
+    await render(job.frames);
+    await finish(job);
+  } catch (e) { await reportFail(job, e); }
 }
 if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(e); process.exit(1); });

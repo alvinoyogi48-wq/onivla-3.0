@@ -13,9 +13,9 @@ name: Video OnivLa
 
 on:
   schedule:
-    # Dua kali sehari, selesai sebelum jam ramai penonton Indonesia (render ±65 menit):
-    - cron: "17 3 * * *"    # mulai 10.17 WIB -> tayang sekitar 11.30 WIB, sebelum jam makan siang
-    - cron: "17 10 * * *"   # mulai 17.17 WIB -> tayang sekitar 18.30 WIB, sebelum jam ramai malam
+    # Dua kali sehari, selesai sebelum jam ramai penonton Indonesia (render 4 server ±15-20 menit):
+    - cron: "7 4 * * *"     # mulai 11.07 WIB -> siap sekitar 11.30 WIB, sebelum jam makan siang
+    - cron: "7 11 * * *"    # mulai 18.07 WIB -> siap sekitar 18.30 WIB, sebelum jam ramai malam
   workflow_dispatch:
     inputs:
       job_id:
@@ -26,29 +26,25 @@ on:
         description: "Render saja, jangan unggah (uji)"
         type: boolean
         default: false
-      bench:
-        description: "Uji kecepatan: jumlah frame contoh (0 = video penuh)"
-        required: false
-        default: "0"
 
 concurrency:
   group: video-onivla
   cancel-in-progress: false
 
+# Tiga tahap: siapkan naskah -> render dibagi ke 4 server sekaligus -> gabung, subtitle, unggah.
+env:
+  ONIVLA_SITE: ${{ vars.ONIVLA_SITE || 'https://onivla-3-0.alvinoyogi99.workers.dev' }}
+  ONIVLA_ADMIN_TOKEN: ${{ secrets.ONIVLA_ADMIN_TOKEN }}
+  JOB_ID: ${{ inputs.job_id }}
+  NO_UPLOAD: ${{ inputs.no_upload && '1' || '0' }}
+  RENDER_SCALE: ${{ vars.RENDER_SCALE || '0.667' }}   # render 720x1280 lalu diperbesar ke 1080x1920
+
 jobs:
-  video:
+  siapkan:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
-    env:
-      ONIVLA_SITE: ${{ vars.ONIVLA_SITE || 'https://onivla-3-0.alvinoyogi99.workers.dev' }}
-      ONIVLA_ADMIN_TOKEN: ${{ secrets.ONIVLA_ADMIN_TOKEN }}
-      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-      JOB_ID: ${{ inputs.job_id }}
-      NO_UPLOAD: ${{ inputs.no_upload && '1' || '0' }}
-      BENCH: ${{ inputs.bench || '0' }}
-      RENDER_SCALE: ${{ vars.RENDER_SCALE || '0.667' }}   # render 720x1280 lalu diperbesar ke 1080x1920 (server GitHub 2 CPU)
+    timeout-minutes: 20
+    outputs:
+      ada: ${{ steps.prep.outputs.ada }}
     steps:
       - name: Cek antrean (tanpa memasang apa pun)
         id: q
@@ -57,6 +53,13 @@ jobs:
           body=$(printf '{"id":"%s","peek":true}' "$JOB_ID")
           res=$(curl -sS -X POST "$ONIVLA_SITE/api/admin/kantor/video/next" -H "authorization: Bearer $ONIVLA_ADMIN_TOKEN" -H "content-type: application/json" -H "user-agent: onivla-video" -d "$body")
           if echo "$res" | grep -q '"job":{'; then echo "ada=1" >> "$GITHUB_OUTPUT"; echo "Ada naskah siap."; else echo "ada=0" >> "$GITHUB_OUTPUT"; echo "$res" | head -c 400; fi
+      - name: Cek secret YouTube
+        if: steps.q.outputs.ada == '1' && env.NO_UPLOAD != '1'
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+        run: test -n "$YT_CLIENT_ID" && test -n "$YT_CLIENT_SECRET" && test -n "$YT_REFRESH_TOKEN" || { echo "Secret YouTube (YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN) belum lengkap"; exit 1; }
       - uses: actions/checkout@v4
         if: steps.q.outputs.ada == '1'
       - uses: actions/setup-node@v4
@@ -67,30 +70,101 @@ jobs:
         if: steps.q.outputs.ada == '1'
         with:
           python-version: "3.12"
-      - name: Pasang ffmpeg, font, numpy
+      - name: Pasang ffmpeg, numpy
         if: steps.q.outputs.ada == '1'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
-          pip install -q numpy pillow
-      - name: Pasang Playwright + Chromium
+          sudo apt-get install -y -qq ffmpeg
+          pip install -q numpy
+      - name: Ambil naskah, audio, susun adegan
+        id: prep
         if: steps.q.outputs.ada == '1'
+        working-directory: video
+        env:
+          STAGE: prep
+        run: node run.mjs
+      - name: Simpan bahan
+        if: steps.prep.outputs.ada == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bahan
+          path: video/work
+          retention-days: 2
+
+  render:
+    needs: siapkan
+    if: needs.siapkan.outputs.ada == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        bagian: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: bahan
+          path: video/work
+      - name: Pasang Playwright + Chromium
         working-directory: video
         run: |
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
-      - name: Cek secret
-        if: steps.q.outputs.ada == '1'
-        run: |
-          if [ "$NO_UPLOAD" != "1" ]; then
-            test -n "$YT_CLIENT_ID" && test -n "$YT_CLIENT_SECRET" && test -n "$YT_REFRESH_TOKEN" || { echo "Secret YouTube (YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN) belum lengkap"; exit 1; }
-          fi
-      - name: Render dan unggah
-        if: steps.q.outputs.ada == '1'
+      - name: Render bagian ${{ matrix.bagian }}
         working-directory: video
+        env:
+          STAGE: render
+          SHARD: ${{ matrix.bagian }}/4
+        run: node run.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frame-${{ matrix.bagian }}
+          path: video/work/frames
+          retention-days: 1
+          compression-level: 0
+
+  unggah:
+    needs: [siapkan, render]
+    if: always() && needs.siapkan.outputs.ada == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pasang ffmpeg, font, numpy
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install -q numpy pillow
+      - uses: actions/download-artifact@v4
+        with:
+          name: bahan
+          path: video/work
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frame-*
+          path: video/work/frames
+          merge-multiple: true
+      - name: Gabung, subtitle, unggah
+        working-directory: video
+        env:
+          STAGE: finish
         run: node run.mjs
       - name: Simpan MP4 (7 hari)
-        if: always() && steps.q.outputs.ada == '1'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: video-onivla
