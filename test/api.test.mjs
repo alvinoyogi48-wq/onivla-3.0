@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.21"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.22"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -2023,4 +2023,25 @@ test("Jadwal kerja publik: sesuai cron (WIB), waktu berikutnya benar, video dije
   assert.match(html, /id="kp-jadwal"/); assert.match(html, /Jadwal kerja/);
   const home = readFileSync(join(ROOT, "public/index.html"), "utf8");
   assert.match(home, /id="home-jadwal"/); assert.match(home, /href="\/kantor">Jadwal lengkap/);
+});
+
+test("Admin menyunting naskah: teks ucapan dihitung ulang, audio lama dilepas, tahanan tetap, video terunggah tidak bisa diubah", async () => {
+  const env = createEnv();
+  await post(env, "/api/admin/companies", { id: "alam", name: "PT Alamtri Resources Indonesia Tbk", category: "Pertambangan", description: "Pada tahun 2022 memproduksi 62,88 juta ton batu bara.", sources: SRC, status: "published" });
+  const base = { company: "PT Alamtri Resources Indonesia Tbk", company_id: "alam", title: "Kisah Alamtri", hook: "Lama.", points: ["Satu.", "Dua."], closing: "Akhir.", onscreen: [], eleven: "lama", words: 4 };
+  await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([
+    { ...base, id: "n-a", audio: { at: "2026-12-17T00:00:00Z", chars: 10 }, video: { state: "ditahan" } },
+    { ...base, id: "n-b", video: { state: "terunggah", youtube_id: "x" } }]));
+  const r = await post(env, "/api/admin/kantor/script", { id: "n-a", hook: "Dulu, pada 2022, PT Alamtri memproduksi 62,88 juta ton batu bara.", points: ["Kode sahamnya ADRO.", "Namanya berganti pada 2024 dari Adaro Energy Indonesia."], closing: "Itulah kisah Alamtri." });
+  assert.equal(r.status, 200);
+  const d = (await j(r)).data;
+  assert.match(d.eleven, /dua ribu dua puluh dua/); assert.match(d.eleven, /pe te Alamtri/); assert.match(d.eleven, /a de er o/);
+  assert.equal(d.audio, undefined, "audio lama dilepas"); assert.deepEqual(d.video, { state: "ditahan" }, "tahanan admin tetap");
+  assert.ok(d.unverified.includes("2024") && !d.unverified.includes("2022"), "angka di luar profil ditandai: " + d.unverified);
+  assert.ok(d.edited_at); assert.equal(d.words, 25);
+  const saved = JSON.parse(await new Response((await env.MEDIA.get("_system/kantor-scripts.json")).body).text());
+  assert.equal(saved.find((x) => x.id === "n-a").hook, d.hook);
+  assert.equal((await post(env, "/api/admin/kantor/script", { id: "n-b", hook: "Baru" })).status, 409);
+  assert.equal((await post(env, "/api/admin/kantor/script", { id: "n-x", hook: "Baru" })).status, 404);
+  assert.equal((await post(env, "/api/admin/kantor/script", { id: "n-a", points: ["cuma satu"] })).status, 400);
 });

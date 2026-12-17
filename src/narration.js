@@ -40,6 +40,7 @@ export function speakable(text) {
     const int = terbilang(Number(a.replace(/\./g, "")));
     return b ? `${int} koma ${b.split("").map((d) => terbilang(Number(d))).join(" ")}` : int;
   });
+  s = s.replace(/\b([A-Z][a-z]+)([A-Z]{2,4})\b/g, "$1 $2"); // KlikBCA → Klik BCA (singkatan di ujung nama produk tetap dieja)
   s = s.replace(/\b[A-Z]{2,4}\b/g, (w) => (SAY_WORD[w] ? SAY_WORD[w] : AS_WORD.has(w) ? w : spell(w)));
   return s.replace(/\s+([,.!?])/g, "$1").replace(/\s{2,}/g, " ").trim();
 }

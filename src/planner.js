@@ -161,15 +161,44 @@ export function scriptIssues(s) {
 }
 const SCHEMA_SCRIPT = { type: "object", properties: { title: { type: "string" }, hook: { type: "string" }, points: { type: "array", items: { type: "string" } }, closing: { type: "string" }, onscreen: { type: "array", items: { type: "string" } }, caption: { type: "string" } }, required: ["title", "hook", "points", "closing"] };
 
+const materialOf = (c) => [["Perusahaan", c.name], ["Kategori", c.category], ["Ringkasan", c.description], ["Tahun berdiri", c.year], ["Pendiri", c.founder], ["Kantor pusat", c.headquarters],
+  ["Kode saham", c.ticker], ["Induk usaha", c.parent], ["Merek", c.brands], ["Produk", c.products], ["Model bisnis", c.business_model], ["Kisah", c.story], ["Fakta kunci", c.key_facts]]
+  .filter(([, v]) => cleanText(v, 6000)).map(([k, v]) => `${k}:\n${cleanText(v, 6000)}`).join("\n\n");
+
+/** Admin menyunting naskah (judul, hook, poin, penutup, teks layar, caption). Teks ucapan ElevenLabs dihitung ulang,
+ * audio lama dilepas agar dibuat ulang, angka yang tidak ada di profil ditandai lagi. Naskah yang sudah jadi video tidak bisa diubah. */
+export async function editScript(env, id, b) {
+  const all = await readJson(env, SCRIPTS_KEY, []);
+  const doc = all.find((x) => x.id === cleanText(id, 40));
+  if (!doc) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
+  if (doc.video && doc.video.state === "render") throw Object.assign(new Error("Naskah sedang dirender; tunggu selesai dulu"), { status: 409 });
+  if (doc.video && doc.video.state === "terunggah") throw Object.assign(new Error("Naskah ini sudah menjadi video; buat naskah baru."), { status: 409 });
+  const list = (v, n, max) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((x) => cleanText(String(x), max)).filter(Boolean).slice(0, n);
+  if (typeof b.title === "string") doc.title = cleanText(b.title, 90) || doc.title;
+  if (typeof b.hook === "string") doc.hook = cleanText(b.hook, 300);
+  if (b.points !== undefined) doc.points = list(b.points, 4, 500);
+  if (typeof b.closing === "string") doc.closing = cleanText(b.closing, 300);
+  if (b.onscreen !== undefined) doc.onscreen = list(b.onscreen, 5, 60);
+  if (typeof b.caption === "string") doc.caption = cleanText(b.caption, 300);
+  if (!doc.hook || (doc.points || []).length < 2) throw Object.assign(new Error("Naskah butuh hook dan minimal 2 poin"), { status: 400 });
+  const narration = [doc.hook, ...doc.points, doc.closing].filter(Boolean).join("\n"), words = narration.split(/\s+/).filter(Boolean).length;
+  const c = doc.company_id ? await env.DB.prepare("SELECT * FROM companies WHERE id=?").bind(doc.company_id).first() : null;
+  Object.assign(doc, { words, short: words < MIN_SCRIPT_WORDS, issues: scriptIssues(doc), edited_at: new Date().toISOString(),
+    unverified: c ? unverifiedNumbers(`${doc.title}\n${narration}\n${(doc.onscreen || []).join("\n")}\n${doc.caption || ""}`, materialOf(c)) : doc.unverified || [] });
+  doc.eleven = elevenNarration(doc);
+  delete doc.audio; // audio dibuat ulang dari teks baru (masa tinjau 24 jam dihitung lagi)
+  if (doc.video) doc.video = doc.video.state === "ditahan" ? { state: "ditahan" } : {}; // tahanan admin tetap; izin angka harus diberikan ulang
+  await writeJson(env, SCRIPTS_KEY, all);
+  await logActivity(env, "penulis", `Naskah "${doc.title}" disunting admin (${words} kata).`, null, { unverified: doc.unverified });
+  return doc;
+}
+
 /** Penulis: naskah Shorts/TikTok ±60 detik dari profil perusahaan bersumber. */
 export async function writeScript(env, { company, angle = "", idea = "" }) {
   if (!env.AI || typeof env.AI.run !== "function") throw Object.assign(new Error("Workers AI belum aktif (binding AI di wrangler.toml)"), { status: 503 });
   const c = await env.DB.prepare("SELECT * FROM companies WHERE id=?").bind(cleanText(company, 120)).first();
   if (!c) throw Object.assign(new Error("Pilih profil perusahaan"), { status: 400 });
-  const rows = [["Perusahaan", c.name], ["Kategori", c.category], ["Ringkasan", c.description], ["Tahun berdiri", c.year], ["Pendiri", c.founder], ["Kantor pusat", c.headquarters],
-    ["Kode saham", c.ticker], ["Induk usaha", c.parent], ["Merek", c.brands], ["Produk", c.products], ["Model bisnis", c.business_model], ["Kisah", c.story], ["Fakta kunci", c.key_facts]]
-    .filter(([, v]) => cleanText(v, 6000));
-  const material = rows.map(([k, v]) => `${k}:\n${cleanText(v, 6000)}`).join("\n\n");
+  const material = materialOf(c);
   const ang = cleanText(angle, 300);
   const list = (v, n, max) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((x) => cleanText(String(x).replace(/^\s*[-•*]+\s*|^\s*\d+[.)]\s+/, ""), max)).filter(Boolean).slice(0, n);
   const shape = (j) => ({ title: cleanText(String(j.title || ""), 90) || `Kisah ${c.name}`, hook: cleanText(String(j.hook || ""), 300), points: list(j.points, 4, 500),
@@ -399,6 +428,7 @@ export async function plannerAdmin(request, env, path) {
   try {
     if (path.endsWith("/ideas")) return json({ ok: true, data: await buildIdeas(env, { trigger: "admin" }) });
     if (path.endsWith("/idea")) return json({ ok: true, data: await ideaAction(env, { id: String(b.id || ""), action: String(b.action || "") }) });
+    if (path.endsWith("/script") && b.id) return json({ ok: true, data: await editScript(env, b.id, b) });
     if (path.endsWith("/script")) return json({ ok: true, data: await writeScript(env, { company: b.company, angle: b.angle, idea: b.idea }) }, 201);
     if (path.endsWith("/auto-scripts")) return json({ ok: true, data: await autoScripts(env, { force: true }) });
     if (path.endsWith("/check-next")) return json({ ok: true, data: await factCheckPending(env, { max: 1 }) });
