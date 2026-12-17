@@ -38,6 +38,21 @@
     .then((i) => fill("home-insights", i.map(insightCard), empty("Artikel segera hadir", "Analisis bisnis bersumber akan terbit di sini.")))
     .catch(() => fill("home-insights", [], errorBox("artikel")));
 
+  // Jadwal kerja Kantor AI: 4 tugas terdekat (tanpa tugas per jam), dari jadwal cron yang sama dengan halaman /kantor.
+  const WIB = 7 * 3600e3, dayKey = (t) => new Date(t + WIB).toISOString().slice(0, 10);
+  const hari = (t) => { const k = dayKey(t); return k === dayKey(Date.now()) ? "Hari ini" : k === dayKey(Date.now() + 864e5) ? "Besok"
+    : new Date(t + WIB).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" }); };
+  api("/api/kantor").then((d) => {
+    const names = Object.fromEntries((d.desks || []).map((x) => [x.key, x.name]));
+    const up = (d.jadwal || []).filter((x) => x.aktif && x.rutin !== "jam" && x.next_at).sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at)).slice(0, 4);
+    fill("home-jadwal", up.map((x, i) => { const t = Date.parse(x.next_at);
+      return h("li", { class: "jd-item" + (i === 0 ? " next" : "") },
+        h("span", { class: "jd-when" }, h("b", { text: x.jam }), h("small", { text: i === 0 ? "Berikutnya · " + hari(t) : hari(t) })),
+        h("span", { class: "jd-who" }, h("i", { class: "jd-dot", "data-k": x.desk, "aria-hidden": "true" }), names[x.desk] || "Sistem"),
+        h("span", { class: "jd-task", text: x.tugas })); }),
+      empty("Jadwal belum tersedia", "Lihat halaman Kantor AI untuk jadwal lengkap."));
+  }).catch(() => fill("home-jadwal", [], errorBox("jadwal")));
+
   // Kedalaman 3D: kartu Alvino miring mengikuti pointer (desktop). Dimatikan untuk reduced-motion & layar sentuh.
   const stage = document.querySelector("[data-tilt]");
   const card = stage && stage.querySelector(".host-card");

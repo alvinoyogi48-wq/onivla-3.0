@@ -493,3 +493,17 @@ dialog.player.vertical .player-stage{aspect-ratio:9/16}
 .article-head .eyebrow a{color:inherit;text-decoration:none}
 .article-head .eyebrow a:hover{text-decoration:underline}
 
+
+/* beranda: jadwal kerja Kantor AI */
+.home-jadwal{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(4,1fr)}
+@media (max-width:900px){.home-jadwal{grid-template-columns:1fr 1fr}}
+@media (max-width:520px){.home-jadwal{grid-template-columns:1fr}}
+.jd-item{display:flex;flex-direction:column;gap:8px;padding:18px;background:var(--card);border:2px solid var(--line);border-radius:var(--r)}
+.jd-item.next{border-color:var(--red-hi)}
+.jd-when{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.jd-when b{font-size:1.6rem;font-variant-numeric:tabular-nums}.jd-when small{color:var(--mut);font-weight:700}
+.jd-item.next .jd-when small{color:var(--red-hi)}
+.jd-who{display:flex;align-items:center;gap:8px;font-weight:800}
+.jd-dot{width:10px;height:10px;border-radius:50%;background:#e32636;flex:none}
+.jd-dot[data-k=periset]{background:#3b82f6}.jd-dot[data-k=pemeriksa]{background:#2fbf71}.jd-dot[data-k=penulis]{background:#f0b429}.jd-dot[data-k=sosmed]{background:#a855f7}.jd-dot[data-k=sistem]{background:#8a8a8a}
+.jd-task{color:var(--mut);line-height:1.45}
+.jd-skel{height:150px}.jd-note{margin-top:14px}

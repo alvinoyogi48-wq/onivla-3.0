@@ -2021,4 +2021,6 @@ test("Jadwal kerja publik: sesuai cron (WIB), waktu berikutnya benar, video dije
   assert.ok(d.jadwal.filter((x) => x.id.startsWith("video")).every((x) => !x.aktif), "video otomatis bawaan mati → dijeda");
   const html = readFileSync(join(ROOT, "public/kantor.html"), "utf8");
   assert.match(html, /id="kp-jadwal"/); assert.match(html, /Jadwal kerja/);
+  const home = readFileSync(join(ROOT, "public/index.html"), "utf8");
+  assert.match(home, /id="home-jadwal"/); assert.match(home, /href="\/kantor">Jadwal lengkap/);
 });
