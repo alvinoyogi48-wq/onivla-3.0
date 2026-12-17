@@ -9,12 +9,25 @@ const RESERVED = new Set(["new"]);
 const SYSTEM = `Kamu penulis redaksi OnivLa, media edukasi bisnis Indonesia. Tulis artikel dalam Bahasa Indonesia yang baku namun santai dan mudah dipahami pelajar.
 ATURAN WAJIB:
 1. Gunakan HANYA fakta yang ada di BAHAN. Jangan menambah tahun, angka, nama orang, peristiwa, atau klaim apa pun yang tidak tertulis di BAHAN.
-2. Jika BAHAN tidak cukup untuk suatu bagian, lewati bagian itu. Lebih baik pendek daripada mengarang.
+2. Jika BAHAN tipis, jangan mengarang fakta baru: jelaskan lebih dalam fakta yang ada (artinya bagi pembaca, istilah bisnisnya, pelajarannya) sampai panjangnya cukup.
+7. Bedakan merek milik perusahaan dan merek mitra/lisensi; ikuti persis apa yang tertulis di BAHAN.
 3. Bukan saran investasi. Jangan menyarankan membeli atau menjual saham.
 4. Tulis nama media persis "OnivLa". Jangan menyebut dirimu AI.
 5. Format isi: paragraf dipisah satu baris kosong; subjudul diawali "## "; poin diawali "- ". Tanpa tanda bintang, tanpa tautan.
 6. Panjang isi 350-600 kata, 3-5 subjudul.
 Jawab HANYA dengan JSON: {"title": "...", "summary": "...", "body": "..."}. title maks 90 huruf tanpa emoji; summary 1-2 kalimat maks 300 huruf.`;
+
+const words = (t) => String(t || "").split(/\s+/).filter(Boolean).length;
+export const MIN_ARTICLE_WORDS = 250;
+/** Minta artikel; bila isinya di bawah 250 kata (batas Tedy), minta sekali lagi agar diperpanjang tanpa fakta baru. */
+async function askArticle(env, system, material) {
+  let j = await askJson(env, system, `BAHAN:\n\n${material}`, { max: 2200, temperature: 0.4, schema: SCHEMA_ARTICLE });
+  if (j && j.body && words(j.body) < MIN_ARTICLE_WORDS) {
+    const again = await askJson(env, system, `BAHAN:\n\n${material}\n\nDRAFT SEBELUMNYA TERLALU PENDEK (${words(j.body)} kata, minimal 350). Tulis ulang lengkap 350-600 kata dengan 3-5 subjudul. Perdalam penjelasan fakta yang ada; tetap JANGAN menambah fakta, angka, atau nama yang tidak ada di BAHAN.\nDraft sebelumnya: ${JSON.stringify(j)}`, { max: 2600, temperature: 0.5, schema: SCHEMA_ARTICLE }).catch(() => null);
+    if (again && again.title && words(again.body) > words(j.body)) j = again;
+  }
+  return j;
+}
 
 /** Bahan untuk AI: deskripsi video + profil perusahaan (hanya kolom berisi). */
 export function buildMaterial(video, company) {
@@ -119,7 +132,7 @@ export async function draftArticle(env, videoId) {
   if (!sources.length) throw new Error(`Profil ${company.name} belum punya sumber`);
 
   const material = buildMaterial(video, company);
-  const j = await askJson(env, SYSTEM, `BAHAN:\n\n${material}`, { max: 2200, temperature: 0.4, schema: SCHEMA_ARTICLE });
+  const j = await askArticle(env, SYSTEM, material);
   if (!j.title || !j.body) throw new Error("Jawaban AI tidak lengkap (judul/isi kosong); coba lagi");
 
   const title = cleanText(fixBrand(j.title).replace(/[\p{Extended_Pictographic}️]/gu, "").replace(/\s+/g, " "), 180);
@@ -145,8 +158,7 @@ export async function draftCompanyArticle(env, companyId) {
   if (!sources.length) throw new Error(`Profil ${company.name} belum punya sumber`);
   const material = buildMaterial({}, company);
   if (material.length < 400) throw new Error(`Profil ${company.name} terlalu tipis untuk artikel`);
-  const j = await askJson(env, SYSTEM + "\nSudut artikel: jelaskan bagaimana perusahaan ini menghasilkan uang dan apa yang bisa dipelajari pelajar dari perjalanannya. Judul dalam Bahasa Indonesia.",
-    `BAHAN:\n\n${material}`, { max: 2200, temperature: 0.4, schema: SCHEMA_ARTICLE });
+  const j = await askArticle(env, SYSTEM + "\nSudut artikel: jelaskan bagaimana perusahaan ini menghasilkan uang dan apa yang bisa dipelajari pelajar dari perjalanannya. Judul dalam Bahasa Indonesia.", material);
   if (!j.title || !j.body) throw new Error("Jawaban AI tidak lengkap (judul/isi kosong)");
   const title = cleanText(fixBrand(j.title).replace(/[\p{Extended_Pictographic}️]/gu, "").replace(/\s+/g, " "), 180);
   const body = cleanText(tidyBody(j.body), 20000);

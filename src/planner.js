@@ -137,15 +137,28 @@ Tulis dalam Bahasa Indonesia yang santai tapi jelas, untuk dibacakan narator.
 ATURAN WAJIB:
 1. Gunakan HANYA fakta di SUMBER. Jangan mengarang angka, tahun, nama orang, atau klaim. Bukan saran investasi.
 2. Total narasi (hook + points + closing) 120-170 kata. Naskah di bawah 100 kata DITOLAK.
-3. hook: 1 kalimat pembuka (3 detik pertama) yang memancing rasa ingin tahu.
+3. hook: 1 kalimat pembuka (3 detik pertama) yang memancing rasa ingin tahu: fakta paling mengejutkan dari SUMBER atau pertanyaan. JANGAN membuka dengan definisi seperti "X adalah salah satu perusahaan ...".
 4. points: 3-4 poin cerita. SETIAP poin berupa 2 kalimat lengkap untuk dibacakan (25-40 kata), bukan judul singkat atau potongan kata.
-8. Semua teks dalam Bahasa Indonesia, termasuk judul. Jangan memakai kata bahasa Inggris seperti "Why", "Secret", atau "Facts".
-5. closing: 1-2 kalimat penutup + ajakan menonton cerita perusahaan lain.
-6. onscreen: 3-5 teks layar pendek (maks. 5 kata), satu per poin. Jangan menyarankan logo atau tulisan OnivLa di dalam video.
-7. title: judul video maks. 70 huruf. caption: 1-2 kalimat untuk TikTok tanpa hashtag.
+5. Tiap kalimat harus berisi fakta. Jangan menulis kalimat pengisi atau sebab-akibat karangan seperti "yang memungkinkan perusahaan mengembangkan bisnisnya" atau "sehingga dapat dinikmati masyarakat di seluruh dunia".
+6. Bedakan negara dan kawasan: Asia, Eropa, Afrika, Timur Tengah adalah kawasan, bukan negara.
+7. closing: 1-2 kalimat penutup + ajakan menonton cerita perusahaan lain.
+8. onscreen: 3-5 teks layar pendek (maks. 5 kata), satu per poin. Jangan menyarankan logo atau tulisan OnivLa di dalam video.
+9. title: judul video maks. 70 huruf. caption: 1-2 kalimat untuk TikTok tanpa hashtag.
+10. Semua teks dalam Bahasa Indonesia, termasuk judul. Jangan memakai kata bahasa Inggris seperti "Why", "Secret", atau "Facts".
 Jawab HANYA JSON.`;
 const ENGLISH = /\b(why|how|what|secret|secrets|facts?|story|the|success|journey)\b/i;
 export const MIN_SCRIPT_WORDS = 100;
+const REGIONS = "Asia|Eropa|Afrika|Timur Tengah|Oseania|Amerika Latin|Asia Tenggara";
+/** Cek mutu naskah (Tedy untuk naskah): hook berupa definisi, kalimat pengisi, kawasan disebut negara. */
+export function scriptIssues(s) {
+  const out = [], hook = String(s.hook || ""), body = [s.hook, ...(s.points || []), s.closing].join(" ");
+  if (/\badalah\s+(salah\s+satu|sebuah|perusahaan)\b/i.test(hook)) out.push("Hook masih berupa definisi (\"... adalah salah satu ...\"); buka dengan fakta paling menarik atau pertanyaan.");
+  const filler = body.match(/yang memungkinkan (perusahaan|mereka)[^.]*|sehingga (produknya )?dapat dinikmati[^.]*/i);
+  if (filler) out.push(`Kalimat pengisi tanpa fakta: "${filler[0].trim()}"; hapus atau ganti dengan fakta dari SUMBER.`);
+  const reg = body.match(new RegExp(`negara[^.]{0,60}?\\b(${REGIONS})\\b`, "i"));
+  if (reg) out.push(`${reg[1]} adalah kawasan, bukan negara; tulis "negara dan kawasan" atau sebut negaranya.`);
+  return out;
+}
 const SCHEMA_SCRIPT = { type: "object", properties: { title: { type: "string" }, hook: { type: "string" }, points: { type: "array", items: { type: "string" } }, closing: { type: "string" }, onscreen: { type: "array", items: { type: "string" } }, caption: { type: "string" } }, required: ["title", "hook", "points", "closing"] };
 
 /** Penulis: naskah Shorts/TikTok ±60 detik dari profil perusahaan bersumber. */
@@ -164,16 +177,18 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
   const count = (x) => [x.hook, ...x.points, x.closing].join(" ").split(/\s+/).filter(Boolean).length;
   const ask = `${ang ? `Sudut cerita yang diminta: ${ang}\n\n` : ""}SUMBER:\n${material}`;
   let s = shape(await askJson(env, SCRIPT_SYSTEM, ask, { max: 1400, temperature: 0.5, schema: SCHEMA_SCRIPT }));
-  for (let tries = 0; tries < 2 && (count(s) < 100 || ENGLISH.test(s.title)); tries++) {
-    // terlalu pendek / judul berbahasa Inggris → minta ditulis ulang
-    const again = shape(await askJson(env, SCRIPT_SYSTEM, `${ask}\n\nNASKAH SEBELUMNYA DITOLAK: hanya ${count(s)} kata${ENGLISH.test(s.title) ? " dan judulnya memakai bahasa Inggris" : ""}. Tulis ulang lengkap 120-170 kata: tiap poin 2 kalimat utuh (25-40 kata) yang enak dibacakan, judul berbahasa Indonesia. Tetap hanya memakai fakta di SUMBER.\nNaskah sebelumnya: ${JSON.stringify(s)}`, { max: 1400, temperature: 0.6, schema: SCHEMA_SCRIPT }));
-    if (again.hook && again.points.length >= 2 && count(again) >= count(s)) s = again;
+  const bad = (x) => (count(x) < MIN_SCRIPT_WORDS ? 10 : 0) + (ENGLISH.test(x.title) ? 5 : 0) + scriptIssues(x).length;
+  for (let tries = 0; tries < 2 && bad(s) > 0; tries++) {
+    // terlalu pendek / judul berbahasa Inggris / hook definisi, kalimat pengisi → minta ditulis ulang
+    const why = [count(s) < MIN_SCRIPT_WORDS ? `hanya ${count(s)} kata` : "", ENGLISH.test(s.title) ? "judulnya memakai bahasa Inggris" : "", ...scriptIssues(s)].filter(Boolean).join("; ");
+    const again = shape(await askJson(env, SCRIPT_SYSTEM, `${ask}\n\nNASKAH SEBELUMNYA DITOLAK: ${why}. Tulis ulang lengkap 120-170 kata: tiap poin 2 kalimat utuh (25-40 kata) yang enak dibacakan, judul berbahasa Indonesia. Tetap hanya memakai fakta di SUMBER.\nNaskah sebelumnya: ${JSON.stringify(s)}`, { max: 1400, temperature: 0.6, schema: SCHEMA_SCRIPT }));
+    if (again.hook && again.points.length >= 2 && (bad(again) < bad(s) || (bad(again) === bad(s) && count(again) > count(s)))) s = again;
   }
   if (!s.hook || s.points.length < 2) throw Object.assign(new Error("Naskah dari AI tidak lengkap; coba lagi."), { status: 502 });
   if (ENGLISH.test(s.title)) s.title = `Kisah ${c.name}`;
   const narration = [s.hook, ...s.points, s.closing].filter(Boolean).join("\n");
   const doc = { id: `n-${Date.now().toString(36)}`, at: new Date().toISOString(), company: c.name, company_id: c.id, angle: ang, idea: cleanText(idea, 40), ...s,
-    words: narration.split(/\s+/).filter(Boolean).length, short: narration.split(/\s+/).filter(Boolean).length < MIN_SCRIPT_WORDS, unverified: unverifiedNumbers(`${s.title}\n${narration}\n${s.onscreen.join("\n")}\n${s.caption}`, material), source: "profil OnivLa (bersumber)" };
+    words: narration.split(/\s+/).filter(Boolean).length, short: narration.split(/\s+/).filter(Boolean).length < MIN_SCRIPT_WORDS, unverified: unverifiedNumbers(`${s.title}\n${narration}\n${s.onscreen.join("\n")}\n${s.caption}`, material), source: "profil OnivLa (bersumber)", issues: scriptIssues(s) };
   doc.eleven = elevenNarration(doc);
   const all = await readJson(env, SCRIPTS_KEY, []);
   await writeJson(env, SCRIPTS_KEY, [...all, doc].slice(-20));
@@ -326,6 +341,8 @@ export async function autoQueue(env, { max, now = Date.now(), force = false, dry
 // ---------- Naskah otomatis: Bagong menulis tiap Senin setelah ide disusun ----------
 /** Tulis maks. `max` naskah: dulu ide "baru" yang profilnya sudah terbit, lalu profil terbit yang belum punya video
  * maupun naskah (paling ramai dibaca di Wikipedia dulu). Naskah hanya teks; tidak ada yang terbit otomatis. */
+/** Sudut cerita untuk video kedua dst. bila semua profil terbit sudah punya video. */
+export const SCRIPT_ANGLES = ["merek dan produk yang paling dikenal masyarakat", "cara perusahaan ini menghasilkan uang", "titik balik penting dalam sejarahnya"];
 export async function autoScripts(env, { max, now = Date.now(), force = false } = {}) {
   const st = await readSettings(env);
   if ((st.auto_scripts === false && !force) || !env.AI) return [];
@@ -348,6 +365,16 @@ export async function autoScripts(env, { max, now = Date.now(), force = false } 
     for (const { c, r } of free) {
       if (picks.length >= limit) break;
       picks.push({ company: c.id, name: c.name, angle: "", idea: "", why: r ? `profil tanpa video, dibaca ${fmt(r)} kali di Wikipedia dalam 30 hari` : "profil tanpa video" });
+    }
+    // Semua profil terbit sudah punya video → sudut cerita baru untuk perusahaan yang paling populer (tiap sudut sekali per perusahaan).
+    if (picks.length < limit) {
+      const usedAngle = new Set(scripts.filter((x) => x.angle).map((x) => `${x.company_id}|${x.angle}`)), taken = new Set([...picks.map((p) => p.company), ...scripts.filter((x) => (x.words || 0) >= MIN_SCRIPT_WORDS && x.video?.state !== "terunggah").map((x) => x.company_id)]); // yang naskahnya belum jadi video ditunggu dulu
+      const pool = cos.map((c) => ({ c, r: reads(c) })).sort((a, b) => b.r - a.r);
+      for (const angle of SCRIPT_ANGLES) for (const { c } of pool) {
+        if (picks.length >= limit) break;
+        if (taken.has(c.id) || usedAngle.has(`${c.id}|${angle}`)) continue;
+        picks.push({ company: c.id, name: c.name, angle, idea: "", why: `sudut baru: ${angle}` }); taken.add(c.id);
+      }
     }
   }
   const out = [];

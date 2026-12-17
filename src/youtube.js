@@ -24,6 +24,8 @@ const decode = (s) => String(s || "")
 const tag = (xml, name) => { const m = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`).exec(xml); return m ? decode(m[1]).trim() : ""; };
 
 /** Mengurai feed Atom YouTube menjadi daftar video (terbaru dulu). */
+/** Judul video untuk situs: tagar (#Shorts, #BisnisIndonesia, …) dibuang. */
+export const siteTitle = (t) => String(t || "").replace(/(^|\s)#[\p{L}\p{N}_]+/gu, " ").replace(/\s+/g, " ").trim() || String(t || "");
 export function parseFeed(xml) {
   const out = [];
   for (const m of String(xml).matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
@@ -161,6 +163,7 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
       if (v.needsTitle) { v.title = await oembedTitle(v.id); if (!v.title) continue; } // coba lagi di putaran berikutnya
       seen.add(v.id);
       const shorts = await isShortsVideo(v);
+      v.title = siteTitle(v.title); // "#Shorts" dan tagar lain tidak ikut ke judul di situs
       const co = matchCompany(v.title, companies);
       let id = videoSlug(v.title);
       if (RESERVED.has(id)) id += "-video";

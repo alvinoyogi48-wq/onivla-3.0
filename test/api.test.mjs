@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.12"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.13"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1422,7 +1422,9 @@ test("Bagong otomatis: naskah tiap hari 08.17 WIB (ide berprofil dulu, lalu prof
 
     // tombol manual: tidak menulis ulang perusahaan yang sudah punya naskah
     const r = (await j(await post(env, "/api/admin/kantor/auto-scripts", {}))).data;
-    assert.deepEqual(r.map((x) => [x.company, x.why]), [["PT Bank Central Asia Tbk", "profil tanpa video"]], "cadangan: profil terbit tanpa video & naskah");
+    assert.deepEqual(r.map((x) => [x.company, x.why]), [["PT Bank Central Asia Tbk", "profil tanpa video"], ["PT Astra International Tbk", "sudut baru: merek dan produk yang paling dikenal masyarakat"]],
+      "cadangan: profil terbit tanpa video & naskah; lalu sudut baru untuk perusahaan yang sudah punya video (yang naskahnya belum jadi video ditunggu)");
+    assert.equal(written.filter((x) => x === "PT Astra International Tbk").length, 1);
     // hari biasa (Selasa) juga menulis; jam lain tidak
     await post(env, "/api/admin/kantor/settings", { scripts_daily: 1 });
     await post(env, "/api/admin/companies", { id: "gojek", name: "PT GoTo Gojek Tokopedia Tbk", category: "X", description: "d", sources: SRC, status: "published" });
@@ -1448,7 +1450,7 @@ test("Bagong: naskah terlalu pendek / judul bahasa Inggris → ditulis ulang", a
   const env = createEnv({ AI });
   await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Bank", description: "Bank swasta.", story: "BCA berdiri 1957.", sources: SRC, status: "published" });
   const sc = (await j(await post(env, "/api/admin/kantor/script", { company: "bca" }))).data;
-  assert.equal(prompts.length, 2); assert.match(prompts[1], /DITOLAK: hanya \d+ kata dan judulnya memakai bahasa Inggris/);
+  assert.equal(prompts.length, 2); assert.match(prompts[1], /DITOLAK: hanya \d+ kata; judulnya memakai bahasa Inggris/);
   assert.equal(sc.title, "Kisah Bank yang Bertahan"); assert.ok(sc.words >= 100); assert.equal(sc.short, false);
   // AI tetap gagal → judul Inggris diganti, naskah ditandai pendek
   const env2 = createEnv({ AI: { run: async () => ({ response: replies[0] }) } });
@@ -1802,4 +1804,36 @@ test("Kuota ElevenLabs: peringatan hampir habis & habis sekali per bulan (catata
     assert.notEqual((await post(env2, "/api/admin/kantor/audio", { id: "n-9" })).status, 200);
     assert.match((await j(await call(env2, "/api/admin/kantor", { headers: bearer }))).data.tts.alert.text, /kuota akun habis/);
   } finally { globalThis.fetch = realFetch; }
+});
+
+test("Evaluasi karyawan: Bagong menulis ulang hook definisi & kalimat pengisi, artikel pendek diperpanjang, tagar dibuang dari judul video", async () => {
+  const { scriptIssues } = await import("../src/planner.js");
+  const { draftCompanyArticle } = await import("../src/article.js");
+  const { siteTitle } = await import("../src/youtube.js");
+  // naskah Indofood yang sudah tayang: 3 temuan
+  const bad = { hook: "Indofood Sukses Makmur adalah salah satu perusahaan makanan terbesar di Indonesia.", points: ["Ekspor ke berbagai negara seperti Australia, Asia, dan Eropa, sehingga produknya dapat dinikmati oleh masyarakat di seluruh dunia."], closing: "Tonton lainnya." };
+  const iss = scriptIssues(bad);
+  assert.equal(iss.length, 3); assert.match(iss[0], /Hook masih berupa definisi/); assert.match(iss[1], /Kalimat pengisi/); assert.match(iss[2], /Asia adalah kawasan/);
+  assert.deepEqual(scriptIssues({ hook: "Tahu nggak, mi instan ini lahir dari pabrik kecil?", points: ["Ekspor ke negara Amerika Serikat dan Malaysia."], closing: "x" }), []);
+  // Bagong diminta menulis ulang dengan alasan temuan
+  const long = "Perusahaan ini berdiri pada 1990 dan memiliki banyak merek yang dikenal masyarakat di berbagai kota besar maupun kecil di seluruh Indonesia hingga sekarang ini.";
+  const prompts = [];
+  const replies = [{ title: "Kisah Indofood", ...bad, points: [bad.points[0], long, long, long] }, { title: "Kisah Indofood", hook: "Tahu nggak, Indofood dulu bernama lain?", points: [long, long, long, long], closing: "Tonton kisah perusahaan lainnya." }];
+  const env = createEnv({ AI: { run: async (m, input) => { prompts.push(input.messages[1].content); return { response: replies[Math.min(prompts.length - 1, 1)] }; } } });
+  await post(env, "/api/admin/companies", { id: "indf", name: "PT Indofood Sukses Makmur Tbk", category: "Makanan", description: "Produsen makanan.", story: "Berdiri 1990.", sources: SRC, status: "published" });
+  const sc = (await j(await post(env, "/api/admin/kantor/script", { company: "indf" }))).data;
+  assert.equal(prompts.length, 2); assert.match(prompts[1], /DITOLAK: .*Hook masih berupa definisi.*Kalimat pengisi.*kawasan/);
+  assert.equal(sc.hook, "Tahu nggak, Indofood dulu bernama lain?"); assert.deepEqual(sc.issues, []);
+  // artikel < 250 kata → diminta sekali lagi, versi lebih panjang dipakai
+  const asks = [];
+  const short = { title: "Cara Indofood Menghasilkan Uang", summary: "Ringkas.", body: "## Awal\n\n" + "Indofood berdiri pada 1990 sebagai produsen makanan. ".repeat(12) };
+  const full = { ...short, body: "## Awal\n\n" + "Indofood berdiri pada 1990 sebagai produsen makanan. ".repeat(50) };
+  const env2 = createEnv({ AI: { run: async (m, input) => { asks.push(input.messages[1].content); return { response: asks.length === 1 ? short : full }; } } });
+  await post(env2, "/api/admin/companies", { id: "indf", name: "PT Indofood Sukses Makmur Tbk", category: "Makanan", description: "Produsen makanan dan minuman.", story: "Berdiri 1990. ".repeat(40), sources: SRC, status: "published" });
+  const a = await draftCompanyArticle(env2, "indf");
+  assert.equal(asks.length, 2); assert.match(asks[1], /TERLALU PENDEK/);
+  const row = await env2.DB.prepare("SELECT body FROM insights WHERE id=?").bind(a.id).first();
+  assert.ok(row.body.split(/\s+/).length >= 250);
+  assert.equal(siteTitle("Indofood Sukses Makmur, Raja Makanan Indonesia #Shorts"), "Indofood Sukses Makmur, Raja Makanan Indonesia");
+  assert.equal(siteTitle("#Shorts"), "#Shorts");
 });
