@@ -101,13 +101,19 @@ const stampFrames = (S) => S.countries.slice(0, 3).map((_, i) => Math.round(S.a 
 const KICKS = SHOTS.flatMap((S) => beats(S).map((f) => ({ f, a: 0.02 })));
 // kamera aktif: zoom cepat (punch-in) tiap kata kunci narasi di semua adegan + goyangan kamera tangan yang halus
 const PUNCH = SHOTS.flatMap((S) => (S.kind === 'produk' || S.kind === 'bursa' ? [] : S.board ? revealU(S) : keysU(S)).map((u) => Math.round(S.a + u * (S.b - S.a))));
-const punchAt = (f) => { let p = 0; for (const a of PUNCH) { const d = f - a; if (d >= 0 && d < 26) p = Math.max(p, d < 4 ? M.easeOut(d / 4) : 1 - M.smooth((d - 4) / 22)); } return p; };
+// Shorts/TikTok: tiap kata kunci = potongan ke bidikan lebih dekat (~1,3 detik), bergantian sedikit dari kiri/kanan, lalu kembali
+const CUT_LEN = 40;
+const cutAt = (f) => { for (let k = 0; k < PUNCH.length; k++) { const d = f - PUNCH[k]; if (d >= 0 && d < CUT_LEN) return { k, d }; } return null; };
 const FLASH = SHOTS.filter((S, i) => i > 0 && zoneOf(S.kind) !== zoneOf(SHOTS[i - 1].kind)).map((S) => S.a);
 const SHADOW = { A: [ZA, 2, 2], B: [ZB, 1, 0.5], C: [ZC, 2, -10], D: [ZD, 3, 0], E: [ZE, 1, -0.5], F: [ZF, 3, -2], G: [ZG, 2, 0] };
 const BOARD_SHADOW = { tambang: [ZF - 21, 2, -3], layanan: TEMA === 'bank' ? [ZG + 8, 2, -1] : [ZG - 14, 2, -3] };
 export const camAt = (f) => {
   const S = shotAt(f), c = camFromKeys(CAMS.get(S.i), f, { kicks: KICKS });
-  c.fov *= 1 - 0.075 * punchAt(f);
+  const cut = cutAt(f);
+  if (cut) { // bidikan dekat lewat lensa (kamera tidak maju, jadi tidak menembus benda), sedikit bergeser samping dan terus mendorong pelan
+    const v = [c.look[0] - c.pos[0], c.look[2] - c.pos[2]], side = cut.k % 2 ? 1 : -1, n = Math.hypot(v[0], v[1]) || 1;
+    c.pos = [c.pos[0] - v[1] / n * 0.35 * side, c.pos[1], c.pos[2] + v[0] / n * 0.35 * side]; c.fov *= 0.7 - 0.0015 * cut.d;
+  }
   const hs = (f - S.a) / 30, hand = [0.05 * Math.sin(hs * 1.7 + S.i) + 0.025 * Math.sin(hs * 4.1), 0.035 * Math.sin(hs * 2.3 + 1 + S.i) + 0.015 * Math.sin(hs * 5.3), 0];
   c.look = [c.look[0] + hand[0], c.look[1] + hand[1], c.look[2]]; c.roll = (c.roll || 0) + 0.35 * Math.sin(hs * 1.3 + S.i);
   c.flash = 0; for (const a of FLASH) if (f >= a && f < a + 6) c.flash = (1 - (f - a) / 6) * 0.7;
