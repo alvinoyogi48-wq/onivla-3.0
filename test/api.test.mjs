@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.20"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.21"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1998,4 +1998,27 @@ test("Adegan video menurut kategori: rak makanan hanya pangan, 'produksi' bukan 
   assert.deepEqual(planSegments({ narration: two.join("\n\n"), lines: two, onscreen: [], company: { category: "Pertambangan" } }, words, 300).map((s) => s.kind), ["hook", "tambang", "penutup"], "info pertama jadi lokasi tambang");
   const coal = ["Pembuka.", "Mereka menambang batu bara di Kalimantan.", "Penutup."];
   assert.deepEqual(planSegments({ narration: coal.join("\n\n"), lines: coal, onscreen: [], company: { category: "Pertambangan" } }, words, 300).map((s) => s.kind), ["hook", "tambang", "penutup"]);
+});
+
+test("Jadwal kerja publik: sesuai cron (WIB), waktu berikutnya benar, video dijeda bila video otomatis mati", async () => {
+  const { jadwalPublik, nextRun, JADWAL } = await import("../src/jadwal.js");
+  // Rabu 17 Des 2026 09.00 WIB = 02.00 UTC
+  const now = Date.parse("2026-12-17T02:00:00Z");
+  const L = jadwalPublik(now, { videoOn: true }), by = Object.fromEntries(L.map((x) => [x.id, x]));
+  assert.deepEqual(L.filter((x) => x.rutin !== "jam").map((x) => x.jam), ["08.17", "08.17", "09.17", "09.17", "10.17", "11.17", "18.17"]);
+  assert.equal(by.naskah.waktu, "Setiap hari, 08.17 WIB"); assert.equal(by.naskah.next_at, "2026-12-18T01:17:00.000Z", "naskah berikutnya besok 08.17");
+  assert.equal(by.riset.next_at, "2026-12-17T02:17:00.000Z"); assert.equal(by.video1.next_at, "2026-12-17T04:17:00.000Z"); assert.equal(by.video2.next_at, "2026-12-17T11:17:00.000Z");
+  assert.equal(by.laporan.waktu, "Setiap Senin, 08.17 WIB"); assert.equal(by.laporan.next_at, "2026-12-21T01:17:00.000Z");
+  assert.equal(by.cadangan.next_at, "2027-01-01T02:17:00.000Z"); assert.equal(by.cek.next_at, "2026-12-17T02:17:00.000Z");
+  assert.equal(nextRun({ rutin: "jam" }, Date.parse("2026-12-17T02:17:00Z")), Date.parse("2026-12-17T03:17:00Z"), "tepat pada menit 17 → jam berikutnya");
+  assert.ok(JADWAL.every((x) => ["perencana", "periset", "pemeriksa", "penulis", "sosmed", "sistem"].includes(x.desk)));
+  const off = jadwalPublik(now, { videoOn: false });
+  assert.deepEqual(off.filter((x) => !x.aktif).map((x) => x.id), ["video1", "video2"]);
+  // lewat API publik: jadwal ikut, tanpa isi naskah
+  const env = createEnv();
+  const d = (await j(await call(env, "/api/kantor"))).data;
+  assert.equal(d.jadwal.length, JADWAL.length);
+  assert.ok(d.jadwal.filter((x) => x.id.startsWith("video")).every((x) => !x.aktif), "video otomatis bawaan mati → dijeda");
+  const html = readFileSync(join(ROOT, "public/kantor.html"), "utf8");
+  assert.match(html, /id="kp-jadwal"/); assert.match(html, /Jadwal kerja/);
 });

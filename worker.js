@@ -32,14 +32,15 @@ import { autoPublish, autoArticles, holdAdmin } from "./src/growth.js";
 import { readQueue } from "./src/agents.js";
 import { whatsappAdmin, sendWeeklyWhatsApp, waConfigured } from "./src/notify.js";
 import { ttsAdmin } from "./src/tts.js";
-import { videoAdmin, triggerRender, RENDER_HOURS_UTC } from "./src/video.js";
+import { videoAdmin, triggerRender, RENDER_HOURS_UTC, readVideoSettings } from "./src/video.js";
+import { jadwalPublik } from "./src/jadwal.js";
 import { siteOpsAdmin, backupDatabase, isMonthlySlot, serveGoogleVerification } from "./src/siteops.js";
 import { factCheck, factCheckPending } from "./src/factcheck.js";
 import { queueEdit, runResearchQueue } from "./src/agents.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.20";
+const VERSION = "4.0.21";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -178,7 +179,9 @@ async function publicApi(env, url, path) {
   }
 
   if (path === "/api/kantor") {
-    return json({ ok: true, data: await kantorPublic(env) }, 200, { "cache-control": "public, max-age=60" });
+    const [pub, vs] = await Promise.all([kantorPublic(env), readVideoSettings(env).catch(() => ({}))]);
+    // jadwal kerja tim (jam tetap, tanpa isi draft); video ditandai nonaktif bila video otomatis dimatikan di admin
+    return json({ ok: true, data: { ...pub, jadwal: jadwalPublik(Date.now(), { videoOn: !!vs.auto_video }) } }, 200, { "cache-control": "public, max-age=60" });
   }
   if (path === "/api/companies") {
     const v4 = await hasV4(env);

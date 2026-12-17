@@ -89,3 +89,14 @@
 .office .mate:not(.nap):not(.rest) .face .e-open{animation:of-blink 4.2s infinite}
 @keyframes of-blink{0%,93%,100%{transform:none}96%{transform:scaleY(.15)}}
 .office .face .e-open{transform-box:fill-box;transform-origin:50% 50%}
+
+/* jadwal kerja */
+.kp-next{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;background:#ffffff0d;border:1px solid #ffffff1f;border-radius:12px;padding:10px 14px;margin:0 0 12px}
+.kp-next:empty{display:none}.kp-next>span:nth-child(2){flex:1;min-width:12em}
+.kp-jadwal{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.kp-jadwal li{display:flex;align-items:flex-start;gap:10px;border-bottom:1px solid #ffffff14;padding:9px 0}
+.kp-jadwal li.off{opacity:.55}
+.kp-jam{flex:0 0 4.6em;font-weight:800;font-variant-numeric:tabular-nums}
+.kp-jadwal .kp-dot{margin-top:.35em}
+.kp-jadwal-body{flex:1;min-width:0}.kp-jadwal-body small{display:block;margin-top:2px}
+.kp-skel-row{height:2.4em;border:0}

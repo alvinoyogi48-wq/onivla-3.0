@@ -21,11 +21,11 @@
   const statusChip = (d) => h("span", { class: "kp-status" + (d.status === "kerja" ? " on" : ""), text: d.status === "kerja" ? d.label : "Istirahat" });
 
   function detail(d) {
-    $("kp-detail").replaceChildren(
+    $("kp-detail").replaceChildren(...[ // replaceChildren menulis null sebagai teks "null": buang yang kosong
       h("div", { class: "kp-detail-head" }, h("span", { class: "kp-dot", "data-k": d.key }), h("b", { text: `${d.name} · ${d.role}` }), statusChip(d)),
       d.status === "kerja" && d.doing ? h("p", {}, h("b", { text: "Sedang: " }), d.doing) : null,
       h("p", { text: DESC[d.key] || d.job }),
-      h("p", { class: "muted", text: `${d.week} tugas dalam 7 hari · terakhir ${ago(d.last_at)}` }));
+      h("p", { class: "muted", text: `${d.week} tugas dalam 7 hari · terakhir ${ago(d.last_at)}` })].filter(Boolean));
   }
 
   function draw(data) {
@@ -59,13 +59,38 @@
       : [h("li", { class: "kp-empty" }, empty("Belum ada hasil yang terbit", "Hasil kerja tim muncul di sini setelah disetujui dan diterbitkan."))]));
   }
 
+  // ---------- jadwal kerja (WIB) ----------
+  const WIB = 7 * 3600e3;
+  const dayKey = (t) => new Date(t + WIB).toISOString().slice(0, 10);
+  const when = (iso) => {
+    const t = Date.parse(iso || ""); if (!t) return "";
+    const d = new Date(t + WIB), jam = `${String(d.getUTCHours()).padStart(2, "0")}.${String(d.getUTCMinutes()).padStart(2, "0")}`;
+    const today = dayKey(Date.now()), tom = dayKey(Date.now() + 864e5), k = dayKey(t);
+    const hari = k === today ? "hari ini" : k === tom ? "besok" : d.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
+    return `${hari}, ${jam} WIB`;
+  };
+  const inMin = (iso) => { const m = Math.round((Date.parse(iso) - Date.now()) / 60000); return m <= 0 ? "sebentar lagi" : m < 60 ? `${m} menit lagi` : `${Math.floor(m / 60)} jam ${m % 60} menit lagi`; };
+  function jadwal(data) {
+    const list = data.jadwal || [], names = Object.fromEntries((data.desks || []).map((d) => [d.key, d.name]));
+    if (!list.length) { $("kp-jadwal").replaceChildren(h("li", { class: "kp-empty" }, empty("Jadwal belum tersedia", "Coba muat ulang halaman sebentar lagi."))); $("kp-next").replaceChildren(); return; }
+    const up = list.filter((x) => x.aktif && x.rutin !== "jam" && x.next_at).sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at))[0];
+    $("kp-next").replaceChildren(...(up ? [h("span", { class: "kp-dot", "data-k": up.desk, "aria-hidden": "true" }),
+      h("span", {}, h("b", { text: "Berikutnya: " }), `${names[up.desk] || "Sistem"} — ${up.tugas} `), h("small", { class: "muted", text: `${when(up.next_at)} (${inMin(up.next_at)})` })] : []));
+    $("kp-jadwal").replaceChildren(...list.map((x) => h("li", { class: x.aktif ? "" : "off" },
+      h("span", { class: "kp-jam", text: x.rutin === "jam" ? "Tiap jam" : x.jam }),
+      h("span", { class: "kp-dot", "data-k": x.desk, "aria-hidden": "true" }),
+      h("span", { class: "kp-jadwal-body" }, h("b", { text: names[x.desk] || "Sistem" }), ` ${x.tugas}`,
+        h("small", { class: "muted", text: x.aktif ? `${x.waktu}${x.rutin === "jam" ? "" : " · berikutnya " + when(x.next_at)}` : `${x.waktu} · sedang dijeda` })))));
+  }
+
   async function load() {
-    try { draw(await api("/api/kantor")); }
+    try { const d = await api("/api/kantor"); draw(d); jadwal(d); }
     catch { $("kp-office").replaceChildren(errorBox("ruang kantor")); }
   }
   load();
   setInterval(() => { if (!document.hidden) api("/api/kantor").then((d) => {
     // Perbarui status tanpa menggambar ulang ruang (posisi karakter tetap).
+    jadwal(d);
     for (const x of d.desks) { const c = document.querySelector(`.kp-card[data-k="${x.key}"] .kp-status`); if (c) { c.textContent = x.status === "kerja" ? x.label : "Istirahat"; c.classList.toggle("on", x.status === "kerja"); } }
   }).catch(() => {}); }, 120000);
 })();
