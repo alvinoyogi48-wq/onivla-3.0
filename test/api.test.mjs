@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.24"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.25"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -2084,4 +2084,24 @@ test("Buat & unggah sekarang (naskah tertentu, tanpa masa tinjau) dan daftar cen
     const admin = readFileSync(join(ROOT, "public/assets/admin.js"), "utf8");
     assert.match(admin, /Perusahaan yang sudah dibahas/); assert.match(admin, /Buat & unggah sekarang/);
   } finally { globalThis.fetch = real; }
+});
+
+test("Suara latar video: semua jenis adegan (tambang, layanan, penutup non-pangan) tidak bikin audio.py gagal", async (t) => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, existsSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  if (spawnSync("python3", ["-c", "import numpy"]).status !== 0) return t.skip("python3/numpy tidak tersedia");
+  const dir = mkdtempSync(join(tmpdir(), "onivla-audio-"));
+  try {
+    const kinds = ["hook", "sejarah", "info", "bursa", "tambang", "layanan", "ekspor", "produk", "penutup"];
+    const segs = kinds.map((kind, i) => ({ kind, a: i * 30, b: i * 30 + 29, countries: [] }));
+    for (const tema of ["tambang", "bank", "pangan"]) {
+      writeFileSync(join(dir, "job.json"), JSON.stringify({ frames: 270, tema, segs, company: { ticker: "ADRO" } }));
+      const r = spawnSync("python3", [join(ROOT, "video/tools/audio.py"), join(dir, "job.json"), dir], { encoding: "utf8" });
+      assert.equal(r.status, 0, `${tema}: ${r.stderr}`);
+      assert.ok(existsSync(join(dir, "sfx.wav")) && existsSync(join(dir, "music.wav")));
+    }
+    const subs = readFileSync(join(ROOT, "video/tools/subs.py"), "utf8");
+    assert.match(subs, /TOP_KINDS = \{[^}]*'info'/, "subtitle adegan info pindah ke atas agar papan tidak tertutup");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

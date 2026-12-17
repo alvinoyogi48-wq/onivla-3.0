@@ -96,10 +96,12 @@ def sting():
     return (np.sin(2 * np.pi * 49 * t) * np.exp(-t * 2) + lp(noise(1.6), 700) * np.exp(-t * 7) * 0.6).astype(np.float32)
 
 # ---------------- TABEL CUE (dari segmen) ----------------
-ZONE = {"hook": "A", "sejarah": "A", "produk": "B", "ekspor": "C", "bursa": "D", "info": "D", "penutup": "E"}
+# zona dunia per jenis adegan (selaras dengan zoneOf di web/story.js); jenis baru tidak boleh bikin crash
+ZONE = {"hook": "A", "sejarah": "A", "produk": "B", "ekspor": "C", "bursa": "D", "info": "D", "tambang": "F", "layanan": "G",
+        "penutup": "E" if JOB.get("tema", "pangan") == "pangan" else "A"}
 for i, sg in enumerate(SEGS):
     a, b, k = sg["a"], sg["b"], sg["kind"]; L = b - a
-    if i and ZONE[k] != ZONE[SEGS[i - 1]["kind"]]: place(sfx, whoosh(0.6), max(0, F(a) - 0.3), 0.6)
+    if i and ZONE.get(k, k) != ZONE.get(SEGS[i - 1]["kind"], SEGS[i - 1]["kind"]): place(sfx, whoosh(0.6), max(0, F(a) - 0.3), 0.6)
     if k == "hook": place(sfx, crowd(min(4.0, L / 30)), F(a), 0.3); place(sfx, ding(1568), F(a + 0.78 * L), 0.6)
     if k == "sejarah":
         for j in range(4): place(sfx, tick(), F(a + 0.4 * L) + j * 0.45, 0.5)
@@ -120,6 +122,12 @@ for i, sg in enumerate(SEGS):
         if sg.get("grow"):
             for u in (0.2, 0.3, 0.4): place(sfx, pop(), F(a + u * L), 0.6)
             place(sfx, chime_up(), F(a + 0.56 * L), 0.5)
+    if k == "tambang":
+        for j in range(3): place(sfx, tick(), F(a + 0.3 * L) + j * 0.5, 0.45)
+        place(sfx, ding(784), F(a + 0.6 * L), 0.4)
+    if k == "layanan":
+        place(sfx, ding(1318), F(a + 0.25 * L), 0.55); place(sfx, ding(1046), F(a + 0.25 * L) + 0.35, 0.55)
+        place(sfx, pop(), F(a + 0.6 * L), 0.5)
     if k == "penutup": place(sfx, sting(), MUSIC_END, 0.5)
 
 def save(name, x):
