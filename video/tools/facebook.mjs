@@ -62,3 +62,15 @@ export async function fbUpload(mp4, job, env = process.env, f = fetch) {
   await graph(`${page}/video_reels`, { upload_phase: 'finish', video_id: start.video_id, video_state: state, description: fbCaption(job.meta) }, tok, f);
   return { id: String(start.video_id), state };
 }
+
+/** Posting foto (JPEG) + keterangan ke Halaman (kartu berita). Hasil: post_id. */
+export async function fbPhoto(jpeg, caption, env = process.env, f = fetch) {
+  if (!env.FB_PAGE_ID || !env.FB_PAGE_TOKEN) throw new Error('secret FB_PAGE_ID / FB_PAGE_TOKEN belum dipasang');
+  const fd = new FormData();
+  fd.append('source', new Blob([jpeg], { type: 'image/jpeg' }), 'kartu-onivla.jpg');
+  fd.append('caption', String(caption || '').slice(0, 2000)); fd.append('published', 'true'); fd.append('access_token', env.FB_PAGE_TOKEN);
+  const r = await f(`${G}/${encodeURIComponent(env.FB_PAGE_ID)}/photos`, { method: 'POST', body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error || !(j.post_id || j.id)) throw new Error(`Facebook menolak foto: ${err(j, r)}`);
+  return String(j.post_id || j.id);
+}

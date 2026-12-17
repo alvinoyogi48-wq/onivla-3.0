@@ -780,18 +780,21 @@
   const VSTATE = { siap: ["published", "siap dirender"], tunggu: ["draft", "masa tinjau"], ditahan: ["archived", "ditahan"], "perlu-izin": ["archived", "perlu izin"],
     render: ["draft", "sedang dirender"], terunggah: ["published", "terunggah"], gagal: ["archived", "gagal"], tidak: ["archived", "belum bisa"] };
   // Kartu berita Facebook: Petrok menyiapkan teks dari profil/artikel terbit, gambar digambar di sini, tayang hanya setelah tombol Posting.
-  const KSTATE = { antre: ["draft", "menunggu Anda"], gagal: ["archived", "gagal"], terposting: ["published", "terposting"] };
+  const KSTATE = { antre: ["draft", "masa tinjau"], ditahan: ["archived", "ditahan"], gagal: ["archived", "gagal"], terposting: ["published", "terposting"] };
   async function kartuView(box) {
     const reload = () => { const open = box.open; box.replaceChildren(h("summary", { text: "Kartu berita Facebook" })); box.open = open; kartuView(box); };
     let d; try { d = (await api("/api/admin/facebook/kartu")).data; } catch (e) { box.append(h("p", { class: "err", text: e.message })); return; }
-    const waiting = d.items.filter((x) => x.state !== "terposting");
+    const waiting = d.items.filter((x) => x.state !== "terposting"), auto = !(d.settings && d.settings.auto === false);
     box.querySelector("summary").textContent = `Kartu berita Facebook — ${waiting.length} menunggu`;
     const sel = h("select", { "aria-label": "Perusahaan" }, h("option", { value: "", text: "Pilih profil perusahaan…" }), ...(d.companies || []).map((c) => h("option", { value: c.id, text: c.name })));
     const make = h("button", { class: "btn sm", type: "button", text: "Buat kartu", onclick: async (e) => {
       if (!sel.value) return toast("Pilih perusahaan dulu.");
       busy(e.target, true); try { await api("/api/admin/facebook/kartu", "POST", { buat: { kind: "company", ref: sel.value } }); toast("Kartu disiapkan. Periksa sebelum posting."); reload(); } catch (er) { toast(er.message); busy(e.target, false, "Buat kartu"); } } });
     box.append(
-      h("p", { class: "muted small", text: "Tiap hari 13.17 WIB Petrok menyiapkan 1 kartu dari profil yang sudah terbit. Teks hanya dari bahan OnivLa; angka yang tidak ada di bahan ditandai dan harus dibetulkan dulu. Kartu baru tayang di Halaman Facebook setelah Anda menekan Posting." }),
+      h("p", { class: "muted small", text: "Tiap hari 13.17 WIB Petrok menyiapkan 1 kartu dari profil yang sudah terbit. Teks hanya dari bahan OnivLa; angka yang tidak ada di bahan ditandai dan harus dibetulkan dulu." }),
+      h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Posting otomatis" }), " ", h("span", { class: "badge " + (auto ? "published" : "archived"), text: auto ? "aktif" : "mati" }),
+        h("p", { class: "muted small", text: "Kartu yang sudah lewat masa tinjau 24 jam, tidak ditahan, dan lolos cek angka diposting otomatis oleh GitHub Actions sekitar 14.30 WIB, paling banyak 1 kartu per hari. Selama masa tinjau Anda bisa mengedit, menahan, membuang, atau memposting sendiri." + (d.next ? ` Saat ini: ${d.next}.` : "") })),
+        h("button", { class: "btn ghost sm", type: "button", text: auto ? "Matikan" : "Nyalakan", onclick: async (e) => { e.target.disabled = true; try { await api("/api/admin/facebook/kartu", "POST", { auto: !auto }); toast(auto ? "Posting otomatis dimatikan." : "Posting otomatis dinyalakan."); reload(); } catch (er) { toast(er.message); e.target.disabled = false; } } })),
       d.configured ? null : h("p", { class: "err", text: "Secret Cloudflare FB_PAGE_ID dan FB_PAGE_TOKEN belum dipasang, jadi tombol Posting belum bisa dipakai." }),
       h("div", { class: "toolbar" }, sel, make));
     for (const x of d.items) box.append(kartuCard(x, d, reload));
@@ -799,7 +802,7 @@
   }
   function kartuCard(x, d, reload) {
     const K = window.OnivLaKartu, cv = h("canvas", { class: "kartu-cv", width: 1080, height: 1350, "aria-label": `Pratinjau kartu ${x.judul}` });
-    const it = { ...x }, done = x.state === "terposting";
+    const it = { ...x }, done = x.state === "terposting", st = x.state === "antre" && x.hold ? "ditahan" : x.state;
     const draw = () => K && K.draw(cv, it).catch((e) => console.warn(e));
     const field = (k, label, rows) => { const el = h(rows > 1 ? "textarea" : "input", { rows: rows > 1 ? rows : null, disabled: done }); el.value = it[k] || ""; el.oninput = () => { it[k] = el.value; draw(); }; return h("label", { class: "kartu-f" }, h("span", { class: "small muted", text: label }), el); };
     const warn = [x.unverified && x.unverified.length ? `Angka belum terverifikasi: ${x.unverified.join(", ")}` : "", x.long && x.long.length ? `Terlalu panjang: ${x.long.join(", ")}` : "", x.error ? `Galat terakhir: ${x.error}` : ""].filter(Boolean);
@@ -813,7 +816,9 @@
     };
     draw();
     return h("div", { class: "panel kartu-item" },
-      h("p", {}, h("b", { text: x.company || x.judul }), " ", h("span", { class: "badge " + (KSTATE[x.state] || ["draft"])[0], text: (KSTATE[x.state] || [, x.state])[1] }),
+      h("p", {}, h("b", { text: x.company || x.judul }), " ", h("span", { class: "badge " + (KSTATE[st] || ["draft"])[0], text: (KSTATE[st] || [, st])[1] }),
+        x.state === "antre" && !x.hold && x.ready_at && warn.length ? h("span", { class: "muted small", text: " · tidak diposting otomatis sampai dibetulkan" }) : x.state === "antre" && !x.hold && x.ready_at ? h("span", { class: "muted small", text: Date.parse(x.ready_at) > Date.now() ? ` · otomatis diposting mulai ${new Date(x.ready_at).toLocaleString("id-ID", { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : " · siap diposting otomatis" }) : null,
+        done && x.by === "otomatis" ? h("span", { class: "muted small", text: " · otomatis" }) : null,
         done && x.post_id ? [" ", h("a", { href: `https://www.facebook.com/${x.post_id}`, target: "_blank", rel: "noopener", text: "Lihat di Facebook" })] : null),
       warn.length ? h("p", { class: "err small", text: warn.join(" · ") }) : null,
       h("div", { class: "kartu-grid" }, cv, h("div", {},
@@ -822,6 +827,8 @@
         done ? null : h("div", { class: "acts" },
           h("button", { class: "btn ghost sm", type: "button", text: "Simpan", onclick: send("simpan", "Kartu disimpan.") }),
           h("button", { class: "btn sm", type: "button", text: "Posting ke Facebook", disabled: !d.configured, onclick: (e) => { if (confirm(`Posting kartu "${it.judul}" ke Halaman Facebook OnivLa sekarang? Langsung tayang publik.`)) send("posting", "Terposting di Facebook.")(e); } }),
+          x.hold || x.state === "gagal" ? h("button", { class: "btn ghost sm", type: "button", text: "Lepas tahan", onclick: send("lepas", "Kartu kembali ke antrean otomatis.") })
+            : h("button", { class: "btn ghost sm", type: "button", text: "Tahan", onclick: send("tahan", "Ditahan: tidak diposting otomatis.") }),
           h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(`Buang kartu "${it.judul}"?`)) send("buang", "Kartu dibuang.")(e); } })))));
   }
 

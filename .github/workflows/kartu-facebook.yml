@@ -1,0 +1,52 @@
+# Kartu berita OnivLa → Halaman Facebook, otomatis 1x sehari (sekitar 14.23 WIB; jadwal GitHub bisa telat).
+# Hanya kartu yang sudah lewat masa tinjau 24 jam di admin, tidak ditahan, dan lolos cek angka. Bisa dimatikan di admin.
+name: Kartu Facebook OnivLa
+
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+    inputs:
+      uji:
+        description: "Isi 1 untuk menggambar saja tanpa posting (gambar tersimpan sebagai artifact)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kartu-facebook
+  cancel-in-progress: false
+
+jobs:
+  posting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+      FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+      ONIVLA_SITE: ${{ vars.ONIVLA_SITE || 'https://onivla-3-0.alvinoyogi99.workers.dev' }}
+      ONIVLA_ADMIN_TOKEN: ${{ secrets.ONIVLA_ADMIN_TOKEN }}
+      KARTU_UJI: ${{ inputs.uji }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pasang Playwright + Chromium
+        working-directory: video
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Gambar dan posting kartu
+        working-directory: video
+        run: node kartu.mjs
+      - name: Simpan gambar kartu
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kartu-onivla
+          path: video/kartu-terakhir.jpg
+          if-no-files-found: ignore
+          retention-days: 7

@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.30"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.31"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -2267,4 +2267,52 @@ test("Kartu berita Facebook: teks dari bahan terbit, angka karangan diblokir, po
   assert.match(admin, /Posting kartu .* ke Halaman Facebook OnivLa sekarang\?/, "posting butuh konfirmasi");
   assert.match(kartu, /fillText\("OnivLa"/); assert.match(kartu, /\/assets\/fonts\/Anton-Regular\.ttf/);
   assert.doesNotMatch(kartu, /<img|drawImage/, "tanpa foto/logo");
+});
+
+test("Kartu Facebook otomatis: masa tinjau 24 jam, tahan, cek angka, 1 per hari, laporan GitHub Actions", async () => {
+  const { nextAuto, draftCard, KARTU_KEY } = await import("../src/kartu.js");
+  const H = 3600e3, t0 = Date.parse("2026-12-17T06:17:00Z");
+  const card = (o) => ({ id: "k" + Math.random(), state: "antre", at: new Date(t0).toISOString(), ready_at: new Date(t0 + 24 * H).toISOString(), judul: "J", sub: "S", caption: "C", unverified: [], long: [], ...o });
+  const a = card({ id: "a" });
+  assert.equal(nextAuto([a], { auto: true }, t0 + 23 * H).item, null, "belum lewat masa tinjau");
+  assert.equal(nextAuto([a], { auto: true }, t0 + 25 * H).item.id, "a");
+  assert.equal(nextAuto([a], { auto: false }, t0 + 25 * H).item, null, "dimatikan");
+  assert.equal(nextAuto([card({ hold: true })], { auto: true }, t0 + 25 * H).item, null, "ditahan");
+  assert.equal(nextAuto([card({ unverified: ["2019"] })], { auto: true }, t0 + 25 * H).item, null, "angka belum terverifikasi");
+  assert.equal(nextAuto([card({ state: "gagal" })], { auto: true }, t0 + 25 * H).item, null, "gagal tidak dicoba ulang otomatis");
+  assert.equal(nextAuto([a, card({ state: "terposting", posted_at: new Date(t0 + 10 * H).toISOString() })], { auto: true }, t0 + 25 * H).item, null, "maks 1 per hari");
+  assert.equal(nextAuto([card({ id: "baru", at: new Date(t0 + H).toISOString(), ready_at: new Date(t0 + 25 * H).toISOString() }), card({ id: "lama" })], { auto: true }, t0 + 26 * H).item.id, "lama", "yang paling lama dulu");
+
+  const AI = { run: async () => ({ response: { judul: "BCA", sub: "Bank swasta", penjelas: "Bank swasta.", caption: "Bank swasta." } }) };
+  const env = createEnv({ AI });
+  await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Bank", ticker: "BBCA", description: "Bank swasta.", sources: SRC, status: "published" });
+  const k = await draftCard(env, { kind: "company", ref: "bca" }, Date.now() - 25 * H);
+  const next = (await j(await post(env, "/api/admin/facebook/kartu/next", {}))).data.item;
+  assert.equal(next.id, k.id); assert.match(next.post_caption, /Selengkapnya di OnivLa: https:\/\/onivla\.test\/companies\/bca/); assert.equal(next.material, undefined);
+  assert.equal((await call(env, "/api/admin/facebook/kartu/next", { method: "POST" })).status, 401, "butuh token admin");
+  // tahan → tidak diambil; lepas → diambil lagi
+  await post(env, "/api/admin/facebook/kartu", { id: k.id, action: "tahan" });
+  assert.equal((await j(await post(env, "/api/admin/facebook/kartu/next", {}))).data.item, null);
+  await post(env, "/api/admin/facebook/kartu", { id: k.id, action: "lepas" });
+  // galat dicatat sebagai gagal, tidak diambil lagi
+  assert.equal((await j(await post(env, "/api/admin/facebook/kartu/done", { id: k.id, error: "Facebook menolak foto: token" }))).data.item.state, "gagal");
+  assert.equal((await j(await post(env, "/api/admin/facebook/kartu/next", {}))).data.item, null);
+  await post(env, "/api/admin/facebook/kartu", { id: k.id, action: "lepas" });
+  const done = (await j(await post(env, "/api/admin/facebook/kartu/done", { id: k.id, post_id: "1581005351743305_77" }))).data.item;
+  assert.deepEqual([done.state, done.post_id, done.by], ["terposting", "1581005351743305_77", "otomatis"]);
+  assert.equal((await post(env, "/api/admin/facebook/kartu/done", { id: k.id, post_id: "1_2" })).status, 409);
+  // tombol nyala/mati
+  assert.equal((await j(await post(env, "/api/admin/facebook/kartu", { auto: false }))).data.settings.auto, false);
+  assert.equal((await j(await call(env, "/api/admin/facebook/kartu", { headers: bearer }))).data.next, "posting otomatis dimatikan");
+  assert.equal(JSON.parse(await new Response((await env.MEDIA.get(KARTU_KEY)).body).text())[0].state, "terposting");
+
+  // fbPhoto (GitHub Actions)
+  const { fbPhoto } = await import("../video/tools/facebook.mjs");
+  const calls = [];
+  const id = await fbPhoto(Buffer.alloc(10), "teks", { FB_PAGE_ID: "123", FB_PAGE_TOKEN: "tok" }, async (u, init) => { calls.push([u, init.body.get("caption"), init.body.get("source").type]); return new Response(JSON.stringify({ id: "9", post_id: "123_9" })); });
+  assert.equal(id, "123_9"); assert.deepEqual(calls[0], ["https://graph.facebook.com/v23.0/123/photos", "teks", "image/jpeg"]);
+  await assert.rejects(fbPhoto(Buffer.alloc(1), "x", { FB_PAGE_ID: "1", FB_PAGE_TOKEN: "t" }, async () => new Response(JSON.stringify({ error: { message: "Invalid token" } }), { status: 400 })), /Invalid token/);
+  const wf = readFileSync(join(ROOT, ".github/workflows/kartu-facebook.yml"), "utf8");
+  assert.match(wf, /cron: "23 7 \* \* \*"/); assert.match(wf, /secrets\.FB_PAGE_TOKEN/); assert.match(wf, /node kartu\.mjs/);
+  assert.doesNotMatch(wf + readFileSync(join(ROOT, "video/kartu.mjs"), "utf8"), /EAA[A-Za-z0-9]{10}/, "tanpa token di kode");
 });

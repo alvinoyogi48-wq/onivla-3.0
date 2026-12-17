@@ -8,6 +8,10 @@ import { askJson, unverifiedNumbers } from "./article.js";
 import { readJson, writeJson, logActivity } from "./kantor.js";
 
 export const KARTU_KEY = "_system/fb-kartu.json";
+export const KARTU_SET_KEY = "_system/fb-kartu-settings.json";
+export const REVIEW_MS = 24 * 3600e3; // masa tinjau sebelum boleh diposting otomatis
+const GAP_MS = 20 * 3600e3; // maks. 1 posting otomatis per hari
+export const readKartuSettings = async (env) => ({ auto: true, ...(await readJson(env, KARTU_SET_KEY, {})) });
 const FB_VERSION = "v23.0";
 const MAX_ITEMS = 60;
 
@@ -71,7 +75,7 @@ export async function draftCard(env, { kind, ref }, now = Date.now()) {
   try { j = await askJson(env, SYSTEM, `BAHAN:\n${m.text}`, { max: 900, temperature: 0.4, schema: SCHEMA }); } catch (e) { err = String(e && e.message || e).slice(0, 160); }
   const firstFact = String(m.text.match(/Fakta kunci: ([^\n]+)/)?.[1] || "").split(/(?<=\.)\s/)[0];
   const item = {
-    id: `k-${now.toString(36)}${Math.random().toString(36).slice(2, 5)}`, kind, ref, at: new Date(now).toISOString(), state: "antre",
+    id: `k-${now.toString(36)}${Math.random().toString(36).slice(2, 5)}`, kind, ref, at: new Date(now).toISOString(), ready_at: new Date(now + REVIEW_MS).toISOString(), state: "antre",
     company: m.company, ticker: /^[A-Z]{4}$/.test(m.ticker) ? m.ticker : "", category: m.category, tema: temaKartu(m.category),
     judul: upper(cleanText(fixBrand(j?.judul || shortName(m.company)), 40)),
     sub: upper(cleanText(fixBrand(j?.sub || firstFact.replace(/\.$/, "")), 120)),
@@ -116,7 +120,42 @@ export async function postPhoto(env, jpeg, caption, f = fetch) {
   return String(j.post_id || j.id);
 }
 
-const PUBLIC_FIELDS = ["id", "kind", "ref", "at", "state", "company", "ticker", "category", "tema", "judul", "sub", "penjelas", "caption", "sumber", "unverified", "long", "post_id", "posted_at", "error", "ai_error"];
+/** Kartu berikutnya yang boleh diposting otomatis: antre, tidak ditahan, lolos cek angka/panjang, lewat masa tinjau, dan
+ * belum ada posting dalam 20 jam terakhir. Hasil {item} atau {item:null, reason}. */
+export function nextAuto(all, settings, now = Date.now()) {
+  if (!settings.auto) return { item: null, reason: "posting otomatis dimatikan" };
+  const last = all.filter((x) => x.state === "terposting" && x.posted_at).map((x) => Date.parse(x.posted_at)).sort((a, b) => b - a)[0];
+  if (last && now - last < GAP_MS) return { item: null, reason: "sudah ada posting dalam 20 jam terakhir" };
+  const ok = all.filter((x) => x.state === "antre" && !x.hold && !(x.unverified || []).length && !(x.long || []).length && x.judul && x.sub && x.caption
+    && now >= Date.parse(x.ready_at || new Date(Date.parse(x.at) + REVIEW_MS).toISOString()));
+  return ok.length ? { item: ok[ok.length - 1] } : { item: null, reason: "tidak ada kartu yang lolos masa tinjau 24 jam dan cek angka" };
+}
+
+/** /api/admin/facebook/kartu/next dan /done — dipakai GitHub Actions (token admin) untuk posting otomatis. */
+export async function kartuAuto(request, env, path, now = Date.now()) {
+  try {
+    if (request.method !== "POST") throw Object.assign(new Error("Method not allowed"), { status: 405 });
+    let b; try { b = await request.json(); } catch { b = {}; }
+    const all = await readJson(env, KARTU_KEY, []);
+    if (path.endsWith("/next")) {
+      const r = nextAuto(all, await readKartuSettings(env), now);
+      const site = String(env.SITE_URL || "").replace(/\/+$/, "");
+      return json200(r.item ? { item: { ...view(r.item), post_caption: postCaption(r.item, site) } } : { item: null, reason: r.reason });
+    }
+    const it = all.find((x) => x.id === cleanText(String(b.id || ""), 40));
+    if (!it) throw Object.assign(new Error("Kartu tidak ditemukan"), { status: 404 });
+    if (it.state !== "antre") throw Object.assign(new Error(`Kartu berstatus ${it.state}`), { status: 409 });
+    if (b.post_id && /^[0-9_]{3,64}$/.test(String(b.post_id))) {
+      Object.assign(it, { state: "terposting", post_id: String(b.post_id), posted_at: new Date(now).toISOString(), by: "otomatis", error: "" });
+      await logActivity(env, "sosmed", `Kartu "${it.judul}" diposting otomatis ke Facebook.`).catch(() => {});
+    } else if (b.error) Object.assign(it, { state: "gagal", error: cleanText(String(b.error), 240) });
+    else throw Object.assign(new Error("post_id atau error wajib"), { status: 400 });
+    await writeJson(env, KARTU_KEY, all);
+    return json200({ item: view(it) });
+  } catch (e) { return new Response(JSON.stringify({ ok: false, error: String(e && e.message || e).slice(0, 300) }), { status: (e && e.status) || 500, headers: { "content-type": "application/json; charset=utf-8" } }); }
+}
+
+const PUBLIC_FIELDS = ["id", "kind", "ref", "at", "state", "company", "ticker", "category", "tema", "judul", "sub", "penjelas", "caption", "sumber", "unverified", "long", "post_id", "posted_at", "error", "ai_error", "ready_at", "hold", "by"];
 const view = (x) => Object.fromEntries(PUBLIC_FIELDS.filter((k) => x[k] !== undefined).map((k) => [k, x[k]]));
 
 /** /api/admin/facebook/kartu — GET daftar; POST {buat:{kind,ref}} | {id, action: simpan|buang|posting, ...}. */
@@ -126,15 +165,19 @@ export async function kartuAdmin(request, env, f = fetch) {
     if (request.method === "POST") {
       let b; try { b = await request.json(); } catch { b = {}; }
       if (b.buat) return json200({ item: view(await draftCard(env, b.buat)) });
+      if (typeof b.auto === "boolean") { const st = await readKartuSettings(env); st.auto = b.auto; await writeJson(env, KARTU_SET_KEY, st); return json200({ settings: st }); }
       const all = await readJson(env, KARTU_KEY, []), it = all.find((x) => x.id === cleanText(String(b.id || ""), 40));
       if (!it) throw Object.assign(new Error("Kartu tidak ditemukan"), { status: 404 });
       if (it.state === "terposting") throw Object.assign(new Error("Kartu ini sudah diposting"), { status: 409 });
+      if (it.state === "gagal" && b.action !== "buang" && b.action !== "lepas") it.state = "antre"; // dicoba lagi manual
       if (b.action === "simpan" || b.action === "posting") {
         for (const k of ["judul", "sub", "penjelas", "caption"]) if (typeof b[k] === "string") it[k] = cleanText(fixBrand(b[k]), k === "caption" ? 900 : 240);
         it.judul = upper(it.judul); it.sub = upper(it.sub);
         Object.assign(it, checkText(it));
       }
       if (b.action === "buang") it.state = "dibuang";
+      if (b.action === "tahan") it.hold = true;
+      if (b.action === "lepas") { it.hold = false; if (it.state === "gagal") it.state = "antre"; }
       if (b.action === "posting") {
         if (it.unverified.length) throw Object.assign(new Error(`Angka belum terverifikasi di teks kartu: ${it.unverified.join(", ")}. Betulkan dulu.`), { status: 422 });
         if (it.long.length) throw Object.assign(new Error(`Teks terlalu panjang: ${it.long.join(", ")}`), { status: 422 });
@@ -146,14 +189,14 @@ export async function kartuAdmin(request, env, f = fetch) {
         catch (e) { it.error = String(e.message).slice(0, 240); await writeJson(env, KARTU_KEY, all); throw e; }
         await logActivity(env, "sosmed", `Kartu "${it.judul}" diposting ke Facebook.`).catch(() => {});
       }
-      if (!["simpan", "buang", "posting"].includes(b.action)) throw Object.assign(new Error("Aksi tidak dikenal"), { status: 400 });
+      if (!["simpan", "buang", "posting", "tahan", "lepas"].includes(b.action)) throw Object.assign(new Error("Aksi tidak dikenal"), { status: 400 });
       await writeJson(env, KARTU_KEY, all);
       return json200({ item: view(it) });
     }
     if (request.method !== "GET") throw Object.assign(new Error("Method not allowed"), { status: 405 });
     const all = await readJson(env, KARTU_KEY, []);
     const cos = env.DB ? ((await env.DB.prepare("SELECT id, name FROM companies WHERE status='published' ORDER BY name").all()).results || []) : [];
-    return json200({ items: all.filter((x) => x.state !== "dibuang").slice(0, 20).map(view), configured: !!(env.FB_PAGE_ID && env.FB_PAGE_TOKEN), companies: cos, site, page_url: env.FB_PAGE_ID ? `https://www.facebook.com/${env.FB_PAGE_ID}` : "" });
+    return json200({ items: all.filter((x) => x.state !== "dibuang").slice(0, 20).map(view), settings: await readKartuSettings(env), next: nextAuto(all, await readKartuSettings(env)).reason || "", configured: !!(env.FB_PAGE_ID && env.FB_PAGE_TOKEN), companies: cos, site, page_url: env.FB_PAGE_ID ? `https://www.facebook.com/${env.FB_PAGE_ID}` : "" });
   } catch (e) { return new Response(JSON.stringify({ ok: false, error: String(e && e.message || e).slice(0, 300) }), { status: (e && e.status) || 500, headers: { "content-type": "application/json; charset=utf-8" } }); }
 }
 const json200 = (data) => new Response(JSON.stringify({ ok: true, data }), { headers: { "content-type": "application/json; charset=utf-8" } });
