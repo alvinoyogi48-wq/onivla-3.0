@@ -11,12 +11,25 @@ ATURAN WAJIB:
 1. Gunakan HANYA fakta yang ada di BAHAN. Jangan menambah tahun, angka, nama orang, peristiwa, atau klaim apa pun yang tidak tertulis di BAHAN.
 2. Jika BAHAN tipis, jangan mengarang fakta baru: jelaskan lebih dalam fakta yang ada (artinya bagi pembaca, istilah bisnisnya, pelajarannya) sampai panjangnya cukup.
 7. Bedakan merek milik perusahaan dan merek mitra/lisensi; ikuti persis apa yang tertulis di BAHAN.
+8. Judul wajib menyebut nama perusahaan dan tidak boleh mengubah atau melebih-lebihkan klaim di BAHAN (mis. "produksi batu bara terbesar kedua" jangan menjadi "penghasil uang terbesar kedua").
 3. Bukan saran investasi. Jangan menyarankan membeli atau menjual saham.
 4. Tulis nama media persis "OnivLa". Jangan menyebut dirimu AI.
 5. Format isi: paragraf dipisah satu baris kosong; subjudul diawali "## "; poin diawali "- ". Tanpa tanda bintang, tanpa tautan.
 6. Panjang isi 350-600 kata, 3-5 subjudul.
 Jawab HANYA dengan JSON: {"title": "...", "summary": "...", "body": "..."}. title maks 90 huruf tanpa emoji; summary 1-2 kalimat maks 300 huruf.`;
 
+const GENERIC = new Set(["indonesia", "internasional", "international", "resources", "sukses", "makmur", "bank", "group", "grup", "energy", "energi", "central", "persero", "tbk", "the"]);
+/** Judul artikel wajib menyebut perusahaannya; bila tidak, nama pendeknya ditaruh di depan ("Alamtri Resources Indonesia: ..."). */
+export function titleWithName(title, name) {
+  const short = String(name || "").replace(/^\s*P\.?\s?T\.?\s+/i, "").replace(/\s+Tbk\.?\s*$/i, "").replace(/\s*\(Persero\)\s*/i, " ").trim();
+  const tok = (x) => String(x).toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length >= 3);
+  const key = tok(short).filter((w) => !GENERIC.has(w)), have = new Set(tok(title));
+  const all = tok(short), init = all.map((w) => w[0]).join("");
+  // singkatan ikut dihitung: BCA (Bank Central Asia), Antam (ANeka TAMbang)
+  const abbr = (w) => (all.length >= 2 && w === init) || (all.length >= 2 && w.length >= 4 && w.startsWith(all[0].slice(0, 2)) && w.includes(all[1].slice(0, 3)));
+  if (!short || !key.length || key.some((w) => have.has(w)) || [...have].some(abbr)) return title;
+  return `${short}: ${title}`;
+}
 const words = (t) => String(t || "").split(/\s+/).filter(Boolean).length;
 export const MIN_ARTICLE_WORDS = 250;
 /** Minta artikel; bila isinya di bawah 250 kata (batas Tedy), minta sekali lagi agar diperpanjang tanpa fakta baru. */
@@ -135,7 +148,7 @@ export async function draftArticle(env, videoId) {
   const j = await askArticle(env, SYSTEM, material);
   if (!j.title || !j.body) throw new Error("Jawaban AI tidak lengkap (judul/isi kosong); coba lagi");
 
-  const title = cleanText(fixBrand(j.title).replace(/[\p{Extended_Pictographic}️]/gu, "").replace(/\s+/g, " "), 180);
+  const title = cleanText(titleWithName(fixBrand(j.title).replace(/[\p{Extended_Pictographic}️]/gu, "").replace(/\s+/g, " "), company.name), 180);
   const body = cleanText(tidyBody(j.body), 20000);
   const summary = cleanText(fixBrand(j.summary || ""), 400);
   if (body.length < 300) throw new Error("Draft AI terlalu pendek; lengkapi deskripsi video lalu coba lagi");
@@ -160,7 +173,7 @@ export async function draftCompanyArticle(env, companyId) {
   if (material.length < 400) throw new Error(`Profil ${company.name} terlalu tipis untuk artikel`);
   const j = await askArticle(env, SYSTEM + "\nSudut artikel: jelaskan bagaimana perusahaan ini menghasilkan uang dan apa yang bisa dipelajari pelajar dari perjalanannya. Judul dalam Bahasa Indonesia.", material);
   if (!j.title || !j.body) throw new Error("Jawaban AI tidak lengkap (judul/isi kosong)");
-  const title = cleanText(fixBrand(j.title).replace(/[\p{Extended_Pictographic}️]/gu, "").replace(/\s+/g, " "), 180);
+  const title = cleanText(titleWithName(fixBrand(j.title).replace(/[\p{Extended_Pictographic}️]/gu, "").replace(/\s+/g, " "), company.name), 180);
   const body = cleanText(tidyBody(j.body), 20000);
   const summary = cleanText(fixBrand(j.summary || ""), 400);
   if (body.length < 300) throw new Error("Draft AI terlalu pendek");

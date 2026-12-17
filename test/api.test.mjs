@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.15"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.16"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1648,7 +1648,7 @@ test("Pertumbuhan otomatis: terbit 24 jam bila lolos semua cek Tedy (hanya buata
     const a = await autoArticles(env, { max: 1 });
     assert.equal(a.length, 1); assert.ok(!a[0].error, a[0].error);
     const ins = env.DB.raw.prepare("SELECT * FROM insights WHERE id=?").get(a[0].id);
-    assert.deepEqual([ins.status, ins.title, JSON.parse(ins.sources).length >= 1], ["draft", "Bagaimana Maju Jaya Menghasilkan Uang", true]);
+    assert.deepEqual([ins.status, ins.title, JSON.parse(ins.sources).length >= 1], ["draft", "AI Lolos: Bagaimana Maju Jaya Menghasilkan Uang", true], "judul tanpa nama perusahaan diberi nama di depan");
     assert.ok(["AI Lolos", "AI Ditahan"].includes(ins.company));
     const b = await autoArticles(env, { max: 5 });
     assert.equal(b.length, 1, "profil kedua dapat artikel; yang pertama tidak diulang");
@@ -1892,4 +1892,13 @@ test("Tedy: Wikipedia dibaca dulu; situs yang gagal dibaca tidak menghabiskan ja
     assert.ok(hits.findIndex((u) => u.includes("wikipedia")) < hits.findIndex((u) => u.includes("situs1")), "Wikipedia dibaca lebih dulu");
     assert.equal(r.failed.length, 4, "situs lain tetap dicoba, gagalnya dicatat");
   } finally { globalThis.fetch = real; }
+});
+
+test("Bagong: judul artikel wajib menyebut perusahaan (singkatan BCA/Antam dihitung)", async () => {
+  const { titleWithName } = await import("../src/article.js");
+  assert.equal(titleWithName("Penghasil Uang Terbesar Kedua Di Indonesia", "PT Alamtri Resources Indonesia Tbk"), "Alamtri Resources Indonesia: Penghasil Uang Terbesar Kedua Di Indonesia");
+  assert.equal(titleWithName("Cara Indofood Menghasilkan Uang", "PT Indofood Sukses Makmur Tbk"), "Cara Indofood Menghasilkan Uang");
+  assert.equal(titleWithName("Kisah Bangkitnya BCA", "PT Bank Central Asia Tbk"), "Kisah Bangkitnya BCA");
+  assert.equal(titleWithName("Emas dan Nikel dari Antam", "PT Aneka Tambang Tbk"), "Emas dan Nikel dari Antam");
+  assert.equal(titleWithName("Bank Digital Masa Kini", "PT Allo Bank Indonesia Tbk"), "Allo Bank Indonesia: Bank Digital Masa Kini");
 });
