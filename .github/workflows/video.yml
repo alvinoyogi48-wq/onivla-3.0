@@ -13,7 +13,9 @@ name: Video OnivLa
 
 on:
   schedule:
-    - cron: "23 4 * * *"   # 11:23 WIB
+    # Dua kali sehari, selesai sebelum jam ramai penonton Indonesia (render ±65 menit):
+    - cron: "17 3 * * *"    # mulai 10.17 WIB -> tayang sekitar 11.30 WIB, sebelum jam makan siang
+    - cron: "17 10 * * *"   # mulai 17.17 WIB -> tayang sekitar 18.30 WIB, sebelum jam ramai malam
   workflow_dispatch:
     inputs:
       job_id:

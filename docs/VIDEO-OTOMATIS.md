@@ -4,7 +4,7 @@ Alurnya:
 
 1. Bagong menulis naskah, lalu audio narasi ElevenLabs dibuat otomatis.
 2. Ada masa tinjau 24 jam. Di admin → Kantor AI → "Video otomatis YouTube" Anda bisa **Tahan** naskah yang tidak mau dijadikan video.
-3. Tiap hari pukul 11.23 WIB, GitHub Actions (workflow **Video OnivLa**) merender 1 video kartun 3D vertikal 1080x1920.
+3. Dua kali sehari (mulai 10.17 dan 17.17 WIB, jadi sekitar 11.30 dan 18.30 WIB, sebelum jam ramai siang dan malam), GitHub Actions (workflow **Video OnivLa**) merender 1 video kartun 3D vertikal 1080x1920 per jadwal.
    - Isinya: Alvino sebagai pemandu, plus adegan yang dipilih dari isi naskah: papan nama perusahaan, sejarah, produk, ekspor, layar kode saham, dan penutup.
    - Di dalam gambar tidak ada logo OnivLa maupun logo merek.
 4. Petrok mengunggahnya ke YouTube dengan judul, deskripsi (termasuk link profil di website), tag, dan thumbnail otomatis.
