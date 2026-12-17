@@ -4,10 +4,6 @@
 name: Uji Facebook OnivLa
 
 on:
-  # SEMENTARA untuk uji di branch onivla-4 sebelum merge (dihapus setelah uji): unggah draf video Alamtri dari run 50047440914
-  push:
-    branches: [onivla-4]
-    paths: [.github/workflows/facebook-uji.yml]
   workflow_dispatch:
     inputs:
       run_id:
@@ -34,12 +30,12 @@ jobs:
       - name: Cek secret
         run: test -n "$FB_PAGE_ID" && test -n "$FB_PAGE_TOKEN" || { echo "Secret FB_PAGE_ID / FB_PAGE_TOKEN belum dipasang"; exit 1; }
       - name: Ambil MP4 dari run video
-        if: inputs.run_id != '' || github.event_name == 'push'
+        if: inputs.run_id != ''
         uses: actions/download-artifact@v4
         with:
           name: video-onivla
           path: mp4
-          run-id: ${{ inputs.run_id || '50047440914' }}
+          run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
       - name: Cek token dan unggah draf
         working-directory: video
