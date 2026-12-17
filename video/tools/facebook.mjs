@@ -34,6 +34,19 @@ export async function fbCheck(env = process.env, f = fetch) {
   return { id: j.id, name: j.name };
 }
 
+/** Terbitkan Reels yang masih draf (finish dengan PUBLISHED; cadangan: published=true pada video). */
+export async function fbPublish(videoId, env = process.env, f = fetch) {
+  try { await graph(`${env.FB_PAGE_ID}/video_reels`, { upload_phase: 'finish', video_id: String(videoId), video_state: 'PUBLISHED' }, env.FB_PAGE_TOKEN, f); return 'video_reels'; }
+  catch (e) { await graph(String(videoId), { published: true }, env.FB_PAGE_TOKEN, f).catch((e2) => { throw new Error(`${e.message} / ${e2.message}`); }); return 'published'; }
+}
+
+/** Hapus video di Halaman (mis. draf uji). */
+export async function fbDelete(videoId, env = process.env, f = fetch) {
+  const r = await f(`${G}/${encodeURIComponent(String(videoId))}?access_token=${encodeURIComponent(env.FB_PAGE_TOKEN)}`, { method: 'DELETE' });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error || j.success === false) throw new Error(`Facebook: ${err(j, r)}`);
+}
+
 /** Unggah MP4 sebagai Reels. Hasil: {id, state}. */
 export async function fbUpload(mp4, job, env = process.env, f = fetch) {
   const page = env.FB_PAGE_ID, tok = env.FB_PAGE_TOKEN;

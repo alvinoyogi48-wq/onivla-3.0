@@ -10,7 +10,7 @@ import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
 import { displayWords } from './tools/display.mjs';
 import { temaOf } from './tools/tema.mjs';
-import { fbConfigured, fbUpload, fbCheck } from './tools/facebook.mjs';
+import { fbConfigured, fbUpload, fbCheck, fbPublish, fbDelete } from './tools/facebook.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname), WEB = path.join(HERE, 'web'), TOOLS = path.join(HERE, 'tools');
 const WORK = path.resolve(process.env.WORK_DIR || path.join(HERE, 'work')), FR = path.join(WORK, 'frames');
@@ -164,6 +164,22 @@ async function main() {
     const p = await fbCheck(); log(`UJI: token Facebook diterima untuk Halaman "${p.name}" (${p.id})`);
     const mp4 = process.env.FB_UJI_MP4;
     if (mp4) { const r = await fbUpload(mp4, { privacy: 'private', meta: { title: process.env.FB_UJI_TITLE || 'Uji unggah OnivLa', description: '' } }); log(`UJI: video masuk sebagai ${r.state} (id ${r.id})`); }
+    return;
+  }
+  if (STAGE === 'fbaksi') { // FB_AKSI=terbit|hapus, FB_IDS="videoId[:naskahId],..." (naskahId: catat status terbit di admin)
+    const aksi = process.env.FB_AKSI, ids = String(process.env.FB_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
+    if (!['terbit', 'hapus'].includes(aksi) || !ids.length) throw new Error('fbaksi butuh FB_AKSI (terbit/hapus) dan FB_IDS');
+    let bad = 0;
+    for (const it of ids) {
+      const [vid, job] = it.split(':');
+      if (!/^\d{5,25}$/.test(vid)) { log('id video tidak valid:', vid); bad++; continue; }
+      try {
+        if (aksi === 'hapus') { await fbDelete(vid); log(`Facebook: video ${vid} dihapus`); continue; }
+        const how = await fbPublish(vid); log(`Facebook: video ${vid} diterbitkan (${how})`);
+        if (job) await api('/api/admin/kantor/video/done', { id: job, facebook_only: true, facebook_id: vid, facebook_state: 'PUBLISHED' });
+      } catch (e) { bad++; log(`Facebook gagal (${vid}):`, e.message); }
+    }
+    if (bad) process.exitCode = 1;
     return;
   }
   if (STAGE === 'fbkirim') { // video lama yang sudah di YouTube → Facebook Reels (JOB_ID + FB_MP4); judul/deskripsi dari naskah di Worker

@@ -15,6 +15,14 @@ on:
         description: "ID naskah video itu (isi untuk mengirim video lama ke Facebook dengan judul naskahnya)"
         required: false
         default: ""
+      aksi:
+        description: "Aksi pada video Facebook yang sudah ada: terbit atau hapus (kosongkan bila tidak)"
+        required: false
+        default: ""
+      ids:
+        description: "Untuk aksi: id video Facebook, boleh videoId:idNaskah, pisahkan koma"
+        required: false
+        default: ""
 
 permissions:
   actions: read
@@ -30,6 +38,8 @@ jobs:
       ONIVLA_SITE: ${{ vars.ONIVLA_SITE || 'https://onivla-3-0.alvinoyogi99.workers.dev' }}
       ONIVLA_ADMIN_TOKEN: ${{ secrets.ONIVLA_ADMIN_TOKEN }}
       JOB_ID: ${{ inputs.job_id }}
+      FB_AKSI: ${{ inputs.aksi }}
+      FB_IDS: ${{ inputs.ids }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,6 +60,7 @@ jobs:
         env:
           STAGE: fbuji
         run: |
+          if [ -n "$FB_AKSI" ]; then STAGE=fbaksi node run.mjs; exit; fi
           f=$(ls ../mp4/*.mp4 2>/dev/null | head -1 || true)
           if [ -n "$JOB_ID" ] && [ -n "$f" ]; then STAGE=fbkirim FB_MP4="$(realpath "$f")" node run.mjs; exit; fi
           if [ -n "$f" ]; then export FB_UJI_MP4="$(realpath "$f")"; export FB_UJI_TITLE="Uji unggah OnivLa (draf)"; fi

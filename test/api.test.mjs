@@ -1769,6 +1769,13 @@ test("Facebook Reels: ikut diunggah setelah YouTube, privat = draf, gagal tidak 
   assert.deepEqual([calls[1].h.authorization, calls[1].h.file_size, calls[1].size], ["OAuth TOK", "1234", 1234]);
   assert.deepEqual([calls[2].b.upload_phase, calls[2].b.video_state, calls[2].b.description], ["finish", "DRAFT", "Judul\n\nD"]);
   const bad = async () => new Response(JSON.stringify({ error: { message: "Invalid OAuth access token" } }), { status: 400 });
+  // terbitkan draf: coba video_reels finish PUBLISHED, cadangan published=true; hapus pakai DELETE
+  const seen = []; const pub = async (url, o = {}) => { seen.push([o.method, url, o.body ? JSON.parse(o.body) : null]);
+    return /video_reels/.test(url) ? new Response(JSON.stringify({ error: { message: "tidak didukung" } }), { status: 400 }) : new Response(JSON.stringify({ success: true })); };
+  assert.equal(await fb.fbPublish("123456", { FB_PAGE_ID: "1581", FB_PAGE_TOKEN: "T" }, pub), "published");
+  assert.deepEqual([seen[0][2].video_state, seen[1][1].endsWith("/123456"), seen[1][2].published], ["PUBLISHED", true, true]);
+  const del = []; await fb.fbDelete("123456", { FB_PAGE_TOKEN: "T" }, async (url, o) => { del.push([o.method, url]); return new Response(JSON.stringify({ success: true })); });
+  assert.equal(del[0][0], "DELETE"); assert.match(del[0][1], /\/123456\?access_token=T$/);
   await assert.rejects(fb.fbUpload(mp4, { meta: {} }, { FB_PAGE_ID: "1", FB_PAGE_TOKEN: "x" }, bad), /Invalid OAuth/);
   // Worker: hasil Facebook disimpan di naskah, gagal Facebook tetap terunggah di YouTube, setelan bisa dimatikan
   const env = createEnv();
