@@ -58,10 +58,16 @@ export function planSegments(job, words, frames) {
       countries: kind === 'ekspor' ? COUNTRIES.filter((x) => new RegExp(`\\b${x}\\b`, 'i').test(t)).slice(0, 3).map((x) => x.toUpperCase()) : [],
       grow: /tumbuh|berkembang|ekspansi|mengembangkan|terbesar|memperluas/i.test(t) });
   });
-  // perusahaan tambang selalu memperlihatkan lokasi tambang sekali: kalimat info pertama dijadikan adegan tambang;
-  // bank/digital: kalimat info pertama jadi adegan layanan (aula bank / jalan kota digital)
+  // Adegan khas tema jadi inti video: kalimat info diubah menjadi adegan tambang (tambang) atau layanan (bank/digital)
+  // sampai adegan khas muncul dua kali. Adegan khas kedua memakai lokasi lain di zona itu dengan papan teks layar
+  // (board), sehingga teks layar naskah tetap tampil. Yang dipilih jadi papan: hasil ubahan dari info bila ada adegan khas asli.
   const khas = { tambang: 'tambang', bank: 'layanan', digital: 'layanan' }[tema];
-  if (khas && !used.has(khas)) { const s = segs.find((x) => x.kind === 'info'); if (s) { s.kind = khas; s.countries = []; } }
+  if (khas) {
+    for (const s of segs) { if (segs.filter((x) => x.kind === khas).length >= 2) break; if (s.kind === 'info') { s.kind = khas; s.countries = []; s.conv = true; } }
+    const ks = segs.filter((x) => x.kind === khas);
+    if (ks.length === 2) (ks.filter((x) => x.conv).length === 1 ? ks.find((x) => x.conv) : ks[1]).board = true;
+    segs.forEach((s) => { delete s.conv; });
+  }
   segs.forEach((s, i) => { s.b = i < segs.length - 1 ? segs[i + 1].a - 1 : frames - 1; });
   return segs.filter((s) => s.b > s.a);
 }

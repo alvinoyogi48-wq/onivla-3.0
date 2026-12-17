@@ -40,30 +40,46 @@ def kendang(kind):  # dung (rendah) / tak (tinggi)
     return hp((noise(0.12) * np.exp(-t * 45) * 0.6 + np.sin(2 * np.pi * 420 * t) * np.exp(-t * 30) * 0.6).astype(np.float32), 250)
 def shaker(): n = int(0.07 * SR); t = np.arange(n) / SR; return hp(noise(0.07) * np.exp(-t * 60), 4000)
 
-# ---------------- musik: loop pentatonik ceria (gaya talempong + kendang) ----------------
+# ---------------- musik per tema ----------------
+# pangan/kota: pentatonik mayor ceria (talempong + kendang), perilaku lama.
+# tambang: lebih lambat dan berat, pentatonik minor, bedug rendah. bank: tenang dan rapi, petikan seperti piano.
+# digital: lebih cepat, hi-hat rapat dan arpeggio petik.
+TEMA = JOB.get("tema", "pangan")
+STYLE = {
+    "pangan": dict(bpm=112, scale=[62, 64, 66, 69, 71, 74, 76, 78], bass=[50, 50, 47, 45], pad=(50, 57, 62, 66), lead="gong", drum=1.0, hat=2, boom=0),
+    "tambang": dict(bpm=96, scale=[62, 65, 67, 69, 72, 74, 77, 79], bass=[38, 38, 41, 36], pad=(38, 45, 50, 53), lead="gong", drum=1.15, hat=1, boom=1),
+    "bank": dict(bpm=100, scale=[62, 64, 66, 67, 69, 71, 73, 74], bass=[50, 47, 43, 45], pad=(43, 50, 55, 59), lead="pluck", drum=0.45, hat=2, boom=0),
+    "digital": dict(bpm=124, scale=[64, 66, 68, 71, 73, 76, 78, 80], bass=[52, 52, 49, 47], pad=(52, 59, 64, 68), lead="pluck", drum=0.8, hat=4, boom=0),
+}.get(TEMA if TEMA in ("tambang", "bank", "digital") else "pangan")
+def boom():  # bedug rendah untuk tema tambang
+    n = int(0.6 * SR); t = np.arange(n) / SR; f = 55 + 40 * np.exp(-t * 18)
+    return (np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 5)).astype(np.float32)
 music = np.zeros(N, np.float32)
-BPM = 112; beat = 60 / BPM
-scale = [62, 64, 66, 69, 71, 74, 76, 78]  # D pentatonik mayor
+BPM = STYLE["bpm"]; beat = 60 / BPM
+scale = STYLE["scale"]
 melody = [0, 2, 4, 2, 3, 5, 4, 2, 1, 3, 2, 0, 1, 2, 4, 3]
-bass = [50, 50, 47, 45]
+bass = STYLE["bass"]
 SEGS = JOB['segs']
 MUSIC_END = F(SEGS[-1]['a'] + int(0.6 * (SEGS[-1]['b'] - SEGS[-1]['a'])))  # loop berhenti menjelang akhir penutup, lalu pad hangat
+lead = (lambda f, d, br=1.0: gong_bell(f, d, br)) if STYLE["lead"] == "gong" else (lambda f, d, br=1.0: pluck(f, d * 1.4, 0.55 * br))
 tt, k = 0.0, 0
 while tt < MUSIC_END:
     for b in range(4):
         tb = tt + b * beat
         if tb >= MUSIC_END: break
-        place(music, kendang("dung" if b in (0, 2) else "tak"), tb, 0.55 if b in (0, 2) else 0.35)
-        place(music, kendang("tak"), tb + beat * 0.75, 0.18)
-        for h in range(2): place(music, shaker(), tb + h * beat / 2, 0.12)
+        D = STYLE["drum"]
+        place(music, kendang("dung" if b in (0, 2) else "tak"), tb, (0.55 if b in (0, 2) else 0.35) * D)
+        place(music, kendang("tak"), tb + beat * 0.75, 0.18 * D)
+        if STYLE["boom"] and b == 0: place(music, boom(), tb, 0.6)
+        for h in range(STYLE["hat"]): place(music, shaker(), tb + h * beat / STYLE["hat"], 0.12 if STYLE["hat"] <= 2 else 0.09)
         place(music, pluck(midi(bass[(k // 4) % 4] - 12), 0.4, 0.35), tb, 0.4)
-        place(music, gong_bell(midi(scale[melody[(k * 4 + b) % 16]]), 0.45), tb, 0.16)
-        place(music, gong_bell(midi(scale[melody[(k * 4 + b + 5) % 16]] + 12), 0.25, 0.6), tb + beat / 2, 0.07)
+        place(music, lead(midi(scale[melody[(k * 4 + b) % 16]]), 0.45), tb, 0.16)
+        place(music, lead(midi(scale[melody[(k * 4 + b + 5) % 16]] + 12), 0.25, 0.6), tb + beat / 2, 0.07)
     k += 1; tt += beat * 4
 i0 = int((MUSIC_END - 0.06) * SR); music[i0:] *= np.linspace(1, 0, N - i0) ** 8
 # akhir: pad hangat yang naik pelan
 dn = N - int(MUSIC_END * SR); td = np.arange(dn) / SR
-pad = sum(np.sin(2 * np.pi * midi(m) * td) for m in (50, 57, 62, 66)) * np.minimum(1, td / 0.8) * 0.25
+pad = sum(np.sin(2 * np.pi * midi(m) * td) for m in STYLE["pad"]) * np.minimum(1, td / 0.8) * 0.25
 place(music, lp(pad.astype(np.float32), 900), MUSIC_END, 0.5)
 
 # ---------------- sfx ----------------

@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.25"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.26"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1987,12 +1987,15 @@ test("Adegan video menurut kategori: rak makanan hanya pangan, 'produksi' bukan 
   const words = lines.join(" ").split(/\s+/).map((w, i) => ({ w, s: i * 0.5, e: i * 0.5 + 0.4 }));
   const kinds = (cat) => planSegments(job(cat), words, 400).map((s) => s.kind);
   assert.deepEqual(kinds("Makanan & Minuman"), ["hook", "produk", "info", "penutup"], "produksi tidak dianggap produk");
-  assert.deepEqual(kinds("Perbankan"), ["hook", "layanan", "info", "penutup"], "bank tanpa rak makanan, punya aula layanan");
-  assert.deepEqual(kinds("Teknologi"), ["hook", "layanan", "info", "penutup"]);
+  assert.deepEqual(kinds("Perbankan"), ["hook", "layanan", "layanan", "penutup"], "bank tanpa rak makanan; adegan layanan jadi inti (dua kali)");
+  assert.deepEqual(kinds("Teknologi"), ["hook", "layanan", "layanan", "penutup"]);
+  const bank = planSegments(job("Perbankan"), words, 400);
+  assert.deepEqual(bank.map((s) => !!s.board), [false, false, true, false], "adegan khas kedua memakai papan teks layar");
   assert.deepEqual(kinds("Otomotif & Konglomerasi"), ["hook", "info", "info", "penutup"]);
   const app = ["Pembuka.", "Berdiri tahun 2010.", "Jutaan pengguna memakai aplikasinya.", "Penutup."];
   assert.deepEqual(planSegments({ narration: app.join("\n\n"), lines: app, onscreen: [], company: { category: "Teknologi" } }, words, 400).map((s) => s.kind), ["hook", "sejarah", "layanan", "penutup"]);
-  assert.deepEqual(kinds("Pertambangan"), ["hook", "info", "tambang", "penutup"], "produksi = adegan tambang");
+  assert.deepEqual(kinds("Pertambangan"), ["hook", "tambang", "tambang", "penutup"], "produksi = adegan tambang, info ikut jadi lokasi tambang");
+  assert.deepEqual(planSegments(job("Pertambangan"), words, 400).map((s) => !!s.board), [false, true, false, false], "yang berasal dari kalimat info yang memakai papan");
   assert.deepEqual(planSegments(job("Pertambangan"), words, 400).length, 4);
   const two = ["Pembuka.", "Kantor pusatnya di Jakarta.", "Penutup."];
   assert.deepEqual(planSegments({ narration: two.join("\n\n"), lines: two, onscreen: [], company: { category: "Pertambangan" } }, words, 300).map((s) => s.kind), ["hook", "tambang", "penutup"], "info pertama jadi lokasi tambang");
@@ -2095,7 +2098,7 @@ test("Suara latar video: semua jenis adegan (tambang, layanan, penutup non-panga
   try {
     const kinds = ["hook", "sejarah", "info", "bursa", "tambang", "layanan", "ekspor", "produk", "penutup"];
     const segs = kinds.map((kind, i) => ({ kind, a: i * 30, b: i * 30 + 29, countries: [] }));
-    for (const tema of ["tambang", "bank", "pangan"]) {
+    for (const tema of ["tambang", "bank", "digital", "pangan"]) {
       writeFileSync(join(dir, "job.json"), JSON.stringify({ frames: 270, tema, segs, company: { ticker: "ADRO" } }));
       const r = spawnSync("python3", [join(ROOT, "video/tools/audio.py"), join(dir, "job.json"), dir], { encoding: "utf8" });
       assert.equal(r.status, 0, `${tema}: ${r.stderr}`);
@@ -2104,4 +2107,14 @@ test("Suara latar video: semua jenis adegan (tambang, layanan, penutup non-panga
     const subs = readFileSync(join(ROOT, "video/tools/subs.py"), "utf8");
     assert.match(subs, /TOP_KINDS = \{[^}]*'info'/, "subtitle adegan info pindah ke atas agar papan tidak tertutup");
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("Video beda per tema: gedung pembuka, pola pembuka bervariasi, palet dan musik per tema", () => {
+  const world = readFileSync(join(ROOT, "video/web/world.js"), "utf8"), story = readFileSync(join(ROOT, "video/web/story.js"), "utf8"), audio = readFileSync(join(ROOT, "video/tools/audio.py"), "utf8");
+  assert.match(world, /if \(TAMBANG\) \{ \/\/ kantor tambang/); assert.match(world, /TEMA === 'bank'\) \{ \/\/ gedung bank/); assert.match(world, /TEMA === 'digital'\) \{ \/\/ gedung kaca/);
+  assert.match(world, /textBoard\(8, 4\.5, ZF - 22/, "papan informasi di lokasi tambang");
+  assert.match(story, /export const POLA = /); assert.match(story, /POLA === 1/); assert.match(story, /POLA === 2/);
+  assert.match(story, /const TINT = \{\s*tambang:/); assert.match(story, /S\.board/);
+  assert.match(audio, /"tambang": dict\(bpm=96/); assert.match(audio, /"digital": dict\(bpm=124/);
+  assert.doesNotMatch(world + story, /\bONIVLA\b|\bOnivla\b/, "penulisan brand");
 });

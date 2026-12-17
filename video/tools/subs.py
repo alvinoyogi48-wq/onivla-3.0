@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Subtitle gaya Shorts (ASS): 1-3 kata per tampilan, huruf besar, kata yang sedang diucapkan kuning.
-Diletakkan di atas area tombol/caption YouTube. Di adegan papan (sejarah: papan nama "SEJAK ...", bursa: papan kode saham, info: papan tulisan besar)
+Diletakkan di atas area tombol/caption YouTube. Di adegan papan (sejarah: papan nama "SEJAK ...", bursa: papan kode saham, info: papan tulisan besar, adegan khas kedua: papan teks di lokasi)
 subtitle pindah ke atas layar agar tidak menutupi papannya. usage: subs.py <words.json> <out.ass> [job.json]"""
 import json, sys, re
 words, out = json.load(open(sys.argv[1], encoding='utf-8')), sys.argv[2]
@@ -8,7 +8,7 @@ TOP_KINDS = {'sejarah', 'bursa', 'info'}
 segs = json.load(open(sys.argv[3], encoding='utf-8')).get('segs', []) if len(sys.argv) > 3 else []
 def top_at(t):
     f = t * 30
-    return any(s['a'] <= f <= s['b'] and s['kind'] in TOP_KINDS for s in segs)
+    return any(s['a'] <= f <= s['b'] and (s['kind'] in TOP_KINDS or s.get('board')) for s in segs)
 
 def ts(t):
     t = max(0, t); h = int(t // 3600); m = int(t % 3600 // 60); s = t % 60

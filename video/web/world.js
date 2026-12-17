@@ -36,23 +36,110 @@ export function build(ctx) {
     const rf = add(new THREE.ConeGeometry(Math.hypot(w, d) / 2 + 0.4, 2, 4), roofRed, 0, h + 1, 0, g); rf.rotation.y = Math.PI / 4; rf.scale.set(w / Math.hypot(w, d) * 1.414, 1, d / Math.hypot(w, d) * 1.414);
   };
 
-  // ======================= A: jalan Jakarta 1990 =======================
-  groundPlane(paving, 60, 70, ZA, 10);
-  add(box(8, 0.04, 60), asphalt, ZA, 0.02, 18, world, { cast: false });
-  for (let z = -8; z < 46; z += 4) add(box(0.18, 0.05, 2), lineW, ZA, 0.03, z, world, { cast: false });
-  for (let i = 0; i < 5; i++) { shop(ZA - 10, 4 + i * 8.6, Math.PI / 2, 8.2, 3 + i); shop(ZA + 10, 4 + i * 8.6, -Math.PI / 2, 8.2, 11 + i); }
-  // office/factory with the name board
+  // ---------- alat bantu bersama (tambang, kendaraan, papan teks) ----------
+  const yel = C('#f2b417'), dark = C('#3a3a3e'), steel = C('#6b6f78'), coal = C('#2b2b31'), coal2 = C('#44444c');
+  const rockCols = ['#b07a4c', '#c8935e', '#98683f', '#bb8555', '#a4713f'];
+  const pile = (x, z, r, h) => { add(new THREE.ConeGeometry(r, h, 18), coal, x, h / 2, z, world); const rr = P.rng((x * 31 + z * 7) | 0);
+    for (let i = 0; i < 14; i++) { const a = rr() * 6.28, d = r * (0.3 + rr() * 0.75); add(new THREE.DodecahedronGeometry(0.16 + rr() * 0.18), i % 2 ? coal : coal2, x + Math.cos(a) * d, Math.max(0.12, h * (1 - d / r)), z + Math.sin(a) * d, world); } };
+  // truk angkut tambang (dump truck), tanpa logo
+  const truck = (x, z, rot, load) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; world.add(g);
+    add(tbox(2.8, 0.6, 6.6, 1), dark, 0, 1.25, 0, g);
+    add(tbox(2.8, 2.0, 1.7, 1), yel, 0, 2.4, -2.4, g); add(box(2.2, 0.8, 0.04), glass, 0, 2.8, -3.26, g, { cast: false });
+    add(tbox(3.1, 1.5, 4.4, 1), yel, 0, 2.45, 0.9, g); add(box(3.2, 0.25, 0.3), C('#d89a10'), 0, 3.25, -1.25, g);
+    for (const [wx, wz] of [[-1.35, -2.3], [1.35, -2.3], [-1.35, 1.6], [1.35, 1.6]]) add(new THREE.CylinderGeometry(0.95, 0.95, 0.7, 18), C('#1e1e22'), wx, 0.95, wz, g).rotation.z = Math.PI / 2;
+    let heap = null; if (load) { heap = add(new THREE.SphereGeometry(1.5, 14, 8), coal, 0, 3.1, 0.9, g); heap.scale.set(0.95, 0.42, 1.35); }
+    return { g, heap }; };
+  // tebing tambang berundak dengan lapisan batu bara
+  const terraces = (x, z0, w, n, step, dz) => { for (let k = 0; k < n; k++) { const h = step + k * step, z = z0 - k * dz;
+    add(tbox(w, h, dz + 0.2, 2), texM(P.plaster(92 + k, 30), 1, 1, rockCols[k % 5]), x, h / 2, z, world);
+    if (k % 2 === 0) add(box(w, 0.55, 0.06), C('#2a2a30'), x, h * 0.55, z + dz / 2 + 0.13, world, { cast: false });
+    add(box(w, 0.12, 0.6), C('#d8ab78'), x, h + 0.06, z + dz / 2 - 0.2, world, { cast: false }); } };
+  const motoWheels = [];
+  const moto = (x, z, rot, col) => { const m = new THREE.Group(); m.position.set(x, 0, z); m.rotation.y = rot; world.add(m);
+    for (const wz of [-0.75, 0.75]) { const w = add(new THREE.TorusGeometry(0.34, 0.11, 8, 20), C('#1e1e22'), 0, 0.42, wz, m); w.rotation.y = Math.PI / 2; motoWheels.push(w); }
+    add(tbox(0.42, 0.45, 1.2, 1), C(col), 0, 0.78, 0.05, m); add(tbox(0.38, 0.14, 0.75, 1), C('#2a2a30'), 0, 1.08, 0.25, m);
+    add(tbox(0.36, 0.7, 0.18, 1), C(col), 0, 0.95, -0.65, m); add(box(0.9, 0.06, 0.06), C('#2a2a30'), 0, 1.35, -0.7, m); return m; };
+  const glassTex = (base, pane, rx, ry) => { const t = canvasTex(256, 256); t.g.fillStyle = base; t.g.fillRect(0, 0, 256, 256); t.g.fillStyle = pane; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) t.g.fillRect(i * 64 + 5, j * 64 + 5, 54, 54);
+    t.t.wrapS = t.t.wrapT = THREE.RepeatWrapping; t.t.repeat.set(rx, ry); t.t.needsUpdate = true; return flat(t.t); };
+  // teks layar dari naskah (maks. 5 kata) dibungkus sampai 3 baris, kuning di atas biru gelap
+  function bigText(g, text, cy = 470) {
+    const words = String(text || '').toUpperCase().split(/\s+/).filter(Boolean), rows = []; let fs = 150;
+    const wrap = () => { rows.length = 0; let cur = ''; g.font = `900 ${fs}px "DejaVu Sans", Arial, sans-serif`; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > 1420 && cur) { rows.push(cur); cur = w; } else cur = t; } if (cur) rows.push(cur); };
+    wrap(); while ((rows.length > 3 || rows.some((r) => g.measureText(r).width > 1440)) && fs > 60) { fs -= 8; wrap(); }
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const y0 = cy - (rows.length - 1) * fs * 0.6; rows.forEach((r, i) => { g.fillStyle = '#ffd640'; g.fillText(r, 800, y0 + i * fs * 1.2); });
+  }
+  // papan teks di lokasi khas (adegan kedua tambang/layanan): nama perusahaan di atas, teks layar naskah di tengah
+  let boardDraw = null;
+  const textBoard = (w, h, x, y, z, rotY = 0, frame = '#1d2433') => {
+    const t = canvasTex(1600, 900), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; world.add(g);
+    add(tbox(w + 0.5, h + 0.5, 0.3, 1), C(frame), 0, 0, -0.18, g);
+    add(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t.t, toneMapped: false }), 0, 0, 0, g, { cast: false });
+    let key = null; boardDraw = (text) => { if (text === key) return; key = text; const c = t.g;
+      c.fillStyle = '#0d1b2e'; c.fillRect(0, 0, 1600, 900); c.fillStyle = '#16304f'; c.fillRect(0, 0, 1600, 150);
+      c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle'; const head = String(JOB.company.name || '').toUpperCase(); let hs = 72;
+      c.font = `700 ${hs}px "DejaVu Sans", Arial, sans-serif`; while (c.measureText(head).width > 1500 && hs > 34) { hs -= 4; c.font = `700 ${hs}px "DejaVu Sans", Arial, sans-serif`; } c.fillText(head, 800, 78);
+      bigText(c, text, 520); t.t.needsUpdate = true; };
+    return g; };
+
+  // ======================= A: jalan Jakarta 1990 / gedung pembuka per tema =======================
+  // pangan & kota: pabrik bercerobong (perilaku lama). tambang: kantor tambang di tepi tambang terbuka.
+  // bank: gedung bank berpilar + menara. digital: gedung kaca modern. Papan nama selalu di SIGN (adegan pembuka, sejarah, penutup).
+  const TEMA = JOB.tema || 'pangan', TAMBANG = TEMA === 'tambang';
+  const dirtA = TAMBANG ? texM(P.plaster(88, 34), 1, 1, '#c8a072') : null; if (dirtA) dirtA.map.repeat.set(10, 10);
+  groundPlane(TAMBANG ? dirtA : paving, 60, 70, ZA, 10);
+  add(box(8, 0.04, 60), TAMBANG ? C('#a7784c') : asphalt, ZA, 0.02, 18, world, { cast: false });
+  if (TAMBANG) for (const dx of [-1.8, 1.8]) add(box(0.4, 0.045, 60), C('#8a6038'), ZA + dx, 0.03, 18, world, { cast: false }); // bekas ban
+  else for (let z = -8; z < 46; z += 4) add(box(0.18, 0.05, 2), lineW, ZA, 0.03, z, world, { cast: false });
+  if (!TAMBANG) for (let i = 0; i < 5; i++) { shop(ZA - 10, 4 + i * 8.6, Math.PI / 2, 8.2, 3 + i); shop(ZA + 10, 4 + i * 8.6, -Math.PI / 2, 8.2, 11 + i); }
   const office = new THREE.Group(); office.position.set(ZA, 0, -8); world.add(office);
-  add(tbox(14, 8, 8, 2), texM(P.plaster(77, 38), 1, 1, '#f3ead6'), 0, 4, 0, office);
-  for (let i = 0; i < 6; i++) if (i !== 2 && i !== 3) add(box(1.3, 1.1, 0.1), darkWin, -5.4 + i * 2.16, 2.0, 4.03, office, { cast: false });
-  add(box(2.6, 2.6, 0.12), C('#3c3a40'), 0, 1.3, 4.04, office, { cast: false });
-  add(tbox(14.6, 0.5, 8.6, 2), C('#c9b98f'), 0, 8.25, 0, office);
-  add(new THREE.CylinderGeometry(0.6, 0.75, 6, 12), C('#b9a98a'), 5, 11, -2, office); // chimney
-  add(tbox(6, 4, 5, 2), texM(P.plaster(79, 30), 1, 1, '#e2d6bd'), -9.5, 2, -1, office);
-  add(tbox(6, 4, 5, 2), texM(P.plaster(80, 30), 1, 1, '#e2d6bd'), 9.5, 2, -1, office);
-  // fence + gate posts
-  for (const x of [-7, 7]) add(tbox(0.5, 1.6, 0.5, 1), C('#e7e1d0'), ZA + x, 0.8, -2.2, world);
-  for (const s of [-1, 1]) add(box(4.6, 0.12, 0.08), pole, ZA + s * 4.8, 0.9, -2.2, world);
+  if (TAMBANG) { // kantor tambang: dua lantai putih bergaris biru, kontainer kantor, tiang bendera; di belakang tebing tambang
+    add(tbox(14, 8.6, 8, 2), texM(P.plaster(77, 38), 1, 1, '#eef0f2'), 0, 4.3, 0, office);
+    for (const y of [3.0, 8.45]) add(box(14.06, 0.45, 8.06), C('#2f6f9f'), 0, y, 0, office, { cast: false });
+    for (let i = 0; i < 6; i++) { const x = -5.4 + i * 2.16; if (i !== 2 && i !== 3) { add(box(1.3, 1.1, 0.1), darkWin, x, 1.7, 4.03, office, { cast: false }); add(box(1.3, 1.1, 0.1), darkWin, x, 5.6, 4.03, office, { cast: false }); } }
+    add(box(2.6, 2.4, 0.12), C('#3c3a40'), 0, 1.2, 4.04, office, { cast: false });
+    const st = add(tbox(1.2, 0.2, 7.2, 1), C('#8a8f98'), 7.7, 2.6, 0.6, office); st.rotation.x = -0.62; // tangga luar
+    for (const [x, y] of [[10.6, 1.3], [10.6, 3.9], [-10.6, 1.3]]) { add(tbox(6, 2.6, 2.6, 1), C('#f2f2ee'), x, y, 1.2, office); add(box(6.05, 0.3, 2.65), C('#2f6f9f'), x, y + 1.15, 1.2, office, { cast: false }); add(box(1.2, 0.8, 0.05), darkWin, x - 1.2, y + 0.1, 2.52, office, { cast: false }); }
+    add(new THREE.CylinderGeometry(0.07, 0.09, 9, 8), pole, ZA - 8.2, 4.5, -1.6, world);
+    add(box(1.8, 0.55, 0.04), C('#d62828'), ZA - 7.25, 8.6, -1.6, world, { cast: false }); add(box(1.8, 0.55, 0.04), C('#ffffff'), ZA - 7.25, 8.05, -1.6, world, { cast: false });
+    terraces(ZA, -18, 90, 4, 3.2, 6);
+    pile(ZA - 14, 4, 3.2, 2.8); pile(ZA - 15, 14, 2.4, 2.0); pile(ZA - 13, 24, 2.8, 2.4);
+    for (let i = 0; i < 3; i++) truck(ZA + 13.5, 5 + i * 9, -Math.PI / 2 + 0.25, i === 1);
+    const shed = new THREE.Group(); shed.position.set(ZA + 15, 0, 34); world.add(shed); // bengkel alat berat
+    add(tbox(10, 6, 8, 2), C('#d8dcdf'), 0, 3, 0, shed); add(box(6, 4.6, 0.1), C('#2e3238'), -1.4, 2.3, 4.03, shed, { cast: false }); add(tbox(10.6, 0.4, 8.6, 1), C('#2f6f9f'), 0, 6.2, 0, shed);
+    for (const x of [-5, 5]) { add(new THREE.CylinderGeometry(0.12, 0.16, 7, 8), pole, ZA + x, 3.5, 2, world); add(tbox(1.6, 0.7, 0.3, 1), C('#e8e8e0'), ZA + x, 7.1, 2, world); }
+    for (const x of [-4.6, 4.6]) add(new THREE.ConeGeometry(0.22, 0.6, 12), C('#f2862e'), ZA + x, 0.3, 6, world);
+  } else if (TEMA === 'bank') { // gedung bank: aula berpilar, tangga depan, menara kaca di belakang
+    add(tbox(17, 9.4, 8, 2), texM(P.plaster(77, 38), 1, 1, '#f4efe4'), 0, 4.7, 0, office);
+    add(tbox(18, 0.8, 9.6, 1), C('#e4dccb'), 0, 9.6, 0.6, office); add(tbox(16, 0.6, 8.6, 1), C('#d9cfb9'), 0, 10.3, 0.4, office);
+    for (const x of [-7.3, -5.0, 5.0, 7.3]) { add(new THREE.CylinderGeometry(0.42, 0.5, 8.4, 16), C('#fbf8f0'), x, 4.6, 4.9, office); add(tbox(1.2, 0.4, 1.2, 1), C('#e4dccb'), x, 0.6, 4.9, office); add(tbox(1.2, 0.35, 1.2, 1), C('#e4dccb'), x, 8.9, 4.9, office); }
+    for (let i = 0; i < 3; i++) add(tbox(16 - i * 0.6, 0.2, 1.2, 1), C('#d9d2c2'), 0, 0.1 + i * 0.2, 6.6 - i * 0.6, office);
+    for (let i = 0; i < 6; i++) if (i !== 2 && i !== 3) add(box(1.2, 2.2, 0.1), C('#3a5a7a'), -5.4 + i * 2.16, 2.2, 4.03, office, { cast: false });
+    add(box(2.6, 3.0, 0.12), C('#2c3446'), 0, 1.5, 4.04, office, { cast: false });
+    add(tbox(12, 30, 9, 2), glassTex('#9fbfd8', '#3f6b92', 4, 10), 0, 15, -9.5, office);
+    add(tbox(12.4, 0.6, 9.4, 1), C('#d9a845'), 0, 30.3, -9.5, office);
+  } else if (TEMA === 'digital') { // gedung kaca modern dengan sirip hijau, menara samping, parkir motor
+    add(tbox(16, 11, 8, 2), glassTex('#b9e0f2', '#5f9fc4', 5, 5), 0, 5.5, 0, office);
+    for (const x of [-8.1, 8.1]) add(tbox(0.5, 11.6, 0.6, 1), C('#2fb36a'), x, 5.8, 4.0, office);
+    add(tbox(16.4, 0.5, 8.4, 1), C('#2fb36a'), 0, 11.2, 0, office);
+    add(box(6, 3.2, 0.12), C('#2c4a5e'), 0, 1.6, 4.05, office, { cast: false });
+    add(tbox(10, 26, 9, 2), glassTex('#a9d2ea', '#4f87b0', 4, 9), -10, 13, -7, office);
+    add(tbox(9, 18, 8, 2), glassTex('#c4e6f4', '#6aa6c8', 4, 7), 11, 9, -6, office);
+    for (let i = 0; i < 4; i++) moto(ZA + 5.6 + i * 0.95, 1.0, 0.15, ['#2f9e5a', '#2f6fb8', '#e2473d', '#f07a28'][i]);
+  } else { // pabrik/kantor lama (pangan & kota)
+    add(tbox(14, 8, 8, 2), texM(P.plaster(77, 38), 1, 1, '#f3ead6'), 0, 4, 0, office);
+    for (let i = 0; i < 6; i++) if (i !== 2 && i !== 3) add(box(1.3, 1.1, 0.1), darkWin, -5.4 + i * 2.16, 2.0, 4.03, office, { cast: false });
+    add(box(2.6, 2.6, 0.12), C('#3c3a40'), 0, 1.3, 4.04, office, { cast: false });
+    add(tbox(14.6, 0.5, 8.6, 2), C('#c9b98f'), 0, 8.25, 0, office);
+    add(new THREE.CylinderGeometry(0.6, 0.75, 6, 12), C('#b9a98a'), 5, 11, -2, office); // chimney
+    add(tbox(6, 4, 5, 2), texM(P.plaster(79, 30), 1, 1, '#e2d6bd'), -9.5, 2, -1, office);
+    add(tbox(6, 4, 5, 2), texM(P.plaster(80, 30), 1, 1, '#e2d6bd'), 9.5, 2, -1, office);
+  }
+  // fence + gate posts (palang gerbang untuk tambang)
+  const MODERN = TEMA === 'bank' || TEMA === 'digital'; // gedung modern: tanpa pagar, langsung pelataran
+  if (!MODERN) for (const x of [-7, 7]) add(tbox(0.5, 1.6, 0.5, 1), C(TAMBANG ? '#f2b417' : '#e7e1d0'), ZA + x, 0.8, -2.2, world);
+  if (TAMBANG) { const bar = add(box(5.6, 0.16, 0.16), C('#d62828'), ZA - 3.9, 1.35, -2.2, world); bar.rotation.z = 0.5; for (let i = 0; i < 3; i++) add(box(0.6, 0.17, 0.17), C('#ffffff'), ZA - 6 + i * 1.6, 0.5 + i * 0.85, -2.2, world); }
+  else if (!MODERN) for (const s of [-1, 1]) add(box(4.6, 0.12, 0.08), pole, ZA + s * 4.8, 0.9, -2.2, world);
   const board = add(tbox(6.2, 3.8, 0.3, 1), C('#2e4d6b'), ZA, SIGN.y, SIGN.z - 0.2, world);
   // papan nama: nama perusahaan dibagi dua baris seimbang + baris kecil (SEJAK tahun / kantor pusat)
   const nm = String(JOB.company.name || '').toUpperCase().trim(), ws = nm.split(/\s+/);
@@ -81,8 +168,10 @@ export function build(ctx) {
     for (const s of [-1, 1]) add(box(0.02, 0.5, 1.9), glass, s * 0.81, 1.5, -0.2, g, { cast: false });
     add(box(1.4, 0.5, 0.02), glass, 0, 1.5, 0.91, g, { cast: false });
     for (const [wx, wz] of [[-0.9, 1.3], [0.9, 1.3], [-0.9, -1.3], [0.9, -1.3]]) { const w = add(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 14), C('#1e1e22'), wx, 0.36, wz, g); w.rotation.z = Math.PI / 2; }
+    if (TAMBANG) { add(new THREE.CylinderGeometry(0.025, 0.03, 3.2, 6), C('#d0d0d0'), 0.7, 3.0, 1.6, g); add(box(0.04, 0.4, 0.6), C('#f2862e'), 0.7, 4.4, 1.9, g); } // bendera cambuk mobil tambang
     cars.push(g); return g; };
-  car(ZA - 1.9, 14, Math.PI, '#d9a441'); car(ZA + 1.9, 26, 0, '#6a8fb8'); car(ZA + 2.4, 34, 0, '#b84a3a');
+  if (TAMBANG) { car(ZA - 1.9, 14, Math.PI, '#f2f2f2'); car(ZA + 1.9, 26, 0, '#f2f2f2'); car(ZA + 2.4, 34, 0, '#e8e8e8'); }
+  else { car(ZA - 1.9, 14, Math.PI, '#d9a441'); car(ZA + 1.9, 26, 0, '#6a8fb8'); car(ZA + 2.4, 34, 0, '#b84a3a'); }
   for (const z of [2, 12, 22, 32]) { lamp(ZA - 5, z); lamp(ZA + 5, z + 4); }
   [[-16, -6], [16, -4], [-20, 14], [20, 20], [-14, 44], [15, 42]].forEach(([x, z]) => tree(ZA + x, z));
 
@@ -231,22 +320,14 @@ export function build(ctx) {
   if (JOB.tema === 'tambang') {
     const dirt = texM(P.plaster(91, 34), 1, 1, '#c39566'); dirt.map.repeat.set(8, 8);
     groundPlane(dirt, 90, 80, ZF, 0);
-    const rock = ['#b07a4c', '#c8935e', '#98683f', '#bb8555', '#a4713f'];
-    for (let k = 0; k < 5; k++) { const h = 2.6 + k * 2.6, z = -15 - k * 4.2;
-      add(tbox(96, h, 4.4, 2), texM(P.plaster(92 + k, 30), 1, 1, rock[k]), ZF, h / 2, z, world);
-      if (k % 2 === 0) add(box(96, 0.55, 0.06), C('#2a2a30'), ZF, h * 0.55, z + 2.23, world, { cast: false }); // lapisan batu bara
-      add(box(96, 0.12, 0.6), C('#d8ab78'), ZF, h + 0.06, z + 2.0, world, { cast: false }); }
+    terraces(ZF, -15, 96, 5, 2.6, 4.2);
     for (let i = 0; i < 6; i++) { const hh = add(new THREE.SphereGeometry(40, 16, 10), M.hillFar, ZF - 100 + i * 40, -10, -70 - (i % 2) * 15, world, { cast: false }); hh.scale.y = 0.55; }
     // jalan tambang + bekas ban
     add(box(90, 0.03, 5), C('#a7784c'), ZF, 0.02, -0.5, world, { cast: false });
     for (const dz of [-1.6, 0.6]) add(box(90, 0.035, 0.35), C('#8a6038'), ZF, 0.03, -0.5 + dz, world, { cast: false });
     // tumpukan batu bara
-    const coal = C('#2b2b31'), coal2 = C('#44444c');
-    const pile = (x, z, r, h) => { add(new THREE.ConeGeometry(r, h, 18), coal, x, h / 2, z, world); const rr = P.rng((x * 31 + z * 7) | 0);
-      for (let i = 0; i < 14; i++) { const a = rr() * 6.28, d = r * (0.3 + rr() * 0.75); add(new THREE.DodecahedronGeometry(0.16 + rr() * 0.18), i % 2 ? coal : coal2, x + Math.cos(a) * d, Math.max(0.12, h * (1 - d / r)) , z + Math.sin(a) * d, world); } };
     pile(ZF - 9, -7, 3.6, 3.0); pile(ZF - 14.5, -4.5, 2.6, 2.2); pile(ZF + 14, -8, 3.0, 2.6);
     // ekskavator: kaki rantai diam, badan atas berputar (W.dig)
-    const yel = C('#f2b417'), dark = C('#3a3a3e'), steel = C('#6b6f78');
     const ex = new THREE.Group(); ex.position.set(ZF - 4.2, 0, -7.2); world.add(ex);
     for (const s2 of [-1, 1]) { add(tbox(0.9, 0.9, 4.2, 1), dark, s2 * 1.25, 0.45, 0, ex); for (let i = 0; i < 5; i++) add(new THREE.CylinderGeometry(0.22, 0.22, 0.92, 10), steel, s2 * 1.25, 0.45, -1.6 + i * 0.8, ex).rotation.z = Math.PI / 2; }
     exUpper = new THREE.Group(); exUpper.position.set(0, 1.0, 0); ex.add(exUpper);
@@ -259,13 +340,6 @@ export function build(ctx) {
     const bucket = add(tbox(1.1, 0.8, 0.9, 1), dark, 0, -0.2, -3.3, stick); bucket.rotation.x = 0.4;
     add(new THREE.SphereGeometry(0.4, 10, 6), coal, 0, 0.15, -3.3, stick).scale.y = 0.5;
     // truk angkut: satu dimuat di samping ekskavator, satu melintas di jalan tambang (W.haul)
-    const truck = (x, z, rot, load) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; world.add(g);
-      add(tbox(2.8, 0.6, 6.6, 1), dark, 0, 1.25, 0, g);
-      add(tbox(2.8, 2.0, 1.7, 1), yel, 0, 2.4, -2.4, g); add(box(2.2, 0.8, 0.04), glass, 0, 2.8, -3.26, g, { cast: false });
-      add(tbox(3.1, 1.5, 4.4, 1), yel, 0, 2.45, 0.9, g); add(box(3.2, 0.25, 0.3), C('#d89a10'), 0, 3.25, -1.25, g);
-      for (const [wx, wz] of [[-1.35, -2.3], [1.35, -2.3], [-1.35, 1.6], [1.35, 1.6]]) add(new THREE.CylinderGeometry(0.95, 0.95, 0.7, 18), C('#1e1e22'), wx, 0.95, wz, g).rotation.z = Math.PI / 2;
-      let heap = null; if (load) { heap = add(new THREE.SphereGeometry(1.5, 14, 8), coal, 0, 3.1, 0.9, g); heap.scale.set(0.95, 0.42, 1.35); }
-      return { g, heap }; };
     const t1 = truck(ZF + 1.6, -6.4, Math.PI / 2 + 0.15, true); loadHeap = t1.heap;
     hauler = truck(ZF + 12, -0.9, -Math.PI / 2, true).g;
     // ban berjalan ke silo
@@ -274,16 +348,20 @@ export function build(ctx) {
     for (let i = 0; i < 4; i++) add(tbox(0.25, 1.2 + i * 1.75, 0.25, 1), steel, 0, (1.2 + i * 1.75) / 2, 5.6 - i * 3.6, belt);
     add(new THREE.CylinderGeometry(2.2, 2.2, 8, 18), C('#c9cdd4'), ZF + 11.5, 4, -18.5, world); add(new THREE.ConeGeometry(2.4, 1.6, 18), C('#a9aeb7'), ZF + 11.5, 8.8, -18.5, world);
     // menara lampu + pos jaga
-    for (const x of [-17, 18]) { add(new THREE.CylinderGeometry(0.12, 0.16, 7, 8), pole, ZF + x, 3.5, 3, world); add(tbox(1.6, 0.7, 0.3, 1), C('#e8e8e0'), ZF + x, 7.1, 3, world); }
+    for (const x of [-9, 18]) { add(new THREE.CylinderGeometry(0.12, 0.16, 7, 8), pole, ZF + x, 3.5, 3, world); add(tbox(1.6, 0.7, 0.3, 1), C('#e8e8e0'), ZF + x, 7.1, 3, world); }
     add(tbox(4, 2.6, 3, 1), C('#eef0f2'), ZF + 16, 1.3, 7, world); add(tbox(4.4, 0.25, 3.4, 1), C('#2f6f9f'), ZF + 16, 2.75, 7, world);
     add(box(1.4, 0.8, 0.05), glass, ZF + 15, 1.6, 8.53, world, { cast: false });
     for (const x of [-12, -8, 8, 12]) { add(new THREE.ConeGeometry(0.22, 0.6, 12), C('#f2862e'), ZF + x, 0.3, 2.6, world); }
-    [[-24, 10], [24, 12], [-28, -2], [29, 1]].forEach(([x, z]) => tree(ZF + x, z));
+    // papan informasi lokasi (adegan tambang kedua): teks layar dari naskah
+    textBoard(8, 4.5, ZF - 22, 4.6, -8.5, 0, '#2f6f9f');
+    for (const x of [-3.4, 3.4]) add(tbox(0.35, 3.0, 0.35, 1), steel, ZF - 22 + x, 1.3, -8.75, world);
+    const t3 = truck(ZF - 31, -4.5, Math.PI / 2 - 0.2, false); void t3; pile(ZF - 30, -11, 2.8, 2.4);
+    [[-24, 10], [24, 12], [-38, 2], [29, 1]].forEach(([x, z]) => tree(ZF + x, z));
   }
 
   // ======================= G: layanan (bank / digital) =======================
   // Tanpa nama bank, logo, atau merek aplikasi: hanya bentuk umum (loket, ATM, ikon warna polos).
-  let queueDraw = null, motoWheels = [], courier = null;
+  let queueDraw = null, courier = null;
   if (JOB.tema === 'bank') {
     const tile = texM(P.stone(95, 40, 8, 86, 128, 128), 1, 1); tile.map.repeat.set(8, 8);
     groundPlane(tile, 30, 26, ZG, 2);
@@ -311,6 +389,7 @@ export function build(ctx) {
     for (let i = 0; i < 3; i++) add(box(1.95, 0.06, 0.06), C('#c0272d'), ZG - 2 + i * 2, 0.85, 0.2, world, { cast: false });
     for (let i = 0; i < 4; i++) { add(tbox(0.6, 0.12, 0.6, 1), C('#2f5f8f'), ZG - 10.2 + i * 0.75, 0.5, 1.5, world); add(box(0.6, 0.6, 0.1), C('#2f5f8f'), ZG - 10.2 + i * 0.75, 0.85, 1.2, world); }
     for (const x of [-11, 10]) { add(new THREE.CylinderGeometry(0.35, 0.28, 0.6, 12), C('#c9b98f'), ZG + x, 0.3, -5.3, world); for (let k = 0; k < 3; k++) add(new THREE.SphereGeometry(0.5, 10, 8), k % 2 ? leaf : leaf2, ZG + x + (k - 1) * 0.3, 1.0 + k * 0.3, -5.3, world); }
+    textBoard(5.0, 2.8, ZG + 7.4, 4.1, -5.72); // layar informasi di dinding (adegan layanan kedua)
   }
   if (JOB.tema === 'digital') {
     groundPlane(paving, 50, 40, ZG, 4);
@@ -330,14 +409,11 @@ export function build(ctx) {
     add(tbox(7.6, 10, 0.4, 1), C('#1d2433'), ZG, 8.6, -7.6, world);
     add(new THREE.PlaneGeometry(7.2, 9.6), new THREE.MeshBasicMaterial({ map: bt.t, toneMapped: false }), ZG, 8.6, -7.38, world, { cast: false });
     // motor (pengemudi ojek) + kotak paket
-    const moto = (x, z, rot, col) => { const m = new THREE.Group(); m.position.set(x, 0, z); m.rotation.y = rot; world.add(m);
-      for (const wz of [-0.75, 0.75]) { const w = add(new THREE.TorusGeometry(0.34, 0.11, 8, 20), C('#1e1e22'), 0, 0.42, wz, m); w.rotation.y = Math.PI / 2; motoWheels.push(w); }
-      add(tbox(0.42, 0.45, 1.2, 1), C(col), 0, 0.78, 0.05, m); add(tbox(0.38, 0.14, 0.75, 1), C('#2a2a30'), 0, 1.08, 0.25, m);
-      add(tbox(0.36, 0.7, 0.18, 1), C(col), 0, 0.95, -0.65, m); add(box(0.9, 0.06, 0.06), C('#2a2a30'), 0, 1.35, -0.7, m); return m; };
     moto(ZG - 2.4, 4.3, 0.25, '#2f9e5a'); moto(ZG - 3.9, 4.0, 0.25, '#2f6fb8'); moto(ZG + 6.0, 3.6, -0.3, '#e2473d');
     for (const [x, z, s] of [[ZG + 3.7, 3.2, 0.7], [ZG + 4.4, 3.4, 0.55], [ZG + 4.0, 3.3, 0.45]]) add(tbox(s, s * 0.7, s, 1), C('#c9955e'), x, s * 0.35 + (s < 0.6 ? 0.5 : 0), z, world);
     courier = moto(ZG + 26, 9.8, -Math.PI / 2, '#f07a28'); // motor kurir yang melintas
-    for (const x of [-9, 9]) lamp(ZG + x, 6);
+    for (const x of [-5, 9]) lamp(ZG + x, 6);
+    textBoard(7.0, 3.9, ZG - 15, 6.2, -12.15); // layar gedung (adegan layanan kedua)
     [[-20, 4], [20, 5], [-22, -6], [22, -5]].forEach(([x, z]) => tree(ZG + x, z));
     for (const x of [-4, 4]) add(tbox(2.6, 0.45, 0.6, 1), M.wood, ZG + x, 0.45, 1.6, world);
   }
@@ -354,6 +430,7 @@ export function build(ctx) {
       if (hauler) hauler.position.x = ZF + 12 - (W.haul || 0);
       if (queueDraw) queueDraw(W.queue || 12);
       if (courier) { courier.position.x = ZG + 26 - (W.ride || 0); }
+      if (boardDraw) boardDraw(W.board || '');
     },
   };
 }
