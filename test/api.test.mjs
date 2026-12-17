@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.19"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.20"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1980,13 +1980,18 @@ test("Adegan video menurut kategori: rak makanan hanya pangan, 'produksi' bukan 
   const { planSegments } = await import("../video/run.mjs");
   assert.equal(temaOf("Makanan & Minuman"), "pangan"); assert.equal(temaOf("Ritel"), "pangan");
   assert.equal(temaOf("Pertambangan"), "tambang"); assert.equal(temaOf("Energi"), "tambang");
-  assert.equal(temaOf("Perbankan"), "kota"); assert.equal(temaOf("Teknologi"), "kota"); assert.equal(temaOf(""), "kota");
+  assert.equal(temaOf("Perbankan"), "bank"); assert.equal(temaOf("Teknologi"), "digital");
+  assert.equal(temaOf("Otomotif & Konglomerasi"), "kota"); assert.equal(temaOf(""), "kota");
   const lines = ["Pembuka cerita.", "Produk mereka ada di setiap warung.", "Kapasitas produksi terus naik.", "Penutup."];
   const job = (category) => ({ narration: lines.join("\n\n"), lines, onscreen: [], company: { category, ticker: "" } });
   const words = lines.join(" ").split(/\s+/).map((w, i) => ({ w, s: i * 0.5, e: i * 0.5 + 0.4 }));
   const kinds = (cat) => planSegments(job(cat), words, 400).map((s) => s.kind);
   assert.deepEqual(kinds("Makanan & Minuman"), ["hook", "produk", "info", "penutup"], "produksi tidak dianggap produk");
-  assert.deepEqual(kinds("Perbankan"), ["hook", "info", "info", "penutup"], "bank tanpa rak makanan");
+  assert.deepEqual(kinds("Perbankan"), ["hook", "layanan", "info", "penutup"], "bank tanpa rak makanan, punya aula layanan");
+  assert.deepEqual(kinds("Teknologi"), ["hook", "layanan", "info", "penutup"]);
+  assert.deepEqual(kinds("Otomotif & Konglomerasi"), ["hook", "info", "info", "penutup"]);
+  const app = ["Pembuka.", "Berdiri tahun 2010.", "Jutaan pengguna memakai aplikasinya.", "Penutup."];
+  assert.deepEqual(planSegments({ narration: app.join("\n\n"), lines: app, onscreen: [], company: { category: "Teknologi" } }, words, 400).map((s) => s.kind), ["hook", "sejarah", "layanan", "penutup"]);
   assert.deepEqual(kinds("Pertambangan"), ["hook", "info", "tambang", "penutup"], "produksi = adegan tambang");
   assert.deepEqual(planSegments(job("Pertambangan"), words, 400).length, 4);
   const two = ["Pembuka.", "Kantor pusatnya di Jakarta.", "Penutup."];

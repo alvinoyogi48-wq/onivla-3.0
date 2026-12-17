@@ -35,6 +35,10 @@ const INDO = {
   // pekerja tambang: topi proyek kuning/putih + rompi oranye (tanpa logo)
   penambang: { tunic: "#2c4a6e", skin: "#c4895e", cap: "#f2c13a", apron: "#f2862e", pants: "#2c3446", shoes: "#3a2a22" },
   penambang2: { tunic: "#f2862e", skin: "#e2b08a", cap: "#f6f6f2", pants: "#3a3f4a", shoes: "#3a2a22", moustache: "#2a1d16" },
+  // petugas layanan (kemeja putih, dasi biru) dan kurir paket (tanpa logo)
+  petugas: { tunic: "#f4f4f0", collar: true, tie: "#2f5f8f", skin: "#d9a57a", hair: "#1f1714", pants: "#2c3446", shoes: "#202020" },
+  petugas2: { tunic: "#dfe9f4", collar: true, skin: "#f0c49c", hijab: "#2f5f8f", dress: "#2c3446", shoes: "#202020" },
+  kurir: { tunic: "#e2473d", skin: "#c4895e", cap: "#f2f2f2", pants: "#2c3446", shoes: "#eeeeee" },
   nenek: { tunic: "#6f8f6a", batik: "#e8d9a8", skin: "#e2b892", hijab: "#ece6da", dress: "#6a4a3a", brows: "#e8e2d8", shoes: "#3a2a22" },
 };
 // ---------------- Roman-era cast (kept from the kit) ----------------

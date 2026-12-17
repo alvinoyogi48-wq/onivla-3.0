@@ -1,9 +1,9 @@
 // Dunia template video perusahaan OnivLa (data dari job.json). Lima lokasi berjajar di sumbu x:
 // A jalan Jakarta 1990 (x=0), B warung (x=60), C pelabuhan (x=-70), D gedung bursa (x=130), E teras rumah (x=190),
-// F tambang terbuka (x=260, hanya dibangun untuk tema 'tambang').
+// F tambang terbuka (x=260, hanya untuk tema 'tambang'), G layanan (x=330: aula bank untuk tema 'bank', jalan kota digital untuk tema 'digital').
 // Semua produk generik: tanpa logo atau merek di kemasan.
 import { JOB } from './job.js';
-export const ZA = 0, ZB = 60, ZC = -70, ZD = 130, ZE = 190, ZF = 260;
+export const ZA = 0, ZB = 60, ZC = -70, ZD = 130, ZE = 190, ZF = 260, ZG = 330;
 export const SIGN = { y: 6.2, z: -3.6 };
 export const SCREEN = { y: 5.4, z: -3.45 };
 export const QUAY = 1.2, FLOOR = 0.3;
@@ -281,6 +281,67 @@ export function build(ctx) {
     [[-24, 10], [24, 12], [-28, -2], [29, 1]].forEach(([x, z]) => tree(ZF + x, z));
   }
 
+  // ======================= G: layanan (bank / digital) =======================
+  // Tanpa nama bank, logo, atau merek aplikasi: hanya bentuk umum (loket, ATM, ikon warna polos).
+  let queueDraw = null, motoWheels = [], courier = null;
+  if (JOB.tema === 'bank') {
+    const tile = texM(P.stone(95, 40, 8, 86, 128, 128), 1, 1); tile.map.repeat.set(8, 8);
+    groundPlane(tile, 30, 26, ZG, 2);
+    add(tbox(26, 7, 0.4, 2), texM(P.plaster(96, 30), 1, 1, '#f4efe4'), ZG, 3.5, -6.2, world);
+    for (const x of [-12.5, 12.5]) add(tbox(0.4, 7, 14, 2), texM(P.plaster(97, 30), 1, 1, '#efe8da'), ZG + x, 3.5, 0.6, world);
+    add(box(26, 1.1, 0.05), C('#2f5f8f'), ZG, 0.55, -5.98, world, { cast: false });
+    add(box(26, 0.18, 0.05), C('#d9a845'), ZG, 1.2, -5.97, world, { cast: false });
+    // loket: meja panjang, kaca pembatas, tiga jendela
+    add(tbox(13, 1.15, 1.0, 1), texM(P.planks(98), 2, 1, '#b07a4a'), ZG, 0.575, -2.6, world);
+    add(tbox(13.3, 0.1, 1.2, 1), C('#efe6d4'), ZG, 1.2, -2.6, world);
+    for (const x of [-6.5, -2.17, 2.17, 6.5]) add(box(0.08, 1.2, 1.0), C('#bcd3e2'), ZG + x, 1.85, -2.6, world, { cast: false });
+    add(box(13, 0.08, 1.0), C('#bcd3e2'), ZG, 2.45, -2.6, world, { cast: false });
+    add(tbox(13, 0.75, 2.2, 1), C('#8a6a4a'), ZG, 0.375, -4.1, world); // panggung petugas di balik loket
+    for (const x of [-4.33, 0, 4.33]) { add(tbox(1.2, 0.08, 0.7, 1), C('#2c3446'), ZG + x, 1.04, -3.4, world); add(box(0.7, 0.45, 0.05), C('#2c3446'), ZG + x + 0.4, 1.5, -3.2, world).rotation.y = 0.3; }
+    // layar nomor antrean (angka generik, berganti tiap beberapa detik)
+    const qt = canvasTex(512, 160); add(tbox(3.4, 1.1, 0.2, 1), C('#1d2433'), ZG, 4.4, -5.95, world);
+    add(new THREE.PlaneGeometry(3.1, 0.95), new THREE.MeshBasicMaterial({ map: qt.t, toneMapped: false }), ZG, 4.4, -5.83, world, { cast: false });
+    let qk = -1; queueDraw = (n) => { if (n === qk) return; qk = n; const g = qt.g; g.fillStyle = '#0d1b2e'; g.fillRect(0, 0, 512, 160); g.fillStyle = '#ff4a3a'; g.font = '900 110px "DejaVu Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('A' + String(n).padStart(3, '0'), 256, 84); qt.t.needsUpdate = true; };
+    // jam dinding, ATM, tiang antrean, kursi tunggu, pot tanaman
+    add(new THREE.CylinderGeometry(0.55, 0.55, 0.1, 24), C('#ffffff'), ZG - 6, 4.6, -5.9, world).rotation.x = Math.PI / 2;
+    add(box(0.06, 0.4, 0.04), C('#1d2433'), ZG - 6, 4.72, -5.8, world, { cast: false }); add(box(0.3, 0.06, 0.04), C('#1d2433'), ZG - 5.88, 4.6, -5.8, world, { cast: false });
+    for (let i = 0; i < 3; i++) { const g = new THREE.Group(); g.position.set(ZG + 11.6, 0, -3.5 + i * 2.2); g.rotation.y = -Math.PI / 2; world.add(g);
+      add(tbox(1.5, 2.4, 0.9, 1), C('#3c4a5a'), 0, 1.2, 0, g); add(box(0.9, 0.6, 0.04), C('#8fd0f0'), 0, 1.75, 0.46, g, { cast: false }); add(box(1.0, 0.25, 0.3), C('#2a3440'), 0, 1.1, 0.5, g); }
+    for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.07, 0.1, 1.0, 10), C('#d9a845'), ZG - 3 + i * 2, 0.5, 0.2, world);
+    for (let i = 0; i < 3; i++) add(box(1.95, 0.06, 0.06), C('#c0272d'), ZG - 2 + i * 2, 0.85, 0.2, world, { cast: false });
+    for (let i = 0; i < 4; i++) { add(tbox(0.6, 0.12, 0.6, 1), C('#2f5f8f'), ZG - 10.2 + i * 0.75, 0.5, 1.5, world); add(box(0.6, 0.6, 0.1), C('#2f5f8f'), ZG - 10.2 + i * 0.75, 0.85, 1.2, world); }
+    for (const x of [-11, 10]) { add(new THREE.CylinderGeometry(0.35, 0.28, 0.6, 12), C('#c9b98f'), ZG + x, 0.3, -5.3, world); for (let k = 0; k < 3; k++) add(new THREE.SphereGeometry(0.5, 10, 8), k % 2 ? leaf : leaf2, ZG + x + (k - 1) * 0.3, 1.0 + k * 0.3, -5.3, world); }
+  }
+  if (JOB.tema === 'digital') {
+    groundPlane(paving, 50, 40, ZG, 4);
+    add(box(50, 0.04, 6), asphalt, ZG, 0.02, 9, world, { cast: false });
+    for (let x = -24; x < 25; x += 4) add(box(2, 0.05, 0.18), lineW, ZG + x, 0.03, 9, world, { cast: false });
+    // gedung kaca + papan layar besar bergambar ponsel dan ikon aplikasi polos
+    const gw2 = canvasTex(256, 256); gw2.g.fillStyle = '#9cc3dd'; gw2.g.fillRect(0, 0, 256, 256); gw2.g.fillStyle = '#5f8fb4'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) gw2.g.fillRect(i * 64 + 5, j * 64 + 5, 54, 54); gw2.t.wrapS = gw2.t.wrapT = THREE.RepeatWrapping; gw2.t.repeat.set(5, 7); gw2.t.needsUpdate = true;
+    add(tbox(20, 16, 8, 2), flat(gw2.t), ZG, 8, -12, world); add(tbox(9, 22, 7, 2), flat(gw2.t), ZG - 15, 11, -16, world); add(tbox(9, 19, 7, 2), flat(gw2.t), ZG + 15, 9.5, -15, world);
+    const bt = canvasTex(900, 1200), g = bt.g;
+    g.fillStyle = '#16304f'; g.fillRect(0, 0, 900, 1200);
+    g.fillStyle = '#1d1d24'; g.beginPath(); g.roundRect(250, 80, 400, 1040, 60); g.fill(); g.fillStyle = '#f4f7fb'; g.beginPath(); g.roundRect(275, 150, 350, 900, 24); g.fill();
+    const ic = ['#2f9e5a', '#e2473d', '#f2b417', '#2f6fb8', '#8a4fbf', '#f07a28', '#2fb3a8', '#d6336c', '#5b6a7a'];
+    for (let i = 0; i < 9; i++) { g.fillStyle = ic[i]; g.beginPath(); g.roundRect(300 + (i % 3) * 110, 200 + Math.floor(i / 3) * 120, 84, 84, 20); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(342 + (i % 3) * 110, 242 + Math.floor(i / 3) * 120, 18, 0, 7); g.fill(); }
+    g.fillStyle = '#dfe9f4'; g.fillRect(300, 590, 300, 380); g.strokeStyle = '#9cb4c8'; g.lineWidth = 10; g.beginPath(); g.moveTo(300, 700); g.lineTo(600, 680); g.moveTo(420, 590); g.lineTo(440, 970); g.moveTo(300, 880); g.lineTo(600, 900); g.stroke();
+    g.fillStyle = '#e2473d'; g.beginPath(); g.arc(470, 770, 40, Math.PI, 0); g.lineTo(470, 850); g.closePath(); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(470, 770, 16, 0, 7); g.fill();
+    bt.t.needsUpdate = true;
+    add(tbox(7.6, 10, 0.4, 1), C('#1d2433'), ZG, 8.6, -7.6, world);
+    add(new THREE.PlaneGeometry(7.2, 9.6), new THREE.MeshBasicMaterial({ map: bt.t, toneMapped: false }), ZG, 8.6, -7.38, world, { cast: false });
+    // motor (pengemudi ojek) + kotak paket
+    const moto = (x, z, rot, col) => { const m = new THREE.Group(); m.position.set(x, 0, z); m.rotation.y = rot; world.add(m);
+      for (const wz of [-0.75, 0.75]) { const w = add(new THREE.TorusGeometry(0.34, 0.11, 8, 20), C('#1e1e22'), 0, 0.42, wz, m); w.rotation.y = Math.PI / 2; motoWheels.push(w); }
+      add(tbox(0.42, 0.45, 1.2, 1), C(col), 0, 0.78, 0.05, m); add(tbox(0.38, 0.14, 0.75, 1), C('#2a2a30'), 0, 1.08, 0.25, m);
+      add(tbox(0.36, 0.7, 0.18, 1), C(col), 0, 0.95, -0.65, m); add(box(0.9, 0.06, 0.06), C('#2a2a30'), 0, 1.35, -0.7, m); return m; };
+    moto(ZG - 2.4, 4.3, 0.25, '#2f9e5a'); moto(ZG - 3.9, 4.0, 0.25, '#2f6fb8'); moto(ZG + 6.0, 3.6, -0.3, '#e2473d');
+    for (const [x, z, s] of [[ZG + 3.7, 3.2, 0.7], [ZG + 4.4, 3.4, 0.55], [ZG + 4.0, 3.3, 0.45]]) add(tbox(s, s * 0.7, s, 1), C('#c9955e'), x, s * 0.35 + (s < 0.6 ? 0.5 : 0), z, world);
+    courier = moto(ZG + 26, 9.8, -Math.PI / 2, '#f07a28'); // motor kurir yang melintas
+    for (const x of [-9, 9]) lamp(ZG + x, 6);
+    [[-20, 4], [20, 5], [-22, -6], [22, -5]].forEach(([x, z]) => tree(ZG + x, z));
+    for (const x of [-4, 4]) add(tbox(2.6, 0.45, 0.6, 1), M.wood, ZG + x, 0.45, 1.6, world);
+  }
+
   return {
     ground: 0, clouds: 12,
     update(W, f) {
@@ -291,6 +352,8 @@ export function build(ctx) {
       cars[0].position.z = 14 - (W.car || 0); cars[1].position.z = 26 + (W.car || 0) * 0.8;
       if (exUpper) exUpper.rotation.y = W.dig || 0;
       if (hauler) hauler.position.x = ZF + 12 - (W.haul || 0);
+      if (queueDraw) queueDraw(W.queue || 12);
+      if (courier) { courier.position.x = ZG + 26 - (W.ride || 0); }
     },
   };
 }

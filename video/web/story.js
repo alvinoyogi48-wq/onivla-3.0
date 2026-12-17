@@ -1,18 +1,18 @@
 // Template cerita video perusahaan OnivLa. Semua adegan dibangun dari job.json:
 // segs = [{kind, a, b, text, line}] (frame 30 fps), dipilih video/run.mjs dari isi tiap kalimat naskah.
-// Jenis adegan: hook | sejarah | produk | tambang | ekspor | bursa | info | penutup. Tidak ada angka atau logo karangan:
+// Jenis adegan: hook | sejarah | produk | tambang | layanan | ekspor | bursa | info | penutup. Tidak ada angka atau logo karangan:
 // papan dan layar hanya menampilkan nama perusahaan, tahun berdiri, kode saham, dan teks layar dari naskah.
 import { M, clamp, lerp, ramp, camFromKeys, idle, blinkAt, walk, q } from './motion.js';
-import { ZA, ZB, ZC, ZD, ZE, ZF, SIGN, SCREEN, QUAY, FLOOR } from './world.js';
+import { ZA, ZB, ZC, ZD, ZE, ZF, ZG, SIGN, SCREEN, QUAY, FLOOR } from './world.js';
 import { JOB } from './job.js';
 export const FPS = 30, TOTAL = JOB.frames;
 // tema dari kategori perusahaan (video/tools/tema.mjs). Job lama tanpa tema = pangan (perilaku lama).
 export const TEMA = JOB.tema || 'pangan';
 const MAKAN = TEMA === 'pangan'; // penutup makan mi di teras hanya untuk perusahaan pangan; lainnya di jalan depan papan nama
-const LIGHT_OF = { hook: 'day', sejarah: 'retro', produk: 'day', tambang: 'day', ekspor: 'day', bursa: 'day', info: 'day', penutup: 'golden' };
+const LIGHT_OF = { hook: 'day', sejarah: 'retro', produk: 'day', tambang: 'day', layanan: 'day', ekspor: 'day', bursa: 'day', info: 'day', penutup: 'golden' };
 export const SHOTS = JOB.segs.map((s, i) => ({ id: s.kind + i, kind: s.kind, i, a: s.a, b: s.b, text: s.text || '', countries: s.countries || [], grow: !!s.grow, light: LIGHT_OF[s.kind] || 'day' }));
 export const shotAt = (f) => SHOTS.find((s) => f >= s.a && f <= s.b) || SHOTS[f < 0 ? 0 : SHOTS.length - 1];
-const zoneOf = (k) => ({ hook: 'A', sejarah: 'A', produk: 'B', tambang: 'F', ekspor: 'C', bursa: 'D', info: 'D', penutup: MAKAN ? 'E' : 'A' }[k]);
+const zoneOf = (k) => ({ hook: 'A', sejarah: 'A', produk: 'B', tambang: 'F', layanan: 'G', ekspor: 'C', bursa: 'D', info: 'D', penutup: MAKAN ? 'E' : 'A' }[k]);
 const nthOfKind = (S) => SHOTS.filter((x) => x.kind === S.kind && x.i < S.i).length;
 
 // ---------- lights ----------
@@ -42,6 +42,11 @@ const camKeys = (S) => {
       K(S, 0.9, [ZB + 1.2, 1.9, 8.6], [ZB + 0.6, 1.6, 0], 44, 'smooth', { path: [[ZB + 1.8, 2.5, 5.0]] }), K(S, 1, [ZB + 1.0, 1.85, 8.0], [ZB + 0.5, 1.6, 0], 43)];
     case 'tambang': return [K(S, 0, [ZF + 6, 7.5, 27], [ZF - 2, 3, -8], 46), K(S, 0.45, [ZF + 3.6, 4.0, 15], [ZF - 1.2, 2.5, -6], 44, 'smooth', { path: [[ZF + 6, 8, 24]] }),
       K(S, 0.7, [ZF + 3.4, 3.0, 12.5], [ZF - 0.2, 2.3, -6], 42), K(S, 1, [ZF + 3.6, 2.2, 12.2], [ZF + 2.6, 1.9, 4.2], 42, 'smooth')];
+    case 'layanan': return TEMA === 'bank'
+      ? [K(S, 0, [ZG + 0.8, 3.4, 15], [ZG, 2.6, -4], 46), K(S, 0.5, [ZG - 0.4, 2.3, 7.2], [ZG - 0.6, 1.9, -3], 42, 'smooth'),
+        K(S, 0.72, [ZG + 3.6, 2.3, 6.4], [ZG + 4.2, 1.9, -3], 42), K(S, 1, [ZG + 2.0, 2.0, 8.8], [ZG + 1.8, 1.8, 2.8], 42, 'smooth')]
+      : [K(S, 0, [ZG + 2, 3.0, 22], [ZG, 6.5, -6], 48), K(S, 0.5, [ZG + 0.5, 3.0, 15], [ZG, 6.8, -7], 44, 'smooth'),
+        K(S, 0.75, [ZG - 0.4, 2.4, 13.5], [ZG - 0.6, 1.5, 4.2], 44, 'smooth'), K(S, 1, [ZG + 1.6, 2.0, 10.5], [ZG + 1.6, 1.6, 4.6], 42, 'smooth')];
     case 'ekspor': return [K(S, 0, [ZC + 7, 3.6, 1], [ZC + 1, 4.0, -30], 46), K(S, 0.55, [ZC + 9, 13, -1], [ZC + 1, 4, -36], 46, 'smooth'), K(S, 1, [ZC + 5, 15, -2], [ZC, 13, -42], 44, 'smooth')];
     case 'bursa': return [K(S, 0, [ZD + 3, 2.4, 24], [ZD, 5, -4], 46), K(S, 0.6, [ZD + 1.2, 3.6, 15], [ZD, SCREEN.y, SCREEN.z], 42, 'smooth'), K(S, 1, [ZD + 0.6, 4.4, 11.5], [ZD, SCREEN.y, SCREEN.z], 40)];
     case 'info': return n % 2 === 0
@@ -61,7 +66,7 @@ const litFrames = (S) => { const n = String(JOB.company.ticker || '').replace(/[
 const stampFrames = (S) => S.countries.slice(0, 3).map((_, i) => Math.round(S.a + (0.35 + i * 0.12) * (S.b - S.a)));
 const KICKS = SHOTS.flatMap((S) => beats(S).map((f) => ({ f, a: 0.02 })));
 const FLASH = SHOTS.filter((S, i) => i > 0 && zoneOf(S.kind) !== zoneOf(SHOTS[i - 1].kind)).map((S) => S.a);
-const SHADOW = { A: [ZA, 2, 2], B: [ZB, 1, 0.5], C: [ZC, 2, -10], D: [ZD, 3, 0], E: [ZE, 1, -0.5], F: [ZF, 3, -2] };
+const SHADOW = { A: [ZA, 2, 2], B: [ZB, 1, 0.5], C: [ZC, 2, -10], D: [ZD, 3, 0], E: [ZE, 1, -0.5], F: [ZF, 3, -2], G: [ZG, 2, 0] };
 export const camAt = (f) => {
   const S = shotAt(f), c = camFromKeys(CAMS.get(S.i), f, { kicks: KICKS });
   c.flash = 0; for (const a of FLASH) if (f >= a && f < a + 6) c.flash = (1 - (f - a) / 6) * 0.7;
@@ -91,6 +96,8 @@ export const worldAt = (f) => {
     ship: ek && f > ek.a ? q(Math.max(0, f - ek.a - 20) * 0.045, 2) : 0,
     dig: S.kind === 'tambang' ? q(1.35 * Math.cos((f - S.a) * 0.045), 3) : 1.35, // ekskavator berayun: tumpukan batu bara <-> bak truk
     haul: S.kind === 'tambang' ? q(Math.min(45, (f - S.a) * 0.22), 2) : 0, // truk angkut melintas di gambar lebar lalu keluar
+    queue: S.kind === 'layanan' ? 12 + Math.floor((f - S.a) / 75) : 12, // nomor antrean bank berganti
+    ride: S.kind === 'layanan' ? q(Math.min(60, (f - S.a) * 0.3), 2) : 0, // motor kurir melintas
     car: S.kind === 'penutup' && !MAKAN ? 0 : q(f * 0.08 % 30, 2), // mobil diam di belakang kamera saat warga berkumpul di jalan
   };
 };
@@ -133,6 +140,22 @@ export const actorsAt = (f, T) => {
       A(u < 0.7 ? { R: 'point', L: 'hip', expr: 'yakin', facing: -1, look: -0.5 } : { R: 'thumb', expr: 'grin', facing: 1, look: 0.3 }, [ZF + 2.6, 0, 5.2]);
       P('penambang', 23, u < 0.7 ? { R: 'point', expr: 'smile', facing: -1, look: -0.4 } : { R: 'wave', wv: q(f * 0.35, 1), expr: 'grin', facing: 0 }, [ZF + 4.6, 0, 3.8]);
       P('penambang2', 24, { L: 'hip', R: u > 0.7 ? 'thumb' : 'hang', expr: 'smile', facing: 1, look: 0.2 }, [ZF + 0.6, 0, 3.4]);
+      break;
+    case 'layanan':
+      if (TEMA === 'bank') { // aula kantor cabang: petugas di loket, nasabah antre, Alvino menunjuk lalu mengacungkan jempol
+        P('petugas', 25, { R: u > 0.4 ? 'wave' : 'hang', wv: q(f * 0.3, 1), expr: 'smile', facing: 0 }, [ZG + 0.0, 0.75, -3.3], { ground: 0.75 }); // di tengah jendela loket, berdiri di panggung loket agar terlihat di atas meja
+        P('petugas2', 26, { expr: 'smile', facing: 0, look: 0.2 }, [ZG + 4.33, 0.75, -3.3], { ground: 0.75 });
+        P('ibu', 13, { expr: 'smile', facing: 0, look: -0.2 }, [ZG - 0.5, 0, -1.7]);
+        P('bapak', 4, { L: 'hip', expr: 'smile', facing: -1 }, [ZG - 2.8, 0, 0.6]);
+        P('pemuda', 9, { L: 'phone', expr: u > 0.6 ? 'grin' : 'squint', facing: 1, look: 0.4 }, [ZG + 6.2, 0, 1.8]);
+        A(u < 0.72 ? { R: 'point', L: 'hip', expr: 'yakin', facing: -1, look: -0.4 } : { R: 'thumb', expr: 'grin', facing: 1, look: 0.3 }, [ZG + 1.8, 0, 3.4]);
+      } else { // jalan kota: pengemudi ojek di motor, kurir paket, warga memegang ponsel
+        P('pemuda', 9, { L: 'phone', R: u > 0.5 ? 'thumb' : 'hang', expr: 'grin', facing: 1, look: 0.3 }, [ZG - 1.4, 0, 5.0]);
+        P('kurir', 27, { R: 'lift', expr: 'smile', facing: -1 }, [ZG + 2.9, 0, 3.6]);
+        P('anakSMA', 14, { L: 'phone', expr: u > 0.5 ? 'laugh' : 'smile', facing: 0, ...(u > 0.5 ? laughO(f, 5) : {}) }, [ZG + 0.3, 0, 3.3]);
+        P('ibu', 13, { L: 'phone', expr: 'smile', facing: 1 }, [ZG + 4.4, 0, 2.8]);
+        A(u < 0.72 ? { R: 'point', L: 'hip', expr: 'yakin', facing: -1, look: -0.4 } : { R: 'thumb', expr: 'grin', facing: 1, look: 0.3 }, [ZG + 1.4, 0, 5.6]);
+      }
       break;
     case 'ekspor':
       A(u < 0.5 ? { R: 'wave', wv: q(f * 0.4, 1), expr: 'grin', facing: -1 } : { L: 'up', R: 'point', expr: 'shock', facing: -1, look: -0.3 }, [ZC + 6.0, QUAY, -4.2]);

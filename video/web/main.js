@@ -146,7 +146,8 @@ class Card {
   }
   draw(key, fn) {
     if (key === this.key) return; this.key = key;
-    const g = this.g; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, CW, CH); g.setTransform(CW / 600, 0, 0, CH / 1000, 0, 0);
+    // kartu dipakai bergantian oleh tokoh dan efek: kembalikan keadaan kanvas (efek debu/uap mengubah globalAlpha)
+    const g = this.g; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, CW, CH); g.setTransform(CW / 600, 0, 0, CH / 1000, 0, 0);
     const p = new T.Pen(g); fn(p); this.t.needsUpdate = true;
   }
 }

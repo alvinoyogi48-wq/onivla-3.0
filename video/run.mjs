@@ -44,6 +44,8 @@ export function planSegments(job, words, frames) {
         ['ekspor', /ekspor|negara|mancanegara|internasional|global|seluruh dunia|luar negeri/i.test(t)],
         ['sejarah', /didirikan|berdiri|sejarah|awal mula|pada tahun|\b(18|19|20)\d\d\b|bermula|berganti nama/i.test(t)],
         ['tambang', tema === 'tambang' && /\b(tambang|tambangnya|pertambangan|menambang|batu ?bara|produksi|nikel|emas|bijih|mineral|energi|pembangkit|listrik|alat berat|konsesi|cadangan)\b/i.test(t)],
+        ['layanan', tema === 'bank' && /\b(bank|perbankan|nasabah|tabungan|kredit|pinjaman|transaksi|ATM|cabang|rekening|layanan|simpanan|dana)\b/i.test(t)],
+        ['layanan', tema === 'digital' && /\b(aplikasi|pengguna|pengemudi|ojek|transportasi|pesan antar|belanja|e-?commerce|digital|platform|teknologi|mitra|pembayaran|layanan|online|daring)\b/i.test(t)],
         // "produksi" bukan "produk": kata dicocokkan utuh
         ['produk', tema === 'pangan' && /\b(produk|produknya|merek|mereknya|makanan|minuman|camilan|toko|warung|ritel|pasar|konsumen|mi instan)\b/i.test(t)],
       ];
@@ -55,8 +57,10 @@ export function planSegments(job, words, frames) {
       countries: kind === 'ekspor' ? COUNTRIES.filter((x) => new RegExp(`\\b${x}\\b`, 'i').test(t)).slice(0, 3).map((x) => x.toUpperCase()) : [],
       grow: /tumbuh|berkembang|ekspansi|mengembangkan|terbesar|memperluas/i.test(t) });
   });
-  // perusahaan tambang selalu memperlihatkan lokasi tambang sekali: kalimat info pertama dijadikan adegan tambang
-  if (tema === 'tambang' && !used.has('tambang')) { const s = segs.find((x) => x.kind === 'info'); if (s) { s.kind = 'tambang'; s.countries = []; } }
+  // perusahaan tambang selalu memperlihatkan lokasi tambang sekali: kalimat info pertama dijadikan adegan tambang;
+  // bank/digital: kalimat info pertama jadi adegan layanan (aula bank / jalan kota digital)
+  const khas = { tambang: 'tambang', bank: 'layanan', digital: 'layanan' }[tema];
+  if (khas && !used.has(khas)) { const s = segs.find((x) => x.kind === 'info'); if (s) { s.kind = khas; s.countries = []; } }
   segs.forEach((s, i) => { s.b = i < segs.length - 1 ? segs[i + 1].a - 1 : frames - 1; });
   return segs.filter((s) => s.b > s.a);
 }
