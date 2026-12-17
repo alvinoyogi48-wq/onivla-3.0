@@ -6,6 +6,7 @@ Alurnya:
 2. Ada masa tinjau 24 jam. Di admin → Kantor AI → "Video otomatis YouTube" Anda bisa **Tahan** naskah yang tidak mau dijadikan video.
 3. Dua kali sehari (11.17 dan 18.17 WIB, jadi sekitar 11.40 dan 18.40 WIB, sebelum jam ramai siang dan malam), cron Cloudflare memicu GitHub Actions (workflow **Video OnivLa**). Jadwal GitHub sendiri (12.37 dan 19.37 WIB) hanya cadangan dan tidak jalan bila Cloudflare sudah memicu render dalam 3 jam terakhir. Workflow merender 1 video kartun 3D vertikal 1080x1920 per jadwal. Render dibagi ke 4 server sekaligus (±15–20 menit), lalu digabung, diberi subtitle, dan diunggah.
    - Isinya: Alvino sebagai pemandu, plus adegan yang dipilih dari isi naskah: papan nama perusahaan, sejarah, produk, ekspor, layar kode saham, dan penutup.
+   - Adegan menyesuaikan kategori perusahaan: rak warung dan makan bersama di teras hanya untuk makanan, minuman, dan ritel; perusahaan tambang dan energi mendapat lokasi tambang (truk, ekskavator, tumpukan batu bara); bank, teknologi, dan lainnya ditutup di depan papan nama.
    - Di dalam gambar tidak ada logo OnivLa maupun logo merek.
 4. Petrok mengunggahnya ke YouTube dengan judul, deskripsi (termasuk link profil di website), tag, dan thumbnail otomatis.
    - Unggahan diberi tanda "konten sintetis", karena suara AI dan animasi.

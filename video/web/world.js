@@ -1,8 +1,9 @@
 // Dunia template video perusahaan OnivLa (data dari job.json). Lima lokasi berjajar di sumbu x:
-// A jalan Jakarta 1990 (x=0), B warung (x=60), C pelabuhan (x=-70), D gedung bursa (x=130), E teras rumah (x=190).
+// A jalan Jakarta 1990 (x=0), B warung (x=60), C pelabuhan (x=-70), D gedung bursa (x=130), E teras rumah (x=190),
+// F tambang terbuka (x=260, hanya dibangun untuk tema 'tambang').
 // Semua produk generik: tanpa logo atau merek di kemasan.
 import { JOB } from './job.js';
-export const ZA = 0, ZB = 60, ZC = -70, ZD = 130, ZE = 190;
+export const ZA = 0, ZB = 60, ZC = -70, ZD = 130, ZE = 190, ZF = 260;
 export const SIGN = { y: 6.2, z: -3.6 };
 export const SCREEN = { y: 5.4, z: -3.45 };
 export const QUAY = 1.2, FLOOR = 0.3;
@@ -224,6 +225,62 @@ export function build(ctx) {
   [[-9, 4], [9, 5], [-11, -6], [11, -7], [-7, 12], [8, 13]].forEach(([x, z]) => tree(ZE + x, z, 0.9));
   for (let i = 0; i < 10; i++) add(new THREE.SphereGeometry(0.5, 10, 8), i % 2 ? leaf : leaf2, ZE - 5.5 + i * 1.2, 0.3, 3.6, world).scale.y = 0.7;
 
+  // ======================= F: tambang terbuka (batu bara) =======================
+  // tebing berundak dengan lapisan batu bara, tumpukan batu bara, ekskavator, truk angkut, ban berjalan. Tanpa logo.
+  let exUpper = null, hauler = null, loadHeap = null;
+  if (JOB.tema === 'tambang') {
+    const dirt = texM(P.plaster(91, 34), 1, 1, '#c39566'); dirt.map.repeat.set(8, 8);
+    groundPlane(dirt, 90, 80, ZF, 0);
+    const rock = ['#b07a4c', '#c8935e', '#98683f', '#bb8555', '#a4713f'];
+    for (let k = 0; k < 5; k++) { const h = 2.6 + k * 2.6, z = -15 - k * 4.2;
+      add(tbox(96, h, 4.4, 2), texM(P.plaster(92 + k, 30), 1, 1, rock[k]), ZF, h / 2, z, world);
+      if (k % 2 === 0) add(box(96, 0.55, 0.06), C('#2a2a30'), ZF, h * 0.55, z + 2.23, world, { cast: false }); // lapisan batu bara
+      add(box(96, 0.12, 0.6), C('#d8ab78'), ZF, h + 0.06, z + 2.0, world, { cast: false }); }
+    for (let i = 0; i < 6; i++) { const hh = add(new THREE.SphereGeometry(40, 16, 10), M.hillFar, ZF - 100 + i * 40, -10, -70 - (i % 2) * 15, world, { cast: false }); hh.scale.y = 0.55; }
+    // jalan tambang + bekas ban
+    add(box(90, 0.03, 5), C('#a7784c'), ZF, 0.02, -0.5, world, { cast: false });
+    for (const dz of [-1.6, 0.6]) add(box(90, 0.035, 0.35), C('#8a6038'), ZF, 0.03, -0.5 + dz, world, { cast: false });
+    // tumpukan batu bara
+    const coal = C('#2b2b31'), coal2 = C('#44444c');
+    const pile = (x, z, r, h) => { add(new THREE.ConeGeometry(r, h, 18), coal, x, h / 2, z, world); const rr = P.rng((x * 31 + z * 7) | 0);
+      for (let i = 0; i < 14; i++) { const a = rr() * 6.28, d = r * (0.3 + rr() * 0.75); add(new THREE.DodecahedronGeometry(0.16 + rr() * 0.18), i % 2 ? coal : coal2, x + Math.cos(a) * d, Math.max(0.12, h * (1 - d / r)) , z + Math.sin(a) * d, world); } };
+    pile(ZF - 9, -7, 3.6, 3.0); pile(ZF - 14.5, -4.5, 2.6, 2.2); pile(ZF + 14, -8, 3.0, 2.6);
+    // ekskavator: kaki rantai diam, badan atas berputar (W.dig)
+    const yel = C('#f2b417'), dark = C('#3a3a3e'), steel = C('#6b6f78');
+    const ex = new THREE.Group(); ex.position.set(ZF - 4.2, 0, -7.2); world.add(ex);
+    for (const s2 of [-1, 1]) { add(tbox(0.9, 0.9, 4.2, 1), dark, s2 * 1.25, 0.45, 0, ex); for (let i = 0; i < 5; i++) add(new THREE.CylinderGeometry(0.22, 0.22, 0.92, 10), steel, s2 * 1.25, 0.45, -1.6 + i * 0.8, ex).rotation.z = Math.PI / 2; }
+    exUpper = new THREE.Group(); exUpper.position.set(0, 1.0, 0); ex.add(exUpper);
+    add(tbox(2.8, 1.3, 3.2, 1), yel, 0, 0.75, 0.3, exUpper); add(tbox(2.6, 0.9, 0.9, 1), dark, 0, 0.8, 1.9, exUpper);
+    add(tbox(1.2, 1.4, 1.3, 1), yel, -0.75, 2.0, -0.7, exUpper); add(box(1.0, 0.8, 0.04), glass, -0.75, 2.15, -1.37, exUpper, { cast: false });
+    const boom = new THREE.Group(); boom.position.set(0.5, 1.3, -1.2); exUpper.add(boom); boom.rotation.x = 0.75;
+    add(tbox(0.5, 0.5, 4.4, 1), yel, 0, 0, -2.2, boom);
+    const stick = new THREE.Group(); stick.position.set(0, 0, -4.3); boom.add(stick); stick.rotation.x = -1.9;
+    add(tbox(0.4, 0.4, 3.2, 1), yel, 0, 0, -1.6, stick);
+    const bucket = add(tbox(1.1, 0.8, 0.9, 1), dark, 0, -0.2, -3.3, stick); bucket.rotation.x = 0.4;
+    add(new THREE.SphereGeometry(0.4, 10, 6), coal, 0, 0.15, -3.3, stick).scale.y = 0.5;
+    // truk angkut: satu dimuat di samping ekskavator, satu melintas di jalan tambang (W.haul)
+    const truck = (x, z, rot, load) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; world.add(g);
+      add(tbox(2.8, 0.6, 6.6, 1), dark, 0, 1.25, 0, g);
+      add(tbox(2.8, 2.0, 1.7, 1), yel, 0, 2.4, -2.4, g); add(box(2.2, 0.8, 0.04), glass, 0, 2.8, -3.26, g, { cast: false });
+      add(tbox(3.1, 1.5, 4.4, 1), yel, 0, 2.45, 0.9, g); add(box(3.2, 0.25, 0.3), C('#d89a10'), 0, 3.25, -1.25, g);
+      for (const [wx, wz] of [[-1.35, -2.3], [1.35, -2.3], [-1.35, 1.6], [1.35, 1.6]]) add(new THREE.CylinderGeometry(0.95, 0.95, 0.7, 18), C('#1e1e22'), wx, 0.95, wz, g).rotation.z = Math.PI / 2;
+      let heap = null; if (load) { heap = add(new THREE.SphereGeometry(1.5, 14, 8), coal, 0, 3.1, 0.9, g); heap.scale.set(0.95, 0.42, 1.35); }
+      return { g, heap }; };
+    const t1 = truck(ZF + 1.6, -6.4, Math.PI / 2 + 0.15, true); loadHeap = t1.heap;
+    hauler = truck(ZF + 12, -0.9, -Math.PI / 2, true).g;
+    // ban berjalan ke silo
+    const belt = new THREE.Group(); belt.position.set(ZF + 9, 0, -11); belt.rotation.y = -0.3; world.add(belt);
+    const bb = add(tbox(1.1, 0.3, 14, 1), dark, 0, 4.0, 0, belt); bb.rotation.x = -0.42;
+    for (let i = 0; i < 4; i++) add(tbox(0.25, 1.2 + i * 1.75, 0.25, 1), steel, 0, (1.2 + i * 1.75) / 2, 5.6 - i * 3.6, belt);
+    add(new THREE.CylinderGeometry(2.2, 2.2, 8, 18), C('#c9cdd4'), ZF + 11.5, 4, -18.5, world); add(new THREE.ConeGeometry(2.4, 1.6, 18), C('#a9aeb7'), ZF + 11.5, 8.8, -18.5, world);
+    // menara lampu + pos jaga
+    for (const x of [-17, 18]) { add(new THREE.CylinderGeometry(0.12, 0.16, 7, 8), pole, ZF + x, 3.5, 3, world); add(tbox(1.6, 0.7, 0.3, 1), C('#e8e8e0'), ZF + x, 7.1, 3, world); }
+    add(tbox(4, 2.6, 3, 1), C('#eef0f2'), ZF + 16, 1.3, 7, world); add(tbox(4.4, 0.25, 3.4, 1), C('#2f6f9f'), ZF + 16, 2.75, 7, world);
+    add(box(1.4, 0.8, 0.05), glass, ZF + 15, 1.6, 8.53, world, { cast: false });
+    for (const x of [-12, -8, 8, 12]) { add(new THREE.ConeGeometry(0.22, 0.6, 12), C('#f2862e'), ZF + x, 0.3, 2.6, world); }
+    [[-24, 10], [24, 12], [-28, -2], [29, 1]].forEach(([x, z]) => tree(ZF + x, z));
+  }
+
   return {
     ground: 0, clouds: 12,
     update(W, f) {
@@ -232,6 +289,8 @@ export function build(ctx) {
       drawScreen(W.screen || { mode: 'text', text: '', lit: 0, tick: 0 });
       ship.position.z = -30 - (W.ship || 0); ship.rotation.x = 0.008 * Math.sin(f * 0.05);
       cars[0].position.z = 14 - (W.car || 0); cars[1].position.z = 26 + (W.car || 0) * 0.8;
+      if (exUpper) exUpper.rotation.y = W.dig || 0;
+      if (hauler) hauler.position.x = ZF + 12 - (W.haul || 0);
     },
   };
 }

@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.18"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.19"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1740,7 +1740,7 @@ test("Video otomatis: adegan dipilih dari isi kalimat (pembuka, sejarah, produk,
   const lines = ["Indofood perusahaan makanan terbesar.", "Didirikan pada tahun 1990 di Jakarta.", "Punya merek mi instan terkenal.", "Ekspor ke Australia, Asia, dan Eropa.", "Tercatat di bursa dengan kode saham INDF.", "Terus mengembangkan bisnisnya.", "Tonton cerita lainnya."];
   const narration = lines.join("\n\n");
   const words = narration.split(/\s+/).map((w, i) => ({ w, s: i * 0.4, e: i * 0.4 + 0.35 }));
-  const segs = planSegments({ narration, lines, onscreen: ["A", "B", "C", "D", "E"], company: { ticker: "INDF" } }, words, 900);
+  const segs = planSegments({ narration, lines, onscreen: ["A", "B", "C", "D", "E"], company: { ticker: "INDF", category: "Makanan & Minuman" } }, words, 900);
   assert.deepEqual(segs.map((s) => s.kind), ["hook", "sejarah", "produk", "ekspor", "bursa", "info", "penutup"]);
   assert.deepEqual(segs[3].countries, ["AUSTRALIA", "ASIA", "EROPA"]);
   assert.equal(segs[5].grow, true); assert.equal(segs[5].text, "E");
@@ -1973,4 +1973,24 @@ test("Video: waktu kata asli dari ElevenLabs, subtitle ditulis seperti naskah (1
   // naskah dan ucapan tidak cocok sebagian → kata ucapan tetap tampil, lalu kembali sejajar
   const odd = displayWords(["Halo semua, Indofood 1990."], "Halo eh semua, Indofood seribu sembilan ratus sembilan puluh.".split(" ").map((w, i) => ({ w, s: i, e: i })));
   assert.deepEqual(odd.map((x) => x.w), ["Halo", "eh", "semua,", "Indofood", "1990."]);
+});
+
+test("Adegan video menurut kategori: rak makanan hanya pangan, 'produksi' bukan 'produk', tambang punya lokasi sendiri", async () => {
+  const { temaOf } = await import("../video/tools/tema.mjs");
+  const { planSegments } = await import("../video/run.mjs");
+  assert.equal(temaOf("Makanan & Minuman"), "pangan"); assert.equal(temaOf("Ritel"), "pangan");
+  assert.equal(temaOf("Pertambangan"), "tambang"); assert.equal(temaOf("Energi"), "tambang");
+  assert.equal(temaOf("Perbankan"), "kota"); assert.equal(temaOf("Teknologi"), "kota"); assert.equal(temaOf(""), "kota");
+  const lines = ["Pembuka cerita.", "Produk mereka ada di setiap warung.", "Kapasitas produksi terus naik.", "Penutup."];
+  const job = (category) => ({ narration: lines.join("\n\n"), lines, onscreen: [], company: { category, ticker: "" } });
+  const words = lines.join(" ").split(/\s+/).map((w, i) => ({ w, s: i * 0.5, e: i * 0.5 + 0.4 }));
+  const kinds = (cat) => planSegments(job(cat), words, 400).map((s) => s.kind);
+  assert.deepEqual(kinds("Makanan & Minuman"), ["hook", "produk", "info", "penutup"], "produksi tidak dianggap produk");
+  assert.deepEqual(kinds("Perbankan"), ["hook", "info", "info", "penutup"], "bank tanpa rak makanan");
+  assert.deepEqual(kinds("Pertambangan"), ["hook", "info", "tambang", "penutup"], "produksi = adegan tambang");
+  assert.deepEqual(planSegments(job("Pertambangan"), words, 400).length, 4);
+  const two = ["Pembuka.", "Kantor pusatnya di Jakarta.", "Penutup."];
+  assert.deepEqual(planSegments({ narration: two.join("\n\n"), lines: two, onscreen: [], company: { category: "Pertambangan" } }, words, 300).map((s) => s.kind), ["hook", "tambang", "penutup"], "info pertama jadi lokasi tambang");
+  const coal = ["Pembuka.", "Mereka menambang batu bara di Kalimantan.", "Penutup."];
+  assert.deepEqual(planSegments({ narration: coal.join("\n\n"), lines: coal, onscreen: [], company: { category: "Pertambangan" } }, words, 300).map((s) => s.kind), ["hook", "tambang", "penutup"]);
 });

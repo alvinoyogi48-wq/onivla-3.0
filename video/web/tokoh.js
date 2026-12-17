@@ -32,6 +32,9 @@ const INDO = {
   // Alvino (karakter OnivLa): topi hitam dengan tempelan bendera merah-putih, rambut hitam berponi, jaket hitam terbuka
   // dengan garis merah, kaos putih, bendera kecil di dada, celana hitam. Mengikuti lembar karakter resmi.
   alvino: { tunic: "#1d1d24", sleeve: "#1d1d24", skin: "#f2cfa6", hair: "#141418", cap: "#16161b", pants: "#1a1a20", shoes: "#2a2a30", alv: true },
+  // pekerja tambang: topi proyek kuning/putih + rompi oranye (tanpa logo)
+  penambang: { tunic: "#2c4a6e", skin: "#c4895e", cap: "#f2c13a", apron: "#f2862e", pants: "#2c3446", shoes: "#3a2a22" },
+  penambang2: { tunic: "#f2862e", skin: "#e2b08a", cap: "#f6f6f2", pants: "#3a3f4a", shoes: "#3a2a22", moustache: "#2a1d16" },
   nenek: { tunic: "#6f8f6a", batik: "#e8d9a8", skin: "#e2b892", hijab: "#ece6da", dress: "#6a4a3a", brows: "#e8e2d8", shoes: "#3a2a22" },
 };
 // ---------------- Roman-era cast (kept from the kit) ----------------

@@ -8,6 +8,7 @@
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
 import { displayWords } from './tools/display.mjs';
+import { temaOf } from './tools/tema.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname), WEB = path.join(HERE, 'web'), TOOLS = path.join(HERE, 'tools');
 const WORK = path.resolve(process.env.WORK_DIR || path.join(HERE, 'work')), FR = path.join(WORK, 'frames');
@@ -31,6 +32,7 @@ export function planSegments(job, words, frames) {
   const starts = []; let k = 0;
   for (const c of counts) { starts.push(words[Math.min(k, words.length - 1)]?.s ?? 0); k += c; }
   const used = new Set(), c = job.company || {}, n = lines.length, segs = [];
+  const tema = temaOf(c.category); // rak makanan hanya untuk perusahaan pangan/ritel
   lines.forEach((line, i) => {
     const t = String(line || '');
     let kind = 'info';
@@ -41,7 +43,9 @@ export function planSegments(job, words, frames) {
         ['bursa', c.ticker && /saham|bursa|\bBEI\b|\bIDX\b|melantai|go public|\bIPO\b|tercatat/i.test(t)],
         ['ekspor', /ekspor|negara|mancanegara|internasional|global|seluruh dunia|luar negeri/i.test(t)],
         ['sejarah', /didirikan|berdiri|sejarah|awal mula|pada tahun|\b(18|19|20)\d\d\b|bermula|berganti nama/i.test(t)],
-        ['produk', /produk|merek|makanan|minuman|camilan|toko|warung|ritel|pasar|konsumen|mi instan/i.test(t)],
+        ['tambang', tema === 'tambang' && /\b(tambang|tambangnya|pertambangan|menambang|batu ?bara|produksi|nikel|emas|bijih|mineral|energi|pembangkit|listrik|alat berat|konsesi|cadangan)\b/i.test(t)],
+        // "produksi" bukan "produk": kata dicocokkan utuh
+        ['produk', tema === 'pangan' && /\b(produk|produknya|merek|mereknya|makanan|minuman|camilan|toko|warung|ritel|pasar|konsumen|mi instan)\b/i.test(t)],
       ];
       for (const [kd, ok] of tries) if (ok && !used.has(kd)) { kind = kd; break; }
     }
@@ -51,6 +55,8 @@ export function planSegments(job, words, frames) {
       countries: kind === 'ekspor' ? COUNTRIES.filter((x) => new RegExp(`\\b${x}\\b`, 'i').test(t)).slice(0, 3).map((x) => x.toUpperCase()) : [],
       grow: /tumbuh|berkembang|ekspansi|mengembangkan|terbesar|memperluas/i.test(t) });
   });
+  // perusahaan tambang selalu memperlihatkan lokasi tambang sekali: kalimat info pertama dijadikan adegan tambang
+  if (tema === 'tambang' && !used.has('tambang')) { const s = segs.find((x) => x.kind === 'info'); if (s) { s.kind = 'tambang'; s.countries = []; } }
   segs.forEach((s, i) => { s.b = i < segs.length - 1 ? segs[i + 1].a - 1 : frames - 1; });
   return segs.filter((s) => s.b > s.a);
 }
@@ -138,7 +144,7 @@ async function prepare() {
     const frames = Math.round(ph.duration * 30);
     const segs = planSegments(job, words, frames);
     log('adegan:', segs.map((s) => `${s.kind}@${s.a}`).join(' '));
-    const full = { ...job, frames, segs };
+    const full = { ...job, frames, segs, tema: temaOf((job.company || {}).category) };
     fs.writeFileSync(path.join(WORK, 'job.json'), JSON.stringify(full, null, 1));
     return full;
   } catch (e) { await reportFail(job, e); return null; }
