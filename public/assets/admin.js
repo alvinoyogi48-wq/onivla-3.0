@@ -784,7 +784,9 @@
     box.querySelector("summary").textContent = `Video otomatis YouTube — ${on ? "aktif" : "mati"}`;
     const act = (x) => {
       const b = (label, action, msg) => h("button", { class: "btn ghost sm", type: "button", text: label, onclick: post({ id: x.id, action }, msg) });
-      if (x.state === "siap" || x.state === "tunggu") return b("Tahan", "tahan", "Ditahan: tidak dibuat video.");
+      if (x.state === "siap" || x.state === "tunggu") return [d.trigger && d.trigger.configured ? h("button", { class: "btn sm", type: "button", text: "Buat & unggah sekarang",
+        onclick: (e) => { if (confirm(`Buat video "${x.title}" sekarang dan unggah ke YouTube${x.state === "tunggu" ? " tanpa menunggu masa tinjau 24 jam" : ""}?`)) post({ trigger: true, id: x.id }, "Render dimulai di GitHub (sekitar 20 menit).")(e); } }) : null,
+        b("Tahan", "tahan", "Ditahan: tidak dibuat video.")];
       if (x.state === "ditahan") return b("Lepas tahan", "lepas", "Tahanan dilepas.");
       if (x.state === "perlu-izin") return b("Izinkan dibuat video", "izinkan", "Diizinkan.");
       if (x.state === "gagal") return b("Coba lagi", "ulang", "Akan dicoba lagi pada putaran berikutnya.");
@@ -794,7 +796,7 @@
     const rows = (d.items || []).filter((x) => x.state !== "tidak" || x.reason !== "naskah terlalu pendek").slice(0, 10).map((x) => h("div", { class: "cat-row" },
       h("div", {}, h("b", { text: x.title }), " ", h("span", { class: "badge " + (VSTATE[x.state] || ["draft"])[0], text: (VSTATE[x.state] || [, x.state])[1] }),
         x.state === "terunggah" ? h("p", { class: "small" }, h("a", { href: `https://youtu.be/${x.youtube_id}`, target: "_blank", rel: "noopener", text: `youtu.be/${x.youtube_id}` })) : info(x) ? h("p", { class: "muted small", text: info(x) }) : null),
-      h("div", { class: "acts" }, ...[act(x), x.state !== "render" ? h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(`Buang naskah "${x.title}" beserta audionya? Tidak bisa dibatalkan.`)) post({ id: x.id, action: "buang" }, "Naskah dibuang.")(e); } }) : null].filter(Boolean))));
+      h("div", { class: "acts" }, ...[...[].concat(act(x)), x.state !== "render" ? h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(`Buang naskah "${x.title}" beserta audionya? Tidak bisa dibatalkan.`)) post({ id: x.id, action: "buang" }, "Naskah dibuang.")(e); } }) : null].filter(Boolean))));
     box.append(
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Buat dan unggah video otomatis" }), " ", h("span", { class: "badge " + (on ? "published" : "archived"), text: on ? "aktif" : "mati" }),
         h("p", { class: "muted small", text: "Dua kali sehari (11.17 dan 18.17 WIB, jadi sekitar 11.40 dan 18.40 WIB, sebelum jam ramai), Cloudflare memicu GitHub Actions merender 1 video kartun 3D dari naskah Bagong yang sudah punya audio dan lewat masa tinjau 24 jam, lalu Petrok mengunggahnya ke YouTube dengan judul, deskripsi, tag, dan thumbnail otomatis. Naskah dengan angka yang belum terverifikasi butuh izin Anda." })),
@@ -809,7 +811,25 @@
           tg.configured ? h("button", { class: "btn ghost sm", type: "button", text: "Render sekarang", onclick: post({ trigger: true }, "Dicek: bila ada naskah siap, render dimulai di GitHub.") }) : null);
       })(),
       rows.length ? h("div", { class: "cat-list" }, ...rows) : h("p", { class: "muted small", text: "Belum ada naskah." }),
+      coverView(d.coverage || []),
       h("p", { class: "muted small", text: "Kunci YouTube disimpan di GitHub Secrets (lihat docs/VIDEO-OTOMATIS.md), tidak pernah di sini." }));
+  }
+
+  // Daftar centang perusahaan yang sudah dibahas (video, artikel, naskah antre)
+  function coverView(list) {
+    if (!list.length) return null;
+    const done = list.filter((c) => c.video).length;
+    const yes = (t) => h("span", { class: "badge published", text: "✓ " + t }), no = (t) => h("span", { class: "badge draft", text: "– " + t });
+    return h("details", { class: "cover-box" }, h("summary", { text: `Perusahaan yang sudah dibahas — ${done} dari ${list.length} punya video` }),
+      h("div", { class: "cat-list" }, ...list.map((c) => {
+        const links = c.video ? [...c.video.youtube.map((v) => h("a", { href: `https://youtu.be/${v.youtube_id}`, target: "_blank", rel: "noopener", text: v.title })),
+          ...c.video.site.filter((v) => !c.video.youtube.some((y) => v.url && v.url.includes(y.youtube_id))).map((v) => v.url ? h("a", { href: v.url, target: "_blank", rel: "noopener", text: v.title }) : h("span", { text: v.title }))] : [];
+        return h("div", { class: "cat-row" }, h("div", {},
+          h("b", { text: (c.video ? "☑ " : "☐ ") + c.name }), c.category ? h("span", { class: "muted small", text: " · " + c.category }) : null,
+          h("p", { class: "small" }, c.video ? yes("video") : no("video"), " ", c.articles ? yes(`${c.articles} artikel`) : no("artikel"), " ",
+            ...c.antre.map((a) => h("span", { class: "badge draft", text: `⏳ naskah ${(VSTATE[a.state] || [, a.state])[1]}` }))),
+          links.length ? h("p", { class: "small" }, ...links.flatMap((l, i) => (i ? [" · ", l] : [l]))) : null));
+      })));
   }
 
   function autoView(d) {

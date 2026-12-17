@@ -109,18 +109,26 @@ export async function nextJob(env, { now = Date.now(), force = "", peek = false,
 
 /** Pemicu render dari cron Cloudflare (lebih tepat waktu daripada jadwal GitHub, dan tidak mati setelah 60 hari repo sepi).
  * Butuh secret Cloudflare GITHUB_TOKEN (fine-grained, repo OnivLa saja, izin Actions: Read and write). Hanya memicu bila ada naskah siap. */
-export async function triggerRender(env, { now = Date.now(), force = false } = {}) {
+export async function triggerRender(env, { now = Date.now(), force = false, id = "" } = {}) {
   const st = await readVideoSettings(env);
   const save = async (t) => { const cur = await readVideoSettings(env); cur.trigger = t; await writeJson(env, VIDEO_KEY, cur); return t; };
   if (!env.GITHUB_TOKEN) return { ok: false, skipped: "Secret GITHUB_TOKEN belum dipasang di Cloudflare" };
   if (!st.auto_video && !force) return { ok: false, skipped: "Video otomatis dimatikan" };
-  const { job, reason } = await nextJob(env, { now, peek: true }).catch((e) => ({ job: null, reason: e.message }));
+  // id: admin memilih naskah tertentu ("Buat & unggah sekarang") → tanpa masa tinjau 24 jam, tetapi tetap butuh audio,
+  // tidak ditahan, angka terverifikasi/diizinkan, dan belum dirender/terunggah.
+  if (id) {
+    const s = (await readJson(env, SCRIPTS_KEY, [])).find((x) => x.id === id);
+    if (!s) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
+    const v = videoState(s, now);
+    if (!["siap", "tunggu"].includes(v.state)) throw Object.assign(new Error(`Naskah ini tidak bisa dibuat sekarang (${v.state}${v.reason ? ": " + v.reason : ""}).`), { status: 409 });
+  }
+  const { job, reason } = await nextJob(env, { now, peek: true, force: id }).catch((e) => ({ job: null, reason: e.message }));
   if (!job) return save({ at: new Date(now).toISOString(), ok: true, started: false, note: reason || "tidak ada naskah siap" });
   const repo = String(env.GITHUB_REPO || GITHUB_REPO);
   let r, err = "";
   try {
     r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/video.yml/dispatches`, {
-      method: "POST", body: JSON.stringify({ ref: "main", inputs: {} }), signal: AbortSignal.timeout(15000),
+      method: "POST", body: JSON.stringify({ ref: "main", inputs: id ? { job_id: id } : {} }), signal: AbortSignal.timeout(15000),
       headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "onivla-worker", "content-type": "application/json" } });
     if (r.status !== 204) err = `GitHub menjawab HTTP ${r.status}: ${(await r.text()).slice(0, 160)}`;
   } catch (e) { err = `GitHub tidak bisa dihubungi: ${String(e && e.message || e).slice(0, 120)}`; }
@@ -128,6 +136,24 @@ export async function triggerRender(env, { now = Date.now(), force = false } = {
   await logActivity(env, "sosmed", err ? `Pemicu render gagal: ${err}` : `Memicu render video "${job.title}" di GitHub.`).catch(() => {});
   if (err && waConfigured(env)) await sendWhatsApp(env, `OnivLa: pemicu render video gagal. ${err}`).catch(() => {});
   return t;
+}
+
+/** Daftar centang: perusahaan terbit yang sudah dibahas (video di YouTube/Originals, artikel) dan yang naskahnya sedang antre. */
+export async function coverage(env, scripts, now = Date.now()) {
+  if (!env.DB) return [];
+  const low = (x) => String(x || "").toLowerCase().trim();
+  const [cos, vids, ins] = await Promise.all([
+    env.DB.prepare("SELECT id, name, category FROM companies WHERE status='published' ORDER BY name").all(),
+    env.DB.prepare("SELECT title, company, url FROM videos WHERE status='published'").all(),
+    env.DB.prepare("SELECT company FROM insights WHERE status='published'").all()]).then((r) => r.map((x) => x.results || []));
+  return cos.map((c) => {
+    const mine = scripts.filter((s) => s.company_id === c.id || low(s.company) === low(c.name));
+    const yt = mine.filter((s) => s.video && s.video.state === "terunggah").map((s) => ({ title: s.title, youtube_id: s.video.youtube_id }));
+    const site = vids.filter((v) => low(v.company) === low(c.name)).map((v) => ({ title: v.title, url: v.url }));
+    const antre = mine.filter((s) => ["siap", "tunggu", "render", "perlu-izin", "ditahan"].includes(videoState(s, now).state)).map((s) => ({ id: s.id, title: s.title, state: videoState(s, now).state }));
+    const articles = ins.filter((i) => low(i.company) === low(c.name)).length;
+    return { id: c.id, name: c.name, category: c.category || "", video: yt.length || site.length ? { youtube: yt, site } : null, articles, antre };
+  }).sort((a, b) => (!!b.video - !!a.video) || (b.antre.length - a.antre.length) || a.name.localeCompare(b.name, "id"));
 }
 
 /** Runner melapor hasil: {id, ok, youtube_id, thumbnail, error}. */
@@ -161,7 +187,7 @@ export async function videoAdmin(request, env, path, url) {
     const st = await readVideoSettings(env);
     if (request.method === "POST") {
       let b; try { b = await request.json(); } catch { b = {}; }
-      if (b && b.trigger === true) return json({ ok: true, data: await triggerRender(env, { force: true }) }); // tombol "Render sekarang"
+      if (b && b.trigger === true) return json({ ok: true, data: await triggerRender(env, { force: true, id: cleanText(String(b.id || ""), 40) }) }); // tombol "Render sekarang" / "Buat & unggah sekarang"
       if (b.id) {
         const act = String(b.action || ""), id = cleanText(String(b.id), 40);
         if (!["tahan", "lepas", "izinkan", "ulang", "buang"].includes(act)) return fail("Aksi tidak dikenal", 400);
@@ -189,6 +215,6 @@ export async function videoAdmin(request, env, path, url) {
     } else if (request.method !== "GET") return fail("Method not allowed", 405);
     const now = Date.now(), all = await readJson(env, SCRIPTS_KEY, []);
     const items = all.slice().reverse().map((s) => ({ id: s.id, title: s.title, company: s.company, ...videoState(s, now) }));
-    return json({ ok: true, data: { settings: await readVideoSettings(env), items, trigger: { configured: !!env.GITHUB_TOKEN, repo: String(env.GITHUB_REPO || GITHUB_REPO) } } });
+    return json({ ok: true, data: { settings: await readVideoSettings(env), items, coverage: await coverage(env, all, now), trigger: { configured: !!env.GITHUB_TOKEN, repo: String(env.GITHUB_REPO || GITHUB_REPO) } } });
   } catch (e) { return json({ ok: false, error: String(e && e.message || e).slice(0, 300) }, (e && e.status) || 502); }
 }

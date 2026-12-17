@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.23"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.24"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -2052,4 +2052,36 @@ test("Admin menyunting naskah: teks ucapan dihitung ulang, audio lama dilepas, t
   assert.equal((await post(env, "/api/admin/kantor/script", { id: "n-b", hook: "Baru" })).status, 409);
   assert.equal((await post(env, "/api/admin/kantor/script", { id: "n-x", hook: "Baru" })).status, 404);
   assert.equal((await post(env, "/api/admin/kantor/script", { id: "n-a", points: ["cuma satu"] })).status, 400);
+});
+
+test("Buat & unggah sekarang (naskah tertentu, tanpa masa tinjau) dan daftar centang perusahaan yang sudah dibahas", async () => {
+  const real = globalThis.fetch, calls = [];
+  globalThis.fetch = async (u, o = {}) => { calls.push({ u: String(u), o }); return new Response(null, { status: 204 }); };
+  try {
+    const env = createEnv({ GITHUB_TOKEN: "github_pat_contoh" });
+    for (const [id, name, cat] of [["alam", "PT Alamtri Resources Indonesia Tbk", "Pertambangan"], ["indf", "PT Indofood Sukses Makmur Tbk", "Makanan"], ["bca", "PT Bank Central Asia Tbk", "Perbankan"]])
+      await post(env, "/api/admin/companies", { id, name, category: cat, description: "Profil.", sources: SRC, status: "published" });
+    await post(env, "/api/admin/insights", { title: "Cara Indofood Menghasilkan Uang", company: "PT Indofood Sukses Makmur Tbk", summary: "Ringkas.", body: "Isi artikel.", sources: SRC, status: "published" });
+    const now = new Date().toISOString(), base = { hook: "H.", points: ["A.", "B."], closing: "C.", words: 120, unverified: [], eleven: "H." };
+    await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([
+      { ...base, id: "n-indf", title: "Bedah Indofood", company: "PT Indofood Sukses Makmur Tbk", company_id: "indf", audio: { at: now }, video: { state: "terunggah", youtube_id: "abcDEF12345" } },
+      { ...base, id: "n-alam", title: "Kisah Alamtri", company: "PT Alamtri Resources Indonesia Tbk", company_id: "alam", audio: { at: now } },
+      { ...base, id: "n-bca", title: "Kisah BCA", company: "PT Bank Central Asia Tbk", company_id: "bca", audio: { at: now }, video: { state: "ditahan" } }]));
+    // naskah dalam masa tinjau dipicu langsung dengan job_id
+    const r = (await j(await post(env, "/api/admin/kantor/video", { trigger: true, id: "n-alam" }))).data;
+    assert.equal(r.started, true); assert.equal(r.job, "n-alam");
+    assert.deepEqual(JSON.parse(calls.at(-1).o.body), { ref: "main", inputs: { job_id: "n-alam" } });
+    // ditahan / sudah terunggah → ditolak, GitHub tidak dipanggil
+    const n = calls.length;
+    assert.equal((await post(env, "/api/admin/kantor/video", { trigger: true, id: "n-bca" })).status, 409);
+    assert.equal((await post(env, "/api/admin/kantor/video", { trigger: true, id: "n-indf" })).status, 409);
+    assert.equal(calls.length, n);
+    // daftar centang
+    const cov = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.coverage;
+    assert.deepEqual(cov.map((c) => [c.id, !!c.video, c.articles, c.antre.map((a) => a.state).join()]),
+      [["indf", true, 1, ""], ["alam", false, 0, "tunggu"], ["bca", false, 0, "ditahan"]]);
+    assert.equal(cov[0].video.youtube[0].youtube_id, "abcDEF12345");
+    const admin = readFileSync(join(ROOT, "public/assets/admin.js"), "utf8");
+    assert.match(admin, /Perusahaan yang sudah dibahas/); assert.match(admin, /Buat & unggah sekarang/);
+  } finally { globalThis.fetch = real; }
 });
