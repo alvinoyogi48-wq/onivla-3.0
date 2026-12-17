@@ -39,7 +39,7 @@ import { queueEdit, runResearchQueue } from "./src/agents.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.14";
+const VERSION = "4.0.15";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -412,7 +412,14 @@ async function adminApi(request, env, url, path, method) {
     const rec = buildRecord(type, b, existing);
     if (rec.errors.length) return json({ ok: false, error: rec.errors[0], errors: rec.errors }, 422);
     const r = await updateRecord(env, type, id, rec, writableCols(type, v4, tt));
-    return json({ ok: true, changes: r.meta.changes, status: rec.status });
+    // Nama perusahaan diganti → video & artikel yang tertaut lewat nama ikut diperbarui agar tautannya tidak putus.
+    let renamed;
+    if (type === "companies" && rec.values && rec.values.name && existing.name && rec.values.name.toLowerCase() !== String(existing.name).toLowerCase()) {
+      const v = await env.DB.prepare("UPDATE videos SET company=? WHERE lower(company)=lower(?)").bind(rec.values.name, existing.name).run();
+      const i = await env.DB.prepare("UPDATE insights SET company=? WHERE lower(company)=lower(?)").bind(rec.values.name, existing.name).run();
+      renamed = { videos: v.meta.changes, insights: i.meta.changes };
+    }
+    return json({ ok: true, changes: r.meta.changes, status: rec.status, ...(renamed ? { renamed } : {}) });
   }
   if (id && method === "DELETE") {
     const r = await env.DB.prepare(`DELETE FROM ${spec.table} WHERE id=?`).bind(id).run();

@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.14"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.15"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1851,5 +1851,45 @@ test("Pragos & Tedy: kode saham BEI dibaca dari infobox Wikipedia (teks ekstrak 
     assert.match(r.text, /^Kode saham di Bursa Efek Indonesia \(infobox Wikipedia\): ANTM\.\n/);
     globalThis.fetch = async (u) => String(u).includes("action=raw") ? new Response("gagal", { status: 429 }) : Response.json({ query: { pages: [{ title: "X", extract: "Teks panjang. ".repeat(30) }] } });
     assert.doesNotMatch((await readSource("https://id.wikipedia.org/wiki/X")).text, /Kode saham/, "infobox gagal dibaca → teks tetap ada tanpa kode");
+  } finally { globalThis.fetch = real; }
+});
+
+test("Ganti nama perusahaan: video & artikel tertaut ikut diperbarui; artikel diarsipkan tidak menghalangi Bagong menulis ulang", async () => {
+  const env = createEnv();
+  await post(env, "/api/admin/companies", { id: "alam", name: "E Alamtri Resources Indonesia Tbk", category: "Tambang", description: "d", sources: SRC, status: "published" });
+  await post(env, "/api/admin/videos", { id: "v1", title: "Kisah Alamtri", company: "E Alamtri Resources Indonesia Tbk", url: "https://www.youtube.com/watch?v=AAAAAAAAAAA", status: "published" });
+  await post(env, "/api/admin/insights", { id: "a1", title: "Artikel Alamtri", summary: "s", body: "b", company: "E Alamtri Resources Indonesia Tbk", sources: SRC, status: "draft" });
+  const r = await j(await post(env, "/api/admin/companies/alam", { name: "PT Alamtri Resources Indonesia Tbk" }, "PATCH"));
+  assert.deepEqual(r.renamed, { videos: 1, insights: 1 });
+  assert.equal((await env.DB.prepare("SELECT company FROM videos WHERE id='v1'").first()).company, "PT Alamtri Resources Indonesia Tbk");
+  assert.equal((await env.DB.prepare("SELECT company FROM insights WHERE id='a1'").first()).company, "PT Alamtri Resources Indonesia Tbk");
+  const r2 = await j(await post(env, "/api/admin/companies/alam", { ticker: "ADRO" }, "PATCH"));
+  assert.equal(r2.renamed, undefined, "tanpa ganti nama tidak menyentuh tabel lain");
+  // artikel diarsipkan → autoArticles memilih perusahaan ini lagi
+  const { autoArticles } = await import("../src/growth.js");
+  const seen = []; env.AI = { run: async (m, input) => { seen.push(input.messages[1].content); return { response: { title: "T", summary: "s", body: "" } }; } };
+  await env.DB.prepare("UPDATE companies SET story=? WHERE id='alam'").bind("Cerita panjang. ".repeat(60)).run();
+  await autoArticles(env); assert.equal(seen.length, 0, "masih ada draft aktif");
+  await post(env, "/api/admin/insights/a1", { status: "archived" }, "PATCH");
+  await autoArticles(env); assert.equal(seen.length, 1, "draft diarsipkan → ditulis ulang");
+});
+
+test("Tedy: Wikipedia dibaca dulu; situs yang gagal dibaca tidak menghabiskan jatah 3 sumber", async () => {
+  const { factCheck } = await import("../src/factcheck.js");
+  const real = globalThis.fetch, hits = [];
+  globalThis.fetch = async (u) => {
+    u = String(u); hits.push(u);
+    if (u.includes("action=raw")) return new Response("| traded_as = {{BEI|GOTO}}");
+    if (u.includes("wikipedia.org/w/api.php")) return Response.json({ query: { pages: [{ title: "Gojek", extract: "Gojek didirikan di Jakarta pada 2010 dan meluncurkan aplikasi pada 2015. ".repeat(5) }] } });
+    return new Response("Forbidden", { status: 403 });
+  };
+  try {
+    const env = createEnv({ AI: { run: async () => ({ response: { issues: [] } }) } });
+    const sources = [1, 2, 3, 4].map((i) => ({ title: `Situs ${i}`, url: `https://situs${i}.example.com/` })).concat([{ title: "Gojek — Wikipedia", url: "https://id.wikipedia.org/wiki/Gojek" }]);
+    await post(env, "/api/admin/companies", { id: "goto", name: "PT GoTo Gojek Tokopedia Tbk", category: "Teknologi", description: "Perusahaan teknologi Indonesia yang lahir dari Gojek, didirikan pada 2010 dan meluncurkan aplikasinya pada 2015.", story: "Gojek didirikan di Jakarta pada 2010 sebagai layanan ojek. ".repeat(6), ticker: "GOTO", sources, status: "published" });
+    const r = await factCheck(env, "companies", "goto");
+    assert.equal(r.sources_read, 1); assert.equal(r.verdict, "lolos", JSON.stringify(r));
+    assert.ok(hits.findIndex((u) => u.includes("wikipedia")) < hits.findIndex((u) => u.includes("situs1")), "Wikipedia dibaca lebih dulu");
+    assert.equal(r.failed.length, 4, "situs lain tetap dicoba, gagalnya dicatat");
   } finally { globalThis.fetch = real; }
 });

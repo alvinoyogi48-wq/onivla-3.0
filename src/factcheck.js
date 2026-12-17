@@ -48,17 +48,20 @@ export async function factCheck(env, type, id) {
 
   const draft = type === "insights" ? [row.title, row.summary, row.body].filter(Boolean).join("\n\n") : profileText(row);
   const evidence = [], failed = [], read = [];
-  let web = 0;
-  for (const s of readSources(row.sources).slice(0, 4)) {
+  let web = 0, ok = 0;
+  // Wikipedia dulu (selalu bisa dibaca); berhenti setelah 3 sumber web TERBACA (maks. 6 dicoba) — situs yang butuh JavaScript tidak menghabiskan jatah.
+  const isWiki = (u) => /^https:\/\/[a-z-]+\.(m\.)?wikipedia\.org\/wiki\//.test(u || "");
+  const list = readSources(row.sources).map((s, i) => ({ s, i })).sort((a, b) => (isWiki(b.s.url) - isWiki(a.s.url)) || a.i - b.i).map((x) => x.s);
+  for (const s of list.slice(0, 8)) {
     const yt = YT.exec(s.url || "");
     if (yt) {
       const v = await env.DB.prepare("SELECT title, description FROM videos WHERE instr(url, ?) > 0 LIMIT 1").bind(yt[1]).first();
       if (v && v.description) { evidence.push(`VIDEO OnivLa "${v.title}" — deskripsi:\n${v.description}`); read.push(s.url); }
       continue;
     }
-    if (web >= 3) break;
+    if (ok >= 3 || web >= 6) break;
     web++;
-    try { const r = await readSource(s.url, 7000); evidence.push(`SUMBER ${r.title} — ${r.url}\n${r.text}`); read.push(s.url); }
+    try { const r = await readSource(s.url, 7000); evidence.push(`SUMBER ${r.title} — ${r.url}\n${r.text}`); read.push(s.url); ok++; }
     catch (e) { failed.push({ url: s.url, error: String(e && e.message || e).slice(0, 140) }); }
   }
   if (type === "insights" && row.company) {
