@@ -166,6 +166,14 @@ async function main() {
     if (mp4) { const r = await fbUpload(mp4, { privacy: 'private', meta: { title: process.env.FB_UJI_TITLE || 'Uji unggah OnivLa', description: '' } }); log(`UJI: video masuk sebagai ${r.state} (id ${r.id})`); }
     return;
   }
+  if (STAGE === 'fbkirim') { // video lama yang sudah di YouTube → Facebook Reels (JOB_ID + FB_MP4); judul/deskripsi dari naskah di Worker
+    const id = process.env.JOB_ID, mp4 = process.env.FB_MP4;
+    if (!id || !mp4) throw new Error('fbkirim butuh JOB_ID dan FB_MP4');
+    const { job } = await api('/api/admin/kantor/video/next', { id, peek: true });
+    const r = await fbUpload(mp4, job); log(`Facebook Reels "${job.title}": ${r.id} (${r.state === 'DRAFT' ? 'draf' : 'terbit'})`);
+    await api('/api/admin/kantor/video/done', { id, facebook_only: true, facebook_id: r.id, facebook_state: r.state });
+    return;
+  }
   if (STAGE === 'finish') { const job = readJob(); try { await finish(job); } catch (e) { await reportFail(job, e); } return; }
   // all: semua tahap di satu mesin (uji lokal, BENCH)
   const job = await prepare(); if (!job) return;

@@ -159,6 +159,15 @@ export async function coverage(env, scripts, now = Date.now()) {
 /** Runner melapor hasil: {id, ok, youtube_id, thumbnail, error, facebook_id?, facebook_state?, facebook_error?}. */
 export async function finishJob(env, b, { now = Date.now() } = {}) {
   const id = cleanText(String(b.id || ""), 40);
+  if (b.facebook_only === true) { // video lama yang sudah terunggah dikirim ke Facebook: hanya catat hasil Facebook, data YouTube tetap
+    const fid = /^\d{5,25}$/.test(String(b.facebook_id || "")) ? String(b.facebook_id) : "";
+    if (!fid) throw Object.assign(new Error("facebook_id tidak valid"), { status: 400 });
+    const s = await update(env, id, (s) => { if ((s.video || {}).state === "terunggah") s.video.facebook = { id: fid, state: b.facebook_state === "PUBLISHED" ? "PUBLISHED" : "DRAFT" }; });
+    if (!s) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
+    if ((s.video || {}).state !== "terunggah") throw Object.assign(new Error("Naskah ini belum terunggah ke YouTube"), { status: 409 });
+    await logActivity(env, "sosmed", `Video "${s.title}" dikirim ke Facebook Reels${s.video.facebook.state === "DRAFT" ? " sebagai draf" : ""}.`).catch(() => {});
+    return { id, state: s.video.state, facebook: s.video.facebook };
+  }
   const ok = b.ok === true, yt = cleanText(String(b.youtube_id || ""), 20);
   // Facebook Reels opsional: id angka + status (DRAFT/PUBLISHED), atau pesan gagal; YouTube tetap dianggap berhasil
   const fbId = /^\d{5,25}$/.test(String(b.facebook_id || "")) ? String(b.facebook_id) : "";

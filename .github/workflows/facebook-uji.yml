@@ -1,6 +1,7 @@
-# Uji Facebook Reels OnivLa: cek token Halaman (secret FB_PAGE_ID, FB_PAGE_TOKEN), lalu bila run_id diisi,
-# ambil MP4 dari run "Video OnivLa" itu (artifact video-onivla, disimpan 7 hari) dan unggah sebagai DRAF
-# (tidak terlihat publik; terbitkan atau hapus sendiri dari Meta Business Suite). Tidak mengubah data di situs.
+# Facebook Reels OnivLa: cek token Halaman (secret FB_PAGE_ID, FB_PAGE_TOKEN).
+# - run_id saja: ambil MP4 dari run "Video OnivLa" itu (artifact video-onivla, disimpan 7 hari) dan unggah sebagai DRAF uji.
+# - run_id + job_id: kirim video lama yang sudah di YouTube ke Facebook dengan judul/deskripsi naskahnya (draf bila
+#   status unggahan di admin privat/tidak publik), lalu link Facebook dicatat di admin. Data YouTube tidak berubah.
 name: Uji Facebook OnivLa
 
 on:
@@ -8,6 +9,10 @@ on:
     inputs:
       run_id:
         description: "ID run Video OnivLa yang MP4-nya diunggah sebagai draf (kosongkan = cek token saja)"
+        required: false
+        default: ""
+      job_id:
+        description: "ID naskah video itu (isi untuk mengirim video lama ke Facebook dengan judul naskahnya)"
         required: false
         default: ""
 
@@ -22,6 +27,9 @@ jobs:
     env:
       FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
       FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+      ONIVLA_SITE: ${{ vars.ONIVLA_SITE || 'https://onivla-3-0.alvinoyogi99.workers.dev' }}
+      ONIVLA_ADMIN_TOKEN: ${{ secrets.ONIVLA_ADMIN_TOKEN }}
+      JOB_ID: ${{ inputs.job_id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,5 +51,6 @@ jobs:
           STAGE: fbuji
         run: |
           f=$(ls ../mp4/*.mp4 2>/dev/null | head -1 || true)
+          if [ -n "$JOB_ID" ] && [ -n "$f" ]; then STAGE=fbkirim FB_MP4="$(realpath "$f")" node run.mjs; exit; fi
           if [ -n "$f" ]; then export FB_UJI_MP4="$(realpath "$f")"; export FB_UJI_TITLE="Uji unggah OnivLa (draf)"; fi
           node run.mjs

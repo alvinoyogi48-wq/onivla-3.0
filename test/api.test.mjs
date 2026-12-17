@@ -1786,6 +1786,12 @@ test("Facebook Reels: ikut diunggah setelah YouTube, privat = draf, gagal tidak 
   assert.equal(by["n-b"].state, "terunggah"); assert.deepEqual(by["n-b"].facebook, { error: "token Facebook ditolak" });
   await post(env, "/api/admin/kantor/video/done", { id: "n-a", ok: true, youtube_id: "abcDEF12345", facebook_id: "<script>" });
   assert.deepEqual((await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items.find((x) => x.id === "n-a").facebook, { id: "987654321", state: "DRAFT" }, "id Facebook tidak valid diabaikan (data lama tetap)");
+  // video lama: hanya catat Facebook, data YouTube tidak berubah; naskah yang belum terunggah ditolak
+  const before = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items.find((x) => x.id === "n-b");
+  assert.equal((await j(await post(env, "/api/admin/kantor/video/done", { id: "n-b", facebook_only: true, facebook_id: "1122334455", facebook_state: "DRAFT" }))).data.facebook.id, "1122334455");
+  const after = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items.find((x) => x.id === "n-b");
+  assert.deepEqual([after.youtube_id, after.at, after.facebook], [before.youtube_id, before.at, { id: "1122334455", state: "DRAFT" }]);
+  assert.equal((await post(env, "/api/admin/kantor/video/done", { id: "n-b", facebook_only: true, facebook_id: "x" })).status, 400);
   await post(env, "/api/admin/kantor/video", { facebook: false });
   st = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.settings;
   assert.equal(st.facebook, false); assert.equal(st.auto_video, true);
