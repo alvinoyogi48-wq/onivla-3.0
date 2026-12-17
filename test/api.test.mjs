@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.22"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.23"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1996,6 +1996,8 @@ test("Adegan video menurut kategori: rak makanan hanya pangan, 'produksi' bukan 
   assert.deepEqual(planSegments(job("Pertambangan"), words, 400).length, 4);
   const two = ["Pembuka.", "Kantor pusatnya di Jakarta.", "Penutup."];
   assert.deepEqual(planSegments({ narration: two.join("\n\n"), lines: two, onscreen: [], company: { category: "Pertambangan" } }, words, 300).map((s) => s.kind), ["hook", "tambang", "penutup"], "info pertama jadi lokasi tambang");
+  const forbes = ["Pembuka.", "Dalam daftar Forbes Global 2000 tahun 2023, perusahaan ini masuk peringkat dunia.", "Penutup."];
+  assert.deepEqual(planSegments({ narration: forbes.join("\n\n"), lines: forbes, onscreen: [], company: { category: "Perbankan" } }, words, 300).map((s) => s.kind), ["hook", "sejarah", "penutup"], "Forbes Global 2000 bukan adegan ekspor");
   const coal = ["Pembuka.", "Mereka menambang batu bara di Kalimantan.", "Penutup."];
   assert.deepEqual(planSegments({ narration: coal.join("\n\n"), lines: coal, onscreen: [], company: { category: "Pertambangan" } }, words, 300).map((s) => s.kind), ["hook", "tambang", "penutup"]);
 });
@@ -2041,6 +2043,12 @@ test("Admin menyunting naskah: teks ucapan dihitung ulang, audio lama dilepas, t
   assert.ok(d.edited_at); assert.equal(d.words, 25);
   const saved = JSON.parse(await new Response((await env.MEDIA.get("_system/kantor-scripts.json")).body).text());
   assert.equal(saved.find((x) => x.id === "n-a").hook, d.hook);
+  // hanya teks layar/judul berubah → audio tetap
+  const cur = JSON.parse(await new Response((await env.MEDIA.get("_system/kantor-scripts.json")).body).text());
+  cur.find((x) => x.id === "n-a").audio = { at: "2026-12-17T01:00:00Z", chars: 9 };
+  await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify(cur));
+  const d2 = (await j(await post(env, "/api/admin/kantor/script", { id: "n-a", onscreen: ["Tabalong", "ADRO"], title: "Judul Baru" }))).data;
+  assert.deepEqual([d2.audio && d2.audio.chars, d2.onscreen, d2.title], [9, ["Tabalong", "ADRO"], "Judul Baru"], "audio tidak dibuang bila ucapan sama");
   assert.equal((await post(env, "/api/admin/kantor/script", { id: "n-b", hook: "Baru" })).status, 409);
   assert.equal((await post(env, "/api/admin/kantor/script", { id: "n-x", hook: "Baru" })).status, 404);
   assert.equal((await post(env, "/api/admin/kantor/script", { id: "n-a", points: ["cuma satu"] })).status, 400);

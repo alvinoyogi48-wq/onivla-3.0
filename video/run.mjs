@@ -41,7 +41,8 @@ export function planSegments(job, words, frames) {
     else {
       const tries = [
         ['bursa', c.ticker && /saham|bursa|\bBEI\b|\bIDX\b|melantai|go public|\bIPO\b|tercatat/i.test(t)],
-        ['ekspor', /ekspor|negara|mancanegara|internasional|global|seluruh dunia|luar negeri/i.test(t)],
+        // "Forbes Global 2000" adalah nama daftar peringkat, bukan cerita ekspor
+        ['ekspor', /ekspor|negara|mancanegara|internasional|global|seluruh dunia|luar negeri/i.test(t.replace(/\bForbes\s+Global\s+2000\b|\bGlobal\s+2000\b/gi, ''))],
         ['sejarah', /didirikan|berdiri|sejarah|awal mula|pada tahun|\b(18|19|20)\d\d\b|bermula|berganti nama/i.test(t)],
         ['tambang', tema === 'tambang' && /\b(tambang|tambangnya|pertambangan|menambang|batu ?bara|produksi|nikel|emas|bijih|mineral|energi|pembangkit|listrik|alat berat|konsesi|cadangan)\b/i.test(t)],
         ['layanan', tema === 'bank' && /\b(bank|perbankan|nasabah|tabungan|kredit|pinjaman|transaksi|ATM|cabang|rekening|layanan|simpanan|dana)\b/i.test(t)],

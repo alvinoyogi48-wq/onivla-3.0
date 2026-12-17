@@ -185,9 +185,12 @@ export async function editScript(env, id, b) {
   const c = doc.company_id ? await env.DB.prepare("SELECT * FROM companies WHERE id=?").bind(doc.company_id).first() : null;
   Object.assign(doc, { words, short: words < MIN_SCRIPT_WORDS, issues: scriptIssues(doc), edited_at: new Date().toISOString(),
     unverified: c ? unverifiedNumbers(`${doc.title}\n${narration}\n${(doc.onscreen || []).join("\n")}\n${doc.caption || ""}`, materialOf(c)) : doc.unverified || [] });
-  doc.eleven = elevenNarration(doc);
-  delete doc.audio; // audio dibuat ulang dari teks baru (masa tinjau 24 jam dihitung lagi)
-  if (doc.video) doc.video = doc.video.state === "ditahan" ? { state: "ditahan" } : {}; // tahanan admin tetap; izin angka harus diberikan ulang
+  const spoken = elevenNarration(doc), changed = spoken !== doc.eleven;
+  doc.eleven = spoken;
+  if (changed) { // ucapan berubah: audio dibuat ulang dari teks baru (masa tinjau 24 jam dihitung lagi)
+    delete doc.audio;
+    if (doc.video) doc.video = doc.video.state === "ditahan" ? { state: "ditahan" } : {}; // tahanan admin tetap; izin angka harus diberikan ulang
+  } // hanya judul/teks layar/caption berubah: audio tetap dipakai
   await writeJson(env, SCRIPTS_KEY, all);
   await logActivity(env, "penulis", `Naskah "${doc.title}" disunting admin (${words} kata).`, null, { unverified: doc.unverified });
   return doc;
