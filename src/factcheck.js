@@ -32,6 +32,9 @@ export function formatIssues(type, row) {
     if (cleanText(row.description, 3000).length < 100) out.push("Ringkasan terlalu pendek (kurang dari 100 huruf).");
     if (cleanText(row.story, 6000).length < 300) out.push("Kisah perusahaan terlalu pendek (kurang dari 300 huruf).");
     if (!cleanText(row.category, 100)) out.push("Kategori kosong.");
+    const bad = ["founder", "headquarters", "country", "founded_city"].filter((k) => /^[^\p{L}\p{N}]/u.test(String(row[k] || "").trim()));
+    if (bad.length) out.push(`Kolom diawali tanda baca: ${bad.join(", ")}.`);
+    if (!/^\d{4}$/.test(String(row.year || "")) && /didirikan[^.]{0,40}\b(1[89]\d\d|20[0-2]\d)\b/i.test(`${row.description || ""} ${row.story || ""}`)) out.push("Tahun berdiri kosong padahal disebut di ringkasan/kisah.");
   } else {
     if (!src.length) out.push("Belum ada sumber.");
     if (cleanText(row.summary, 1000).length < 60) out.push("Ringkasan artikel terlalu pendek.");

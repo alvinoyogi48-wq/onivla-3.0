@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.32"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.33"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1946,7 +1946,7 @@ test("Tedy: Wikipedia dibaca dulu; situs yang gagal dibaca tidak menghabiskan ja
   try {
     const env = createEnv({ AI: { run: async () => ({ response: { issues: [] } }) } });
     const sources = [1, 2, 3, 4].map((i) => ({ title: `Situs ${i}`, url: `https://situs${i}.example.com/` })).concat([{ title: "Gojek — Wikipedia", url: "https://id.wikipedia.org/wiki/Gojek" }]);
-    await post(env, "/api/admin/companies", { id: "goto", name: "PT GoTo Gojek Tokopedia Tbk", category: "Teknologi", description: "Perusahaan teknologi Indonesia yang lahir dari Gojek, didirikan pada 2010 dan meluncurkan aplikasinya pada 2015.", story: "Gojek didirikan di Jakarta pada 2010 sebagai layanan ojek. ".repeat(6), ticker: "GOTO", sources, status: "published" });
+    await post(env, "/api/admin/companies", { id: "goto", name: "PT GoTo Gojek Tokopedia Tbk", category: "Teknologi", description: "Perusahaan teknologi Indonesia yang lahir dari Gojek, didirikan pada 2010 dan meluncurkan aplikasinya pada 2015.", story: "Gojek didirikan di Jakarta pada 2010 sebagai layanan ojek. ".repeat(6), ticker: "GOTO", year: "2010", sources, status: "published" });
     const r = await factCheck(env, "companies", "goto");
     assert.equal(r.sources_read, 1); assert.equal(r.verdict, "lolos", JSON.stringify(r));
     assert.ok(hits.findIndex((u) => u.includes("wikipedia")) < hits.findIndex((u) => u.includes("situs1")), "Wikipedia dibaca lebih dulu");
@@ -2366,4 +2366,14 @@ test("Naskah otomatis: tulis ulang bila terlalu pendek; sudut baru tidak memakai
   assert.equal(out.length, 1); assert.equal(out[0].company, "PT Baru Tbk", "PT Lama baru tayang 2 hari lalu, dilewati");
   assert.equal(out[0].short, undefined, "naskah pendek langsung ditulis ulang");
   assert.ok(n >= 4, "AI dipanggil lagi untuk tulis ulang");
+});
+
+test("Cek format profil: kolom diawali tanda baca dan tahun berdiri kosong tidak lolos terbit otomatis", async () => {
+  const { formatIssues } = await import("../src/factcheck.js");
+  const base = { name: "Salim Group", category: "Konglomerat", sources: JSON.stringify([{ url: "https://id.wikipedia.org/a" }, { url: "https://en.wikipedia.org/b" }]),
+    description: "Salim Group adalah salah satu konglomerat terbesar di Indonesia, didirikan pada tahun 1972 oleh Sudono Salim dan punya banyak anak usaha.", story: "x".repeat(320) };
+  const f = formatIssues("companies", { ...base, founder: ": Sudono Salim", headquarters: ": Indonesia", year: "" });
+  assert.ok(f.some((x) => /diawali tanda baca: founder, headquarters/.test(x)), f.join(" | "));
+  assert.ok(f.some((x) => /Tahun berdiri kosong/.test(x)));
+  assert.deepEqual(formatIssues("companies", { ...base, founder: "Sudono Salim", headquarters: "Indonesia", year: "1972" }), []);
 });

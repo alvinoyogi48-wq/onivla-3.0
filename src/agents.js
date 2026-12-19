@@ -66,6 +66,8 @@ export async function researchCompany(env, { name, urls, preread = [] }, cols) {
   const asked = legal(want), got = cleanName(legal(v.name), asked);
   v.name = /^PT\s|\bTbk$/.test(asked) || !got || !tokens(got).some((t) => tokens(asked).includes(t)) ? asked : got;
   v.parent = legal(v.parent);
+  // Kolom pendek kadang diawali sisa label (": Sudono Salim") → buang tanda baca di awal/akhir.
+  for (const k of ["founder", "country", "founded_city", "headquarters", "category"]) v[k] = String(v[k] || "").replace(/^[^\p{L}\p{N}]+/u, "").replace(/[\s:;,\-–—]+$/u, "").trim();
   if (v.description) v.description = v.description[0].toUpperCase() + v.description.slice(1);
   if (v.brands && v.products && v.brands.toLowerCase() === v.products.toLowerCase()) v.products = "";
   v.ticker = /^[A-Z]{4}$/.test(v.ticker.toUpperCase().replace(/\.JK$/, "")) ? v.ticker.toUpperCase().replace(/\.JK$/, "") : "";
@@ -74,6 +76,8 @@ export async function researchCompany(env, { name, urls, preread = [] }, cols) {
   v.sector = SECTORS.some((s) => s.slug === v.sector.toLowerCase()) ? v.sector.toLowerCase() : "";
   v.website = /^https:\/\//.test(v.website) ? v.website : "";
   v.year = /^\d{4}$/.test(v.year) ? v.year : "";
+  // Tahun kosong padahal ringkasan/kisah menyebut "didirikan pada (tanggal) YYYY" → pakai tahun itu (sudah dari sumber).
+  if (!v.year) { const m = `${v.description}\n${v.story}`.match(/didirikan(?:\s+pada)?(?:\s+(?:tahun|tanggal))?(?:\s+\d{1,2}\s+\p{L}+)?\s+(1[89]\d\d|20[0-2]\d)\b/iu); if (m) v.year = m[1]; }
   // Fakta kunci minimal 3: lengkapi dari kolom yang sudah diambil dari sumber (tanpa klaim baru).
   const facts = v.key_facts.split("\n").map((x) => x.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
   const has = (re) => facts.some((f) => re.test(f));
