@@ -34,9 +34,25 @@ const upper = (s) => String(s || "").toUpperCase().replace(/\bONI[V]LA\b/g, "Oni
 
 export const LIMIT = { judul: 26, sub: 70, penjelas: 160, caption: 700 };
 /** Batas panjang dan angka karangan: angka di teks kartu harus ada di bahan. */
+const STOP = new Set(("dan di ke dari yang untuk dengan ini itu kini jadi menjadi para sang pt tbk the of " +
+  "ganti nama dulu baru kisah sejak punya milik pemilik induk anak usaha perusahaan grup asal awal berawal sekarang lama").split(" ")); // kata netral
+const kata = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9\s-]/g, " ").split(/[\s-]+/).filter((w) => w.length > 2 && !STOP.has(w));
+/** Kata judul/subjudul kartu yang tidak ada di bahan (mis. "BERTUMBUH"): kartu tidak diposting otomatis sebelum dibetulkan. */
+export function foreignWords(item) {
+  const have = new Set(kata(item.material || ""));
+  // singkatan nama perusahaan (Bank Central Asia → BCA) dan kode saham boleh dipakai di judul
+  for (const n of [item.company, ...(String(item.material || "").match(/^Perusahaan: (.+)$/m) || []).slice(1)]) {
+    const w = String(n || "").replace(/^PT\.?\s+/i, "").replace(/\s+Tbk\.?$/i, "").split(/\s+/).filter(Boolean);
+    if (w.length > 1) have.add(w.map((x) => x[0]).join("").toLowerCase());
+  }
+  if (item.ticker) have.add(String(item.ticker).toLowerCase());
+  const stem = (w) => w.replace(/(nya|kan|an|i)$/, "");
+  const haveStem = new Set([...have].map(stem));
+  return [...new Set(kata(`${item.judul} ${item.sub}`))].filter((w) => !have.has(w) && !haveStem.has(stem(w)));
+}
 export function checkText(item) {
   const text = [item.judul, item.sub, item.penjelas, item.caption].join("\n");
-  return { unverified: unverifiedNumbers(text, item.material || ""), long: Object.entries(LIMIT).filter(([k, n]) => String(item[k] || "").length > n).map(([k]) => k) };
+  return { unverified: unverifiedNumbers(text, item.material || ""), long: Object.entries(LIMIT).filter(([k, n]) => String(item[k] || "").length > n).map(([k]) => k), asing: item.material ? foreignWords(item) : [] };
 }
 
 async function material(env, kind, ref) {
@@ -60,7 +76,8 @@ async function material(env, kind, ref) {
 
 const SYSTEM = `Kamu Admin sosmed OnivLa, situs kisah perusahaan Indonesia. Tulis teks KARTU BERITA untuk Halaman Facebook OnivLa
 HANYA dari BAHAN yang diberikan. Jangan menambah fakta, angka, tahun, atau nama yang tidak ada di bahan. Bahasa Indonesia baku yang ringkas.
-- judul: 2-4 kata, sangat singkat dan kuat (maks 26 huruf), tanpa titik. Contoh: "ADARO KINI ALAMTRI".
+- judul: 2-4 kata, sangat singkat dan kuat (maks 26 huruf), tanpa titik. Contoh: "ADARO KINI ALAMTRI". Pakai kata yang ADA di bahan
+  (nama, produk, fakta); jangan kata penilaian yang tidak ada di bahan seperti "bertumbuh", "sukses", "hebat", "melesat".
 - sub: satu kalimat pendek yang menjelaskan judul (maks 70 huruf), tanpa titik di akhir.
 - penjelas: 1-2 kalimat fakta pendukung (maks 160 huruf).
 - caption: 2-3 kalimat untuk teks postingan Facebook (maks 600 huruf), boleh satu pertanyaan ajakan diskusi di akhir. Tanpa tagar.
@@ -126,7 +143,7 @@ export function nextAuto(all, settings, now = Date.now()) {
   if (!settings.auto) return { item: null, reason: "posting otomatis dimatikan" };
   const last = all.filter((x) => x.state === "terposting" && x.posted_at).map((x) => Date.parse(x.posted_at)).sort((a, b) => b - a)[0];
   if (last && now - last < GAP_MS) return { item: null, reason: "sudah ada posting dalam 20 jam terakhir" };
-  const ok = all.filter((x) => x.state === "antre" && !x.hold && !(x.unverified || []).length && !(x.long || []).length && x.judul && x.sub && x.caption
+  const ok = all.filter((x) => x.state === "antre" && !x.hold && !(x.unverified || []).length && !(x.long || []).length && !(x.asing || []).length && x.judul && x.sub && x.caption
     && now >= Date.parse(x.ready_at || new Date(Date.parse(x.at) + REVIEW_MS).toISOString()));
   return ok.length ? { item: ok[ok.length - 1] } : { item: null, reason: "tidak ada kartu yang lolos masa tinjau 24 jam dan cek angka" };
 }
@@ -155,7 +172,7 @@ export async function kartuAuto(request, env, path, now = Date.now()) {
   } catch (e) { return new Response(JSON.stringify({ ok: false, error: String(e && e.message || e).slice(0, 300) }), { status: (e && e.status) || 500, headers: { "content-type": "application/json; charset=utf-8" } }); }
 }
 
-const PUBLIC_FIELDS = ["id", "kind", "ref", "at", "state", "company", "ticker", "category", "tema", "judul", "sub", "penjelas", "caption", "sumber", "unverified", "long", "post_id", "posted_at", "error", "ai_error", "ready_at", "hold", "by"];
+const PUBLIC_FIELDS = ["id", "kind", "ref", "at", "state", "company", "ticker", "category", "tema", "judul", "sub", "penjelas", "caption", "sumber", "unverified", "long", "post_id", "posted_at", "error", "ai_error", "ready_at", "hold", "by", "asing"];
 const view = (x) => Object.fromEntries(PUBLIC_FIELDS.filter((k) => x[k] !== undefined).map((k) => [k, x[k]]));
 
 /** /api/admin/facebook/kartu — GET daftar; POST {buat:{kind,ref}} | {id, action: simpan|buang|posting, ...}. */

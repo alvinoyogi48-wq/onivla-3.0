@@ -805,7 +805,7 @@
     const it = { ...x }, done = x.state === "terposting", st = x.state === "antre" && x.hold ? "ditahan" : x.state;
     const draw = () => K && K.draw(cv, it).catch((e) => console.warn(e));
     const field = (k, label, rows) => { const el = h(rows > 1 ? "textarea" : "input", { rows: rows > 1 ? rows : null, disabled: done }); el.value = it[k] || ""; el.oninput = () => { it[k] = el.value; draw(); }; return h("label", { class: "kartu-f" }, h("span", { class: "small muted", text: label }), el); };
-    const warn = [x.unverified && x.unverified.length ? `Angka belum terverifikasi: ${x.unverified.join(", ")}` : "", x.long && x.long.length ? `Terlalu panjang: ${x.long.join(", ")}` : "", x.error ? `Galat terakhir: ${x.error}` : ""].filter(Boolean);
+    const warn = [x.unverified && x.unverified.length ? `Angka belum terverifikasi: ${x.unverified.join(", ")}` : "", x.long && x.long.length ? `Terlalu panjang: ${x.long.join(", ")}` : "", x.asing && x.asing.length ? `Kata judul tidak ada di bahan: ${x.asing.join(", ")}` : "", x.error ? `Galat terakhir: ${x.error}` : ""].filter(Boolean);
     const send = (action, okMsg) => async (e) => {
       const btn = e.target; btn.disabled = true;
       try {

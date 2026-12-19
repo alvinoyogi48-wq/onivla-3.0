@@ -389,7 +389,7 @@ export async function autoScripts(env, { max, now = Date.now(), force = false } 
   }
   if (picks.length < limit) {
     const cos = (await env.DB.prepare("SELECT id, name, sources FROM companies WHERE status='published'").all()).results || [];
-    const vids = (await env.DB.prepare("SELECT title, company FROM videos").all()).results || [];
+    const vids = (await env.DB.prepare("SELECT title, company, published_at FROM videos").all()).results || [];
     const snap = (await readJson(env, SNAP_KEY, { items: {} })).items || {};
     const reads = (c) => { const t = wikiTitle(c.sources).replace(/_/g, " "); const v = snap[t] || Object.entries(snap).find(([k]) => { const kt = tokens(k.replace(/\s*\([^)]*\)\s*$/, "")); const ct = tokens(c.name); return kt.length && kt.every((w) => ct.includes(w)); })?.[1]; return v ? v.d30 : 0; };
     const free = cos.filter((c) => !done.has(c.id) && !vids.some((v) => low(v.company) === low(c.name) || (tokens(c.name).length && tokens(c.name).every((w) => tokens(v.title).includes(w)))))
@@ -401,7 +401,10 @@ export async function autoScripts(env, { max, now = Date.now(), force = false } 
     // Semua profil terbit sudah punya video → sudut cerita baru untuk perusahaan yang paling populer (tiap sudut sekali per perusahaan).
     if (picks.length < limit) {
       const usedAngle = new Set(scripts.filter((x) => x.angle).map((x) => `${x.company_id}|${x.angle}`)), taken = new Set([...picks.map((p) => p.company), ...scripts.filter((x) => (x.words || 0) >= MIN_SCRIPT_WORDS && x.video?.state !== "terunggah").map((x) => x.company_id)]); // yang naskahnya belum jadi video ditunggu dulu
-      const pool = cos.map((c) => ({ c, r: reads(c) })).sort((a, b) => b.r - a.r);
+      // Perusahaan yang videonya tayang 7 hari terakhir tidak diulang dulu (penonton jenuh melihat perusahaan yang sama).
+      const week = now - 7 * 86400e3, recentVid = (c) => vids.some((v) => low(v.company) === low(c.name) && Date.parse(v.published_at || "") >= week - 86400e3)
+        || scripts.some((x) => x.company_id === c.id && x.video?.state === "terunggah" && Date.parse(x.video.at || x.at || "") >= week);
+      const pool = cos.filter((c) => !recentVid(c)).map((c) => ({ c, r: reads(c) })).sort((a, b) => b.r - a.r);
       for (const angle of SCRIPT_ANGLES) for (const { c } of pool) {
         if (picks.length >= limit) break;
         if (taken.has(c.id) || usedAngle.has(`${c.id}|${angle}`)) continue;
@@ -411,14 +414,19 @@ export async function autoScripts(env, { max, now = Date.now(), force = false } 
   }
   const out = [];
   for (const p of picks) {
-    try { const d = await writeScript(env, p); out.push({ id: d.id, company: p.name, title: d.title, why: p.why }); }
+    try {
+      let d = await writeScript(env, p);
+      // Naskah terlalu pendek tidak dijadikan video: langsung tulis ulang sekali (sudut lain bila ada), jangan tunggu besok.
+      if (d.short) { const again = await writeScript(env, { ...p, angle: p.angle ? (SCRIPT_ANGLES.find((a) => a !== p.angle) || p.angle) : p.angle }).catch(() => null); if (again && !again.short) d = again; }
+      out.push({ id: d.id, company: p.name, title: d.title, why: p.why, ...(d.short ? { short: true } : {}) });
+    }
     catch (e) { out.push({ company: p.name, error: String(e && e.message || e).slice(0, 160) }); }
   }
   // Audio narasi ElevenLabs untuk naskah baru (bila kunci API dipasang dan suara dipilih).
   const audio = await autoAudio(env, out.filter((x) => x.id).map((x) => x.id), { now });
   for (const a of audio) { const o = out.find((x) => x.id === a.id); if (o) o.audio = a.error ? { error: a.error } : { chars: a.chars }; }
   await writeJson(env, SETTINGS_KEY, { ...(await readSettings(env)), last_scripts: { at: new Date(now).toISOString(), items: out } });
-  if (!picks.length) await logActivity(env, "penulis", "Tidak ada naskah baru: semua profil terbit sudah punya video atau naskah. Terbitkan profil dari Periset agar bisa ditulis.");
+  if (!picks.length) await logActivity(env, "penulis", "Tidak ada naskah baru: semua profil terbit sudah punya video atau naskah, atau videonya baru tayang 7 hari terakhir. Terbitkan profil dari Periset agar bisa ditulis.");
   else if (out.some((x) => x.error)) await logActivity(env, "penulis", `Naskah gagal: ${out.filter((x) => x.error).map((x) => `${x.company} (${x.error})`).join("; ")}.`);
   return out;
 }

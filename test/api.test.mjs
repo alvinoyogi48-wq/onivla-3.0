@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.31"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.32"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1406,7 +1406,7 @@ test("Bagong otomatis: naskah tiap hari 08.17 WIB (ide berprofil dulu, lalu prof
     globalThis.fetch = async (u) => { if (String(u).startsWith("https://api.callmebot.com/")) { sent.push(new URL(String(u))); return new Response("Message queued"); } return f0(u); };
     for (const [id, name] of [["astra", "PT Astra International Tbk"], ["alfa", "PT Sumber Alfaria Trijaya Tbk"], ["bca", "PT Bank Central Asia Tbk"], ["jcc", "Jardine Cycle & Carriage Limited"]])
       await post(env, "/api/admin/companies", { id, name, category: "X", description: "d", sources: SRC, status: "published" });
-    await post(env, "/api/admin/videos", { id: "astra-v", title: "ASTRA — dari satu langkah", company: "PT Astra International Tbk", url: "https://www.youtube.com/watch?v=AAAAAAAAAAA", status: "published" });
+    await post(env, "/api/admin/videos", { id: "astra-v", title: "ASTRA — dari satu langkah", company: "PT Astra International Tbk", url: "https://www.youtube.com/watch?v=AAAAAAAAAAA", status: "published", published_at: "2026-11-01" });
     const items = { "Sumber Alfaria Trijaya": { d7: 500, d30: 3000, base: 400, at: "2026-12-20" }, "Jardine Cycle & Carriage": { d7: 50, d30: 900, base: 40, at: "2026-12-20" }, "Astra International": { d7: 900, d30: 9000, base: 900, at: "2026-12-20" } };
     for (let i = 0; i < 30; i++) items[`Kecil ${i}`] = { d7: 1, d30: 5, base: 1, at: "2026-12-20" };
     await env.MEDIA.put("_system/wiki-listed.json", JSON.stringify({ category: "K", items }));
@@ -2336,4 +2336,33 @@ test("Thumbnail: pita KISAH memakai nama utuh, tidak terpotong di kata pertama",
     assert.equal(run("Astra, Grup Usaha Otomotif Terbesar", "PT Astra International Tbk"), "KISAH ASTRA");
     assert.equal(run("Dari 20 Pengemudi Jadi Raksasa", "PT GoTo Gojek Tokopedia Tbk"), "KISAH GOTO GOJEK TOKOPEDIA");
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("Kartu: kata judul yang tidak ada di bahan ditandai dan tidak diposting otomatis", async () => {
+  const { foreignWords, nextAuto } = await import("../src/kartu.js");
+  const mat = "Perusahaan: PT Aneka Tambang Tbk\nKode saham: ANTM\nRingkasan: perusahaan pertambangan yang memproduksi emas dan nikel. Produsen nikel terbesar di Indonesia.";
+  assert.deepEqual(foreignWords({ material: mat, judul: "ANTM BERTUMBUH", sub: "PERUSAHAAN PERTAMBANGAN" }), ["bertumbuh"]);
+  assert.deepEqual(foreignWords({ material: mat, judul: "ANTM PRODUSEN NIKEL", sub: "TERBESAR DI INDONESIA" }), []);
+  assert.deepEqual(foreignWords({ material: "PT Adaro Energy kini Alamtri, produsen batu bara terbesar kedua", judul: "ADARO KINI ALAMTRI", sub: "PRODUSEN BATU BARA TERBESAR KEDUA GANTI NAMA" }), [], "kata netral boleh");
+  const t0 = Date.parse("2026-12-17T06:17:00Z"), c = { id: "a", state: "antre", at: new Date(t0).toISOString(), ready_at: new Date(t0 + 864e5).toISOString(), judul: "J", sub: "S", caption: "C", unverified: [], long: [], asing: ["bertumbuh"] };
+  assert.equal(nextAuto([c], { auto: true }, t0 + 2 * 864e5).item, null);
+  assert.equal(nextAuto([{ ...c, asing: [] }], { auto: true }, t0 + 2 * 864e5).item.id, "a");
+});
+
+test("Naskah otomatis: tulis ulang bila terlalu pendek; sudut baru tidak memakai perusahaan yang videonya tayang 7 hari terakhir", async () => {
+  const { autoScripts } = await import("../src/planner.js");
+  const { SCRIPTS_KEY } = await import("../src/kantor.js");
+  let n = 0;
+  const long = { title: "Kisah Panjang", hook: "Tahu nggak?", points: Array.from({ length: 4 }, () => "Perusahaan ini berdiri di Jakarta dan tumbuh menjadi grup usaha besar dengan banyak anak perusahaan yang dikenal luas oleh masyarakat Indonesia dari kota besar sampai desa di seluruh nusantara."), closing: "Tonton kisah lainnya di OnivLa!", onscreen: ["A"], caption: "c" };
+  const short = { ...long, points: ["Pendek.", "Singkat."], closing: "Ya." };
+  const AI = { run: async () => { n++; return { response: n <= 3 ? short : long }; } }; // writeScript sudah mencoba 3x; panggilan ke-4 = tulis ulang dari autoScripts
+  const env = createEnv({ AI });
+  for (const [id, name] of [["lama", "PT Lama Tbk"], ["baru", "PT Baru Tbk"]]) await post(env, "/api/admin/companies", { id, name, category: "Bank", description: "Bank swasta.", sources: SRC, status: "published" });
+  const now = Date.parse("2026-12-19T01:17:00Z");
+  await env.DB.prepare("INSERT INTO videos (id,title,company,url,status,published_at) VALUES ('v1','Kisah Lama','PT Lama Tbk','https://youtu.be/a','published','2026-12-17'),('v2','Kisah Baru','PT Baru Tbk','https://youtu.be/b','published','2026-12-01')").run();
+  await env.MEDIA.put(SCRIPTS_KEY, JSON.stringify([{ id: "n-0", company_id: "baru", words: 200, at: "2026-12-01T00:00:00Z", video: { state: "terunggah", at: "2026-12-01T00:00:00Z" } }]));
+  const out = await autoScripts(env, { now, max: 1, force: true });
+  assert.equal(out.length, 1); assert.equal(out[0].company, "PT Baru Tbk", "PT Lama baru tayang 2 hari lalu, dilewati");
+  assert.equal(out[0].short, undefined, "naskah pendek langsung ditulis ulang");
+  assert.ok(n >= 4, "AI dipanggil lagi untuk tulis ulang");
 });
