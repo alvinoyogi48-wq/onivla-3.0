@@ -2335,6 +2335,7 @@ test("Thumbnail: pita KISAH memakai nama utuh, tidak terpotong di kata pertama",
     assert.equal(run("Indofood Sukses Makmur, Raja Makanan Indonesia", "PT Indofood Sukses Makmur Tbk"), "KISAH INDOFOOD SUKSES MAKMUR");
     assert.equal(run("Astra, Grup Usaha Otomotif Terbesar", "PT Astra International Tbk"), "KISAH ASTRA");
     assert.equal(run("Dari 20 Pengemudi Jadi Raksasa", "PT GoTo Gojek Tokopedia Tbk"), "KISAH GOTO GOJEK TOKOPEDIA");
+    assert.equal(run("Salim Group, Salah Satu Konglomerat Terbesar", "Salim Group"), "KISAH SALIM GROUP");
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

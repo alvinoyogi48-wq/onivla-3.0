@@ -18,7 +18,7 @@ im.paste(frame.resize((fw, fh), Image.LANCZOS), ((W - fw) // 2, H - fh))
 def plain_name(n):
     n = re.sub(r'^(PT|CV)\.?\s+', '', n or '', flags=re.I)
     n = re.sub(r'\s*\(Persero\)', '', n, flags=re.I)
-    return re.sub(r'\s+(Tbk|Persero|Limited|Ltd|Inc|Group)\.?$', '', n, flags=re.I).strip()
+    return re.sub(r'\s+(Tbk|Persero|Limited|Ltd|Inc)\.?$', '', n, flags=re.I).strip()
 
 def short_name(n, title=''):
     """Nama untuk pita "KISAH ...": utuh, tidak dipotong di tengah. Bila judul diawali sebagian nama perusahaan
