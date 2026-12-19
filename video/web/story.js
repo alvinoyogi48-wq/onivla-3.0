@@ -11,12 +11,12 @@ export const TEMA = JOB.tema || 'pangan';
 const MAKAN = TEMA === 'pangan'; // penutup makan mi di teras hanya untuk perusahaan pangan; lainnya di jalan depan papan nama
 const LIGHT_OF = { hook: 'day', sejarah: 'retro', produk: 'day', tambang: 'day', layanan: 'day', ekspor: 'day', bursa: 'day', info: 'day', nama: 'day', peta: 'day', peringkat: 'day', usaha: 'day', penutup: 'golden' };
 export const SHOTS = JOB.segs.map((s, i) => ({ id: s.kind + i, kind: s.kind, i, a: s.a, b: s.b, text: s.text || '', countries: s.countries || [], grow: !!s.grow, board: !!s.board, keys: s.keys || null, reveal: s.reveal || null,
-  names: s.names || [], map: s.map || null, ranks: s.ranks || null, items: s.items || [], sub: s.sub || '', founded: !!s.founded, ev: s.ev || [], light: LIGHT_OF[s.kind] || 'day' }));
-// pola pembuka (0: dorong ke papan nama, 1: turun dari udara, 2: mulai dekat Alvino lalu mundur) dipilih dari id naskah
-// agar tiap video tidak dibuka dengan gerak kamera yang sama. job.pola (0-2) bisa memaksa pola tertentu.
+  names: s.names || [], map: s.map || null, ranks: s.ranks || null, items: s.items || [], head: s.head || '', v: s.v || 0, sub: s.sub || '', founded: !!s.founded, ev: s.ev || [], light: LIGHT_OF[s.kind] || 'day' }));
+// pola pembuka (0: dorong ke papan nama, 1: turun dari udara, 2: mulai dekat Alvino lalu mundur, 3: berjalan di jalan setinggi mata menuju papan)
+// bergiliran dari server (job.pola 0-3) agar dua video berurutan tidak dibuka dengan gerak kamera yang sama; job lama: dari id naskah.
 const hashId = (t) => { let h = 7; for (const ch of String(t || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
 // tema selain pangan tidak memakai pola 0 (gerak kamera video pangan lama), agar pembukanya jelas berbeda
-export const POLA = Number.isInteger(JOB.pola) ? JOB.pola % 3 : MAKAN ? hashId(JOB.id) % 3 : 1 + hashId(JOB.id) % 2;
+export const POLA = Number.isInteger(JOB.pola) ? JOB.pola % 4 : MAKAN ? hashId(JOB.id) % 3 : 1 + hashId(JOB.id) % 2;
 export const shotAt = (f) => SHOTS.find((s) => f >= s.a && f <= s.b) || SHOTS[f < 0 ? 0 : SHOTS.length - 1];
 // zona H (kota): papan nama kedua untuk pergantian nama, papan peta, panggung peringkat. Sejarah perusahaan tambang ikut di H
 // (kantor tambang di zona A tidak cocok untuk cerita pendirian di kota).
@@ -54,6 +54,8 @@ const camKeys = (S) => {
     case 'hook':
       if (POLA === 1) return [K(S, 0, [ZA + 6, 30, 46], [ZA, 3, -6], 50), K(S, 0.55, [ZA + 3, 9, 26], [ZA, 4.5, -2], 46, 'smooth', { path: [[ZA + 5, 18, 36]] }),
         K(S, 1, [ZA + 0.6, 3.4, 15], [ZA, 4.6, SZ], 44, 'smooth')];
+      if (POLA === 3) return [K(S, 0, [ZA - 3.2, 1.3, 40], [ZA - 0.5, 2.2, 0], 40), K(S, 0.5, [ZA - 1.6, 2.0, 25], [ZA, 3.8, SZ], 42, 'smooth'), // berjalan di jalan setinggi mata menuju papan
+        K(S, 1, [ZA + 0.6, 3.4, 15], [ZA, 4.6, SZ], 44, 'smooth')];
       if (POLA === 2) return [K(S, 0, [ZA - 0.1, 1.7, 7.6], [ZA - 0.4, 1.55, 4.2], 40), K(S, 0.45, [ZA + 0.3, 2.0, 9.2], [ZA - 0.3, 1.7, 4.2], 42, 'smooth'),
         K(S, 1, [ZA + 2.4, 5.2, 24], [ZA, 4.8, SZ], 46, 'smooth', { path: [[ZA + 1.6, 3.0, 15]] })];
       return [K(S, 0, [ZA + 3.5, 8, 34], [ZA, 4.5, 0], 48), K(S, 1, [ZA + 0.6, 3.2, 15], [ZA, 4.6, SZ], 44, 'smooth', { path: [[ZA + 2.5, 5, 24]] })];
@@ -66,7 +68,9 @@ const camKeys = (S) => {
       return [K(S, 0, [ZH - 10.5, 7, 15], [bx + 1, 5.0, bz], 46), K(S, 0.3, [bx + 5.38, 4.9, bz + 17.39], [bx, 5.4, bz], 42, 'smooth'), K(S, 1, [bx + 5.03, 4.8, bz + 16.24], [bx, 5.4, bz], 41, 'smooth')]; }
     case 'peringkat': { const tx = ZH + RANKB.x - 0.8, tz = RANKB.z + 2;
       return [K(S, 0, [ZH + 10, 6.5, 16], [tx, 5.2, tz], 46), K(S, 0.3, [ZH + 11.93, 4.8, 11.7], [tx, 5.6, tz], 42, 'smooth'), K(S, 1, [ZH + 12.22, 4.6, 10.75], [tx, 5.6, tz], 41, 'smooth')]; }
-    case 'usaha': return [K(S, 0, [ZD - 2.5, 3.2, 22], [ZD, 5.2, -3], 46), K(S, 0.25, [ZD - 0.4, 4.6, 15.5], [ZD, SCREEN.y, SCREEN.z], 41, 'smooth'), K(S, 1, [ZD - 0.3, 4.7, 15], [ZD, SCREEN.y, SCREEN.z], 41)];
+    case 'usaha': return S.v % 2 === 1 // layar usaha berturut-turut: sudut kamera bergantian supaya tidak monoton
+      ? [K(S, 0, [ZD + 4.2, 4.9, 12.5], [ZD, SCREEN.y, SCREEN.z], 38), K(S, 0.3, [ZD + 0.8, 4.7, 14.6], [ZD, SCREEN.y, SCREEN.z], 40, 'smooth'), K(S, 1, [ZD + 0.4, 4.8, 15.4], [ZD, SCREEN.y, SCREEN.z], 41)]
+      : [K(S, 0, [ZD - 2.5, 3.2, 22], [ZD, 5.2, -3], 46), K(S, 0.25, [ZD - 0.4, 4.6, 15.5], [ZD, SCREEN.y, SCREEN.z], 41, 'smooth'), K(S, 1, [ZD - 0.3, 4.7, 15], [ZD, SCREEN.y, SCREEN.z], 41)];
     case 'produk': return [K(S, 0, [ZB + 0.6, 2.0, 11], [ZB, 1.9, 0], 44), K(S, 0.25, [ZB + 0.2, 2.0, 7.5], [ZB, 2.0, -1.6], 40),
       K(S, 0.33, [ZB - 2.2, 2.0, 2.2], [ZB - 2.2, 1.95, -1.6], 38, 'smooth', { path: [[ZB - 1.4, 2.5, 4.8]] }), K(S, 0.43, [ZB - 2.0, 2.0, 2.15], [ZB - 2.0, 1.95, -1.6], 37.5),
       K(S, 0.5, [ZB, 2.0, 2.2], [ZB, 1.95, -1.6], 38, 'easeOut'), K(S, 0.6, [ZB + 0.15, 2.0, 2.15], [ZB + 0.15, 1.95, -1.6], 37.5),
@@ -160,7 +164,7 @@ export const worldAt = (f) => {
     sign2: sign2At(S, f, glow),
     map: S.kind === 'peta' && S.map ? { ...S.map, n: evN } : null,
     rank: S.kind === 'peringkat' && S.ranks ? { ...S.ranks, n: evN } : null,
-    screen: S.kind === 'usaha' ? { mode: 'usaha', items: S.items, shown: evN } : { mode: S.kind === 'bursa' ? 'ticker' : 'text', text: S.kind === 'info' ? S.text : (SHOTS.find((x) => x.kind === 'info') || {}).text || '', lit, tick: Math.floor(f / 2) },
+    screen: S.kind === 'usaha' ? { mode: 'usaha', items: S.items, head: S.head, shown: evN } : { mode: S.kind === 'bursa' ? 'ticker' : 'text', text: S.kind === 'info' ? S.text : (SHOTS.find((x) => x.kind === 'info') || {}).text || '', lit, tick: Math.floor(f / 2) },
     board: S.board ? { text: S.text, n: khasBeats(S).filter((x) => f >= x).length >= revealU(S).length ? 1e9 : khasBeats(S).filter((x) => f >= x).length }
       : { text: (SHOTS.find((x) => x.board) || {}).text || '' }, // papan teks di lokasi khas, kata muncul satu per satu
     ship: ek && f > ek.a ? q(Math.max(0, f - ek.a - 20) * 0.045, 2) : 0,

@@ -137,7 +137,7 @@ Tulis dalam Bahasa Indonesia yang santai tapi jelas, untuk dibacakan narator.
 ATURAN WAJIB:
 1. Gunakan HANYA fakta di SUMBER. Jangan mengarang angka, tahun, nama orang, atau klaim. Bukan saran investasi.
 2. Total narasi (hook + points + closing) 120-170 kata. Naskah di bawah 100 kata DITOLAK.
-3. hook: 1 kalimat pembuka (3 detik pertama) yang memancing rasa ingin tahu: fakta paling mengejutkan dari SUMBER atau pertanyaan. JANGAN membuka dengan definisi seperti "X adalah salah satu perusahaan ...".
+3. hook: 1 kalimat pembuka (3 detik pertama) yang memancing rasa ingin tahu: fakta paling mengejutkan dari SUMBER atau pertanyaan. JANGAN membuka dengan definisi seperti "X adalah salah satu perusahaan ...", dan JANGAN memakai pola "Apa yang membuat X menjadi ...?". Pilih salah satu gaya dan ganti-ganti: merek yang dikenal penonton ("Kamu pasti pernah belanja di ..."), angka atau tahun mengejutkan, tokoh pendirinya, kejadian dramatis, atau "Tahu nggak, ...".
 4. points: 3-4 poin cerita. SETIAP poin berupa 2 kalimat lengkap untuk dibacakan (25-40 kata), bukan judul singkat atau potongan kata.
 5. Tiap kalimat harus berisi fakta. Jangan menulis kalimat pengisi atau sebab-akibat karangan seperti "yang memungkinkan perusahaan mengembangkan bisnisnya" atau "sehingga dapat dinikmati masyarakat di seluruh dunia".
 6. Bedakan negara dan kawasan: Asia, Eropa, Afrika, Timur Tengah adalah kawasan, bukan negara.
@@ -145,6 +145,7 @@ ATURAN WAJIB:
 8. onscreen: 3-5 teks layar pendek (maks. 5 kata), satu per poin. Jangan menyarankan logo atau tulisan OnivLa di dalam video.
 9. title: judul video maks. 70 huruf. caption: 1-2 kalimat untuk TikTok tanpa hashtag.
 10. Semua teks dalam Bahasa Indonesia, termasuk judul. Jangan memakai kata bahasa Inggris seperti "Why", "Secret", atau "Facts".
+11. Variasikan subjek kalimat: sebut nama perusahaan, nama pendek/mereknya, atau nama orangnya. Frasa "perusahaan ini" paling banyak SATU kali di seluruh naskah, dan jangan memulai dua poin dengan kata yang sama.
 Jawab HANYA JSON.`;
 const ENGLISH = /\b(why|how|what|secret|secrets|facts?|story|the|success|journey)\b/i;
 export const MIN_SCRIPT_WORDS = 100;
@@ -155,6 +156,11 @@ export function scriptIssues(s) {
   if (/\badalah\s+(salah\s+satu|sebuah|perusahaan)\b/i.test(hook)) out.push("Hook masih berupa definisi (\"... adalah salah satu ...\"); buka dengan fakta paling menarik atau pertanyaan.");
   const filler = body.match(/yang memungkinkan (perusahaan|mereka)[^.]*|sehingga (produknya )?dapat dinikmati[^.]*/i);
   if (filler) out.push(`Kalimat pengisi tanpa fakta: "${filler[0].trim()}"; hapus atau ganti dengan fakta dari SUMBER.`);
+  if (/^\s*apa yang membuat\b/i.test(hook)) out.push("Hook memakai pola \"Apa yang membuat ...\" yang sudah terlalu sering; buka dengan merek, angka, tokoh, atau kejadian dari SUMBER.");
+  const pi = (body.match(/\bperusahaan ini\b/gi) || []).length;
+  if (pi > 2) out.push(`Frasa "perusahaan ini" dipakai ${pi} kali; ganti dengan nama perusahaan, nama pendeknya, merek, atau nama orangnya supaya tidak monoton.`);
+  const starts = (s.points || []).map((p) => String(p).split(/\s+/).slice(0, 2).join(" ").toLowerCase());
+  if (starts.length > 2 && new Set(starts).size <= starts.length - 2) out.push("Terlalu banyak poin dibuka dengan kata yang sama; variasikan awal kalimat.");
   const reg = body.match(new RegExp(`negara[^.]{0,60}?\\b(${REGIONS})\\b`, "i"));
   if (reg) out.push(`${reg[1]} adalah kawasan, bukan negara; tulis "negara dan kawasan" atau sebut negaranya.`);
   return out;
@@ -207,7 +213,8 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
   const shape = (j) => ({ title: cleanText(String(j.title || ""), 90) || `Kisah ${c.name}`, hook: cleanText(String(j.hook || ""), 300), points: list(j.points, 4, 500),
     closing: cleanText(String(j.closing || ""), 300), onscreen: list(j.onscreen, 5, 60), caption: cleanText(String(j.caption || ""), 300) });
   const count = (x) => [x.hook, ...x.points, x.closing].join(" ").split(/\s+/).filter(Boolean).length;
-  const ask = `${ang ? `Sudut cerita yang diminta: ${ang}\n\n` : ""}SUMBER:\n${material}`;
+  const recent = (await readJson(env, SCRIPTS_KEY, [])).slice(-5).map((x) => x.hook).filter(Boolean);
+  const ask = `${ang ? `Sudut cerita yang diminta: ${ang}\n\n` : ""}${recent.length ? `Pembuka video sebelumnya (JANGAN mirip pola kalimatnya):\n${recent.map((h) => `- ${h}`).join("\n")}\n\n` : ""}SUMBER:\n${material}`;
   let s = shape(await askJson(env, SCRIPT_SYSTEM, ask, { max: 1400, temperature: 0.5, schema: SCHEMA_SCRIPT }));
   const bad = (x) => (count(x) < MIN_SCRIPT_WORDS ? 10 : 0) + (ENGLISH.test(x.title) ? 5 : 0) + scriptIssues(x).length;
   for (let tries = 0; tries < 2 && bad(s) > 0; tries++) {

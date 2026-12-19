@@ -72,9 +72,9 @@ export function ranksIn(t) {
 
 /** Bidang usaha yang disebut: "mencakup A, B, C, hingga D". */
 export function itemsIn(t) {
-  const m = t.match(/\b(?:mencakup|meliputi|bergerak di(?:\s+bidang)?|terdiri (?:dari|atas)|antara lain)\s+([^.]+)/i);
+  const m = t.match(/\b(?:mencakup|meliputi|bergerak di(?:\s+bidang)?|terdiri (?:dari|atas)|antara lain|termasuk|seperti|produksi|memproduksi)\s+([^.]+)/i);
   if (!m) return [];
-  return m[1].split(/\s*,\s*|\s+dan\s+|\s+hingga\s+|\s+serta\s+/i).map((x) => clean(x).replace(/^(juga|pula|hingga|dan|serta|sampai)\s+/i, '')).filter((x) => x.length >= 3)
+  return m[1].replace(/\s+(?:untuk|yang|sejak|pada|di)\s.*$/i, '').split(/\s*,\s*|\s+dan\s+|\s+hingga\s+|\s+serta\s+/i).map((x) => clean(x).replace(/^(juga|pula|hingga|dan|serta|sampai)\s+/i, '')).filter((x) => x.length >= 3)
     .map((x) => x.split(' ').slice(0, 3).join(' ').toUpperCase()).filter((x, i, a) => a.indexOf(x) === i).slice(0, 6);
 }
 
@@ -85,7 +85,8 @@ const has = {
   bursa: (t, c) => c.ticker && /saham|bursa|\bBEI\b|\bIDX\b|melantai|go public|\bIPO\b|tercatat/i.test(t),
   usaha: (t) => itemsIn(t).length >= 2,
   produksi: (t) => /\b(memproduksi|produksi|menghasilkan|kapasitas)\b|\b(juta|ribu)\s+ton\b/i.test(t),
-  ekspor: (t) => /ekspor|mancanegara|internasional|seluruh dunia|luar negeri/i.test(t.replace(/\bForbes\s+Global\s+2000\b|\bGlobal\s+2000\b/gi, '')),
+  ekspor: (t) => /ekspor|mancanegara|internasional|seluruh dunia|luar negeri/i.test(t.replace(/\bForbes\s+Global\s+2000\b|\bGlobal\s+2000\b/gi, ''))
+    || (/\b(proyek|pabrik|kantor|cabang|beroperasi|pasar|anak usaha|perkebunan)\b/i.test(t) && COUNTRIES.some((x) => x !== 'Asia' && new RegExp(`\\b${x}\\b`).test(t))), // usaha di negara lain
   sejarah: (t) => /didirikan|berdiri|sejarah|awal mula|bermula|berawal|\b(18|19|20)\d\d(-an)?\b/i.test(t),
   tambang: (t) => /\b(tambang|tambangnya|pertambangan|menambang|batu ?bara|nikel|emas|bijih|mineral|energi|pembangkit|listrik|alat berat|cadangan)\b/i.test(t),
   bank: (t) => /\b(bank|perbankan|nasabah|tabungan|kredit|pinjaman|transaksi|ATM|cabang|rekening|layanan|simpanan|dana)\b/i.test(t),
@@ -98,7 +99,7 @@ export function kindOf(t, tema, c = {}, first = false) {
   const names = namesIn(t, c.name);
   if (has.nama(t, names)) return 'nama';
   if (has.peta(t)) return 'peta';
-  if (has.produksi(t)) return tema === 'tambang' ? 'tambang' : first ? 'hook' : 'info'; // 'produksi' bukan rak produk
+  if (has.produksi(t)) return tema === 'tambang' ? 'tambang' : first ? 'hook' : has.usaha(t) ? 'usaha' : 'info'; // 'produksi' bukan rak produk; daftar produk → layar usaha
   if (has.peringkat(t)) return 'peringkat';
   if (has.bursa(t, c)) return 'bursa';
   if (has.usaha(t)) return 'usaha';
@@ -131,14 +132,17 @@ export function planSegments(job, words, frames) {
   units.forEach((u, n) => {
     const kind = u.para === last ? 'penutup' : kindOf(u.t, tema, c, n === 0);
     const prev = segs[segs.length - 1];
-    if (prev && prev.kind === kind && kind !== 'hook') { prev.line += ' ' + u.t; prev.words.push(...u.words); prev.paras.add(u.para); return; }
+    // kalimat sejenis digabung hanya bila gabungannya pendek (≤ 9 detik) dan adegannya tidak membawa data sendiri;
+    // adegan panjang yang sama terus terasa monoton.
+    const span = prev && prev.words.length && u.words.length ? (u.words[u.words.length - 1].e ?? u.words[u.words.length - 1].s) - prev.words[0].s : 0;
+    if (prev && prev.kind === kind && !['hook', 'usaha', 'ekspor', 'nama', 'peta', 'peringkat'].includes(kind) && span <= 9) { prev.line += ' ' + u.t; prev.words.push(...u.words); prev.paras.add(u.para); return; }
     segs.push({ kind, line: u.t, words: [...u.words], paras: new Set([u.para]) });
   });
   // 3) waktu, teks layar, data adegan
   segs.forEach((s, i) => { s.a = i === 0 ? 0 : Math.max(0, Math.round((s.words[0]?.s ?? 0) * 30) - 3); });
   segs.forEach((s, i) => { s.b = i < segs.length - 1 ? segs[i + 1].a - 1 : frames - 1; });
   const shown = new Set();
-  return segs.filter((s) => s.b > s.a).map((s) => {
+  const planned = segs.filter((s) => s.b > s.a).map((s) => {
     const L = Math.max(1, s.b - s.a), uOf = (w) => Math.round(((w.s * 30 - s.a) / L) * 1000) / 1000, t = s.line;
     // teks layar: milik paragraf kalimat ini (sekali saja), atau 5 kata pertama kalimat
     const pi = [...s.paras][0], scr = (job.onscreen || [])[pi - 1];
@@ -160,7 +164,15 @@ export function planSegments(job, words, frames) {
       out.map = mapIn(t); const e0 = when(out.map.island || 'wilayah'), e1 = when('blok'), e2 = out.map.hi ? when('blok') : null;
       out.ev = fill(out.map.hi ? [e0, e1, e2] : [e0, e1]); }
     if (s.kind === 'peringkat') { out.ranks = ranksIn(t); out.ev = fill([when(out.ranks.title.split(' ')[0]), ...out.ranks.rows.map((r) => r.count ? when('hanya') : ordinal() ?? when(r.where.split(' ')[0]))]); }
-    if (s.kind === 'usaha') { out.items = itemsIn(t); out.ev = fill(out.items.map((x) => when(x))); }
+    if (s.kind === 'usaha') { out.items = itemsIn(t); out.ev = fill(out.items.map((x) => when(x)));
+      out.head = /produksi|memproduksi|\bproduk/i.test(t) ? 'PRODUK' : /\bmerek/i.test(t) ? 'MEREK' : /anak (perusahaan|usaha)/i.test(t) ? 'ANAK USAHA' : 'BIDANG USAHA';
+      // Daftar nama diri (anak usaha, merek) → papan nama di jalan yang berganti tiap nama diucapkan; daftar produk → toko.
+      // Layar "bidang usaha" berturut-turut terasa monoton, jadi tempatnya dibuat berbeda.
+      const proper = out.items.length >= 2 && out.items.every((x) => new RegExp(`\\b${x.split(' ')[0].charAt(0)}${x.split(' ')[0].slice(1).toLowerCase()}`).test(t));
+      if ((out.head === 'ANAK USAHA' || out.head === 'MEREK') && proper) {
+        out.kind = 'nama'; out.names = out.items.slice(0, 4).map((label) => ({ label, years: out.head })); delete out.items;
+      } else if (out.head === 'PRODUK' && tema !== 'tambang') { out.kind = 'produk'; delete out.items; delete out.ev; }
+    }
     if (s.kind === 'sejarah') { // papan "SEJAK tahun" hanya untuk kalimat pendirian; selain itu dekade/tahun dari kalimat
       const founded = /didirikan|berdiri/i.test(t) || (c.year && new RegExp(`\\b${c.year}\\b`).test(t));
       const yr = t.match(/\b((?:18|19|20)\d\d(?:-an)?)\b/i);
@@ -170,6 +182,9 @@ export function planSegments(job, words, frames) {
     keysFor(out, s.words, L, uOf);
     return out;
   });
+  // adegan sejenis berturut-turut: nomor urut untuk sudut kamera bergantian
+  planned.forEach((s, i) => { s.v = i > 0 && planned[i - 1].kind === s.kind ? planned[i - 1].v + 1 : 0; });
+  return planned;
 }
 
 // Ketukan mengikuti narasi: momen animasi jatuh saat kata kunci diucapkan (kata teks layar, nama diri, awal sebutan angka).

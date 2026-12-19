@@ -91,8 +91,8 @@ export function build(ctx) {
   // teks layar dari naskah (maks. 5 kata) dibungkus sampai 3 baris, kuning di atas biru gelap
   function bigText(g, text, cy = 470, shown = 1e9) {
     const words = String(text || '').toUpperCase().split(/\s+/).filter(Boolean), rows = []; let fs = 150;
-    const wrap = () => { rows.length = 0; let cur = ''; g.font = `900 ${fs}px "DejaVu Sans", Arial, sans-serif`; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > 1420 && cur) { rows.push(cur); cur = w; } else cur = t; } if (cur) rows.push(cur); };
-    wrap(); while ((rows.length > 3 || rows.some((r) => g.measureText(r).width > 1440)) && fs > 60) { fs -= 8; wrap(); }
+    const wrap = () => { rows.length = 0; let cur = ''; g.font = `900 ${fs}px "DejaVu Sans", Arial, sans-serif`; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > 860 && cur) { rows.push(cur); cur = w; } else cur = t; } if (cur) rows.push(cur); }; // kamera potret hanya melihat ±900 px tengah layar
+    wrap(); while ((rows.length > 4 || rows.some((r) => g.measureText(r).width > 880)) && fs > 52) { fs -= 8; wrap(); }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const y0 = cy - (rows.length - 1) * fs * 0.6;
     if (shown >= words.length) { rows.forEach((r, i) => { g.fillStyle = '#ffd640'; g.fillText(r, 800, y0 + i * fs * 1.2); }); return; }
@@ -303,7 +303,7 @@ export function build(ctx) {
     const key = JSON.stringify(s); if (key === scrKey) return; scrKey = key; const g = scr.g;
     g.fillStyle = '#0d1b2e'; g.fillRect(0, 0, 1600, 900);
     g.fillStyle = '#16304f'; g.fillRect(0, 0, 1600, 140); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = '700 70px "DejaVu Sans", Arial, sans-serif'; const head = s.mode === 'ticker' ? 'BURSA EFEK INDONESIA' : s.mode === 'usaha' ? 'BIDANG USAHA' : String(JOB.company.name || '').toUpperCase(); let hs = 70; while (g.measureText(head).width > 1500 && hs > 34) { hs -= 4; g.font = `700 ${hs}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(head, 800, 72);
+    g.font = '700 70px "DejaVu Sans", Arial, sans-serif'; const head = s.mode === 'ticker' ? 'BURSA EFEK INDONESIA' : s.mode === 'usaha' ? (s.head || 'BIDANG USAHA') : String(JOB.company.name || '').toUpperCase(); let hs = 70; while (g.measureText(head).width > 1500 && hs > 34) { hs -= 4; g.font = `700 ${hs}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(head, 800, 72);
     const tk = String(JOB.company.ticker || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
     if (s.mode === 'ticker' && tk) {
       g.fillStyle = '#8fb3cf'; g.font = '700 62px "DejaVu Sans", Arial, sans-serif'; g.fillText('KODE SAHAM', 800, 250);

@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.33"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.34"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1396,7 +1396,7 @@ test("Bagong otomatis: naskah tiap hari 08.17 WIB (ide berprofil dulu, lalu prof
   const written = [];
   const AI = { run: async (m, input) => {
     const sys = input.messages[0].content;
-    if (sys.includes("Penulis naskah")) { const name = /Perusahaan:\n(.+)/.exec(input.messages[1].content)[1]; written.push(name); const long = "kalimat panjang yang enak dibacakan narator dengan tenang ".repeat(5); return { response: { title: `Kisah ${name}`, hook: "Tahu nggak?", points: [long, long, long], closing: "Ikuti.", onscreen: [], caption: "" } }; }
+    if (sys.includes("Penulis naskah")) { const name = /Perusahaan:\n(.+)/.exec(input.messages[1].content)[1]; written.push(name); const long = "kalimat panjang yang enak dibacakan narator dengan tenang ".repeat(5); return { response: { title: `Kisah ${name}`, hook: "Tahu nggak?", points: [long, "Lalu " + long, "Kini " + long], closing: "Ikuti.", onscreen: [], caption: "" } }; }
     if (sys.includes("Perencana konten")) return { response: { ideas: [] } };
     return { response: { issues: [] } };
   } };
@@ -1444,7 +1444,7 @@ test("Bagong otomatis: naskah tiap hari 08.17 WIB (ide berprofil dulu, lalu prof
 test("Bagong: naskah terlalu pendek / judul bahasa Inggris → ditulis ulang", async () => {
   const replies = [
     { title: "Why BCA Sukses?", hook: "Apa rahasianya?", points: ["Didirikan 1957", "Bank swasta"], closing: "Tonton lainnya!" },
-    { title: "Kisah Bank yang Bertahan", hook: "Bank ini berdiri sejak 1957.", points: Array(4).fill("BCA berdiri pada 1957 sebagai bank swasta dan terus tumbuh melayani nasabah di seluruh Indonesia dengan jaringan kantor yang luas serta layanan yang terus berkembang mengikuti zaman."), closing: "Ikuti kisah perusahaan lainnya." }];
+    { title: "Kisah Bank yang Bertahan", hook: "Bank ini berdiri sejak 1957.", points: ["", "Lalu ", "Kini ", "Sampai sekarang "].map((p) => p + "BCA berdiri pada 1957 sebagai bank swasta dan terus tumbuh melayani nasabah di seluruh Indonesia dengan jaringan kantor yang luas serta layanan yang terus berkembang mengikuti zaman."), closing: "Ikuti kisah perusahaan lainnya." }];
   const prompts = [];
   const AI = { run: async (m, input) => { prompts.push(input.messages[1].content); return { response: replies[Math.min(prompts.length - 1, 1)] }; } };
   const env = createEnv({ AI });
@@ -1878,7 +1878,7 @@ test("Evaluasi karyawan: Bagong menulis ulang hook definisi & kalimat pengisi, a
   // Bagong diminta menulis ulang dengan alasan temuan
   const long = "Perusahaan ini berdiri pada 1990 dan memiliki banyak merek yang dikenal masyarakat di berbagai kota besar maupun kecil di seluruh Indonesia hingga sekarang ini.";
   const prompts = [];
-  const replies = [{ title: "Kisah Indofood", ...bad, points: [bad.points[0], long, long, long] }, { title: "Kisah Indofood", hook: "Tahu nggak, Indofood dulu bernama lain?", points: [long, long, long, long], closing: "Tonton kisah perusahaan lainnya." }];
+  const replies = [{ title: "Kisah Indofood", ...bad, points: [bad.points[0], long, long, long] }, { title: "Kisah Indofood", hook: "Tahu nggak, Indofood dulu bernama lain?", points: [long, long.replace("Perusahaan ini", "Indofood"), long.replace("Perusahaan ini", "Grup ini"), long.replace("Perusahaan ini", "Produsen Indomie ini")], closing: "Tonton kisah perusahaan lainnya." }];
   const env = createEnv({ AI: { run: async (m, input) => { prompts.push(input.messages[1].content); return { response: replies[Math.min(prompts.length - 1, 1)] }; } } });
   await post(env, "/api/admin/companies", { id: "indf", name: "PT Indofood Sukses Makmur Tbk", category: "Makanan", description: "Produsen makanan.", story: "Berdiri 1990.", sources: SRC, status: "published" });
   const sc = (await j(await post(env, "/api/admin/kantor/script", { company: "indf" }))).data;
@@ -2376,4 +2376,34 @@ test("Cek format profil: kolom diawali tanda baca dan tahun berdiri kosong tidak
   assert.ok(f.some((x) => /diawali tanda baca: founder, headquarters/.test(x)), f.join(" | "));
   assert.ok(f.some((x) => /Tahun berdiri kosong/.test(x)));
   assert.deepEqual(formatIssues("companies", { ...base, founder: "Sudono Salim", headquarters: "Indonesia", year: "1972" }), []);
+});
+
+test("Adegan konglomerat: daftar 'termasuk/seperti' jadi layar usaha berjudul tepat, proyek luar negeri jadi adegan ekspor, adegan tidak menumpuk", async () => {
+  const { planSegments, kindOf } = await import("../video/tools/adegan.mjs");
+  const { scriptIssues } = await import("../src/planner.js");
+  const lines = ["Apa yang membuat Salim Group besar?",
+    "Salim Group didirikan pada 4 Oktober 1972 oleh Sudono Salim. Grup ini berkembang pesat.",
+    "Salim memiliki beberapa anak perusahaan, termasuk Indofood dan Bogasari. Anak perusahaannya terlibat dalam produksi mi instan, tepung, dan minyak sawit.",
+    "Grup ini terlibat dalam berbagai sektor seperti properti, hiburan, dan industri. Salim juga memiliki merek terkenal seperti Indomaret dan Indomobil.",
+    "Salim Group juga terlibat dalam sejumlah proyek di Benggala Barat, India. Pada 1999, rencana menjual saham Indofood kepada San Miguel Corporation dari Filipina dibatalkan.",
+    "Itulah kisah Salim Group."];
+  const job = { lines, narration: lines.join("\n\n"), onscreen: [], company: { name: "Salim Group", category: "Konglomerat", year: "1972" } };
+  const words = []; let t = 0; for (const p of lines) for (const w of p.split(/\s+/)) { words.push({ w, s: t, e: t + 0.33 }); t += 0.38; }
+  const segs = planSegments(job, words, Math.round(t * 30));
+  // daftar nama diri → papan nama berganti; daftar produk → toko; bidang usaha → layar
+  assert.deepEqual(segs.map((s) => s.kind), ["hook", "sejarah", "info", "nama", "produk", "usaha", "nama", "ekspor", "sejarah", "penutup"]);
+  const nm = segs.filter((s) => s.kind === "nama");
+  assert.deepEqual(nm.map((s) => s.names.map((n) => n.label + "/" + n.years)), [["INDOFOOD/ANAK USAHA", "BOGASARI/ANAK USAHA"], ["INDOMARET/MEREK", "INDOMOBIL/MEREK"]]);
+  assert.ok(segs.some((s) => s.kind === "produk" && /mi instan/.test(s.line)), "produk → adegan toko");
+  const us = segs.filter((s) => s.kind === "usaha");
+  assert.deepEqual(us.map((s) => [s.head, s.items]), [["BIDANG USAHA", ["PROPERTI", "HIBURAN", "INDUSTRI"]]]);
+  assert.ok(segs.every((s, i) => i === 0 || s.kind !== segs[i - 1].kind || s.v === segs[i - 1].v + 1), "sudut kamera bergantian");
+  assert.deepEqual(segs.find((s) => s.kind === "ekspor").countries, ["INDIA"]);
+  assert.equal(segs.find((s) => /San Miguel/.test(s.line)).kind, "sejarah", "rencana jual saham bukan adegan ekspor");
+  assert.ok(segs.every((s) => (s.b - s.a) / 30 < 12), "tidak ada adegan yang menumpuk lebih dari 12 detik");
+  assert.equal(kindOf("Merek terkenalnya antara lain Indomie dan Chitato.", "pangan"), "usaha");
+  assert.ok(scriptIssues({ hook: "Apa yang membuat Salim besar?", points: [], closing: "" }).some((x) => /Apa yang membuat/.test(x)), "pola pembuka yang sudah terlalu sering ditolak");
+  // naskah monoton ditolak
+  const iss = scriptIssues({ hook: "Tahu nggak?", points: ["Perusahaan ini berdiri 1972.", "Perusahaan ini punya Indofood.", "Perusahaan ini punya Indomaret."], closing: "x" });
+  assert.ok(iss.some((x) => /"perusahaan ini" dipakai 3 kali/.test(x))); assert.ok(iss.some((x) => /dibuka dengan kata yang sama/.test(x)));
 });

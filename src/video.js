@@ -66,8 +66,10 @@ async function companyOf(env, s) {
 export async function jobFor(env, s, settings) {
   const c = await companyOf(env, s);
   const site = String(env.SITE_URL || "").replace(/\/+$/, "");
+  // pola pembuka bergiliran (0-3) menurut jumlah video yang sudah terunggah, agar dua video berurutan tidak dibuka sama
+  const done = (await readJson(env, SCRIPTS_KEY, [])).filter((x) => x.video && x.video.state === "terunggah" && x.id !== s.id).length;
   return {
-    id: s.id, title: s.title, company: { id: c.id || "", name: c.name || s.company, year: c.year || "", ticker: c.ticker || "", category: c.category || "", headquarters: c.headquarters || "" },
+    id: s.id, title: s.title, pola: done % 4, company: { id: c.id || "", name: c.name || s.company, year: c.year || "", ticker: c.ticker || "", category: c.category || "", headquarters: c.headquarters || "" },
     lines: [s.hook, ...(s.points || []), s.closing].filter(Boolean), onscreen: s.onscreen || [], narration: s.eleven || elevenNarration(s),
     audio: `/api/admin/kantor/audio?id=${encodeURIComponent(s.id)}&download=1`,
     ...(s.audio && s.audio.words ? { timing: `/api/admin/kantor/audio?id=${encodeURIComponent(s.id)}&words=1` } : {}),
