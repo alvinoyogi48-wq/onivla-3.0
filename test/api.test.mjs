@@ -2316,3 +2316,24 @@ test("Kartu Facebook otomatis: masa tinjau 24 jam, tahan, cek angka, 1 per hari,
   assert.match(wf, /cron: "23 7 \* \* \*"/); assert.match(wf, /secrets\.FB_PAGE_TOKEN/); assert.match(wf, /node kartu\.mjs/);
   assert.doesNotMatch(wf + readFileSync(join(ROOT, "video/kartu.mjs"), "utf8"), /EAA[A-Za-z0-9]{10}/, "tanpa token di kode");
 });
+
+test("Thumbnail: pita KISAH memakai nama utuh, tidak terpotong di kata pertama", async (t) => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  if (spawnSync("python3", ["-c", "import PIL"]).status !== 0) return t.skip("Pillow tidak tersedia");
+  const dir = mkdtempSync(join(tmpdir(), "onivla-thumb-"));
+  try {
+    spawnSync("python3", ["-c", `from PIL import Image; Image.new('RGB',(1080,1920),(90,90,90)).save('${join(dir, "f.jpg")}')`]);
+    const run = (title, name) => {
+      writeFileSync(join(dir, "j.json"), JSON.stringify({ title, company: { name } }));
+      const r = spawnSync("python3", [join(ROOT, "video/tools/thumb.py"), join(dir, "f.jpg"), join(dir, "j.json"), join(dir, "o.jpg")], { encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr); return r.stdout.trim().split(" | ")[1];
+    };
+    assert.equal(run("Aneka Tambang, Produsen Nikel Terbesar", "PT Aneka Tambang Tbk"), "KISAH ANEKA TAMBANG");
+    assert.equal(run("Kisah Alamtri, Dulu Bernama Adaro", "PT Alamtri Resources Indonesia Tbk"), "KISAH ALAMTRI");
+    assert.equal(run("Indofood Sukses Makmur, Raja Makanan Indonesia", "PT Indofood Sukses Makmur Tbk"), "KISAH INDOFOOD SUKSES MAKMUR");
+    assert.equal(run("Astra, Grup Usaha Otomotif Terbesar", "PT Astra International Tbk"), "KISAH ASTRA");
+    assert.equal(run("Dari 20 Pengemudi Jadi Raksasa", "PT GoTo Gojek Tokopedia Tbk"), "KISAH GOTO GOJEK TOKOPEDIA");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
