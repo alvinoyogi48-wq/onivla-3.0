@@ -86,7 +86,8 @@ export function build(ctx) {
     else if (/batu ?bara|tambang|pertambangan/.test(L)) { g.beginPath(); g.moveTo(-0.8 * r, 0.8 * r); g.lineTo(0.6 * r, -0.6 * r); g.stroke(); g.beginPath(); g.arc(0.25 * r, -0.25 * r, 0.75 * r, Math.PI * 1.05, Math.PI * 1.75); g.stroke(); }
     else if (/bank|keuangan|asuransi|kredit/.test(L)) { P2([[-0.9, -0.35], [0, -0.95], [0.9, -0.35]]); for (const k of [-0.55, 0, 0.55]) { g.beginPath(); g.moveTo(k * r, -0.2 * r); g.lineTo(k * r, 0.6 * r); g.stroke(); } g.beginPath(); g.moveTo(-0.9 * r, 0.8 * r); g.lineTo(0.9 * r, 0.8 * r); g.stroke(); }
     else if (/makan|minum|pangan|mi\b|susu/.test(L)) { g.beginPath(); g.arc(0, -0.1 * r, 0.85 * r, 0, Math.PI); g.closePath(); g.stroke(); g.beginPath(); g.moveTo(-0.3 * r, -0.4 * r); g.lineTo(0.3 * r, -0.9 * r); g.stroke(); }
-    else if (/digital|teknologi|aplikasi|telekomunikasi|internet/.test(L)) { g.beginPath(); g.roundRect(-0.5 * r, -0.95 * r, 1.0 * r, 1.9 * r, 0.2 * r); g.stroke(); g.beginPath(); g.arc(0, 0.68 * r, 0.08 * r, 0, 7); g.fill(); }
+    else if (/paylater|bayar|pembayaran|kartu|cicil|dompet|e-?wallet|kredit instan/.test(L)) { g.beginPath(); g.roundRect(-0.95 * r, -0.6 * r, 1.9 * r, 1.2 * r, 0.18 * r); g.stroke(); g.beginPath(); g.moveTo(-0.95 * r, -0.2 * r); g.lineTo(0.95 * r, -0.2 * r); g.stroke(); g.beginPath(); g.moveTo(-0.6 * r, 0.3 * r); g.lineTo(-0.1 * r, 0.3 * r); g.stroke(); }
+    else if (/digital|teknologi|aplikasi|apps?\b|telekomunikasi|internet|mobile|online/.test(L)) { g.beginPath(); g.roundRect(-0.5 * r, -0.95 * r, 1.0 * r, 1.9 * r, 0.2 * r); g.stroke(); g.beginPath(); g.arc(0, 0.68 * r, 0.08 * r, 0, 7); g.fill(); }
     else if (/properti|perumahan|real estat|bangunan/.test(L)) { P2([[-0.85, -0.05], [0, -0.85], [0.85, -0.05], [0.6, -0.05], [0.6, 0.85], [-0.6, 0.85], [-0.6, -0.05]]); }
     else { g.beginPath(); g.moveTo(-0.5 * r, 0); g.lineTo(-0.1 * r, 0.45 * r); g.lineTo(0.6 * r, -0.45 * r); g.stroke(); }
     g.restore();

@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.39"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.40"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -2481,4 +2481,24 @@ test("video: pratinjau dulu, tonton di admin, setujui → GitHub mengunggah file
   await post(env, "/api/admin/kantor/video", { review: false });
   await post(env, "/api/admin/kantor/video", { id: "n-q", action: "lepas" });
   assert.equal((await j(await post(env, "/api/admin/kantor/video/next", { id: "n-q", peek: true }))).data.job.review, false);
+});
+
+test("Adegan mengikuti narasi: ganti nama 'dengan nama', induk usaha di layar, produk bank bukan rak warung, teks layar per isi", async () => {
+  const { planSegments } = await import("../video/tools/adegan.mjs");
+  const lines = ["Bank digital ini ternyata sudah lahir sejak 1992.",
+    "Allo Bank lahir dengan nama Bank Arta Griya, lalu setahun kemudian berganti nama menjadi Bank Harda Griya.",
+    "Kini induk usahanya adalah CT Corp, yang mengarahkannya fokus ke layanan digital dan terhubung dengan ekosistem bisnis CT Corp.",
+    "Produknya antara lain Allo Apps dan paylater instan, dengan modal inti 6 triliun rupiah dan kantor pusat di Jakarta.",
+    "Jadi, bank digital yang terasa baru ini ternyata sudah lahir sejak 1992."];
+  const job = { lines, narration: lines.join("\n\n"), onscreen: ["Sejak 1992", "Bank Arta Griya", "CT Corp", "Allo Apps"], company: { name: "PT Allo Bank Indonesia Tbk", category: "Perbankan", year: "1992", ticker: "BBHI" } };
+  const words = []; let t = 0; for (const p of lines) for (const w of p.split(/\s+/)) { words.push({ w, s: t, e: t + 0.3 }); t += 0.36; }
+  const segs = planSegments(job, words, Math.round(t * 30));
+  assert.deepEqual(segs.map((s) => s.kind), ["sejarah", "nama", "info", "usaha", "penutup"]);
+  assert.deepEqual(segs[1].names.map((n) => n.label), ["BANK ARTA GRIYA", "BANK HARDA GRIYA"]);
+  assert.deepEqual(segs.map((s) => s.text).slice(0, 4), ["Sejak 1992", "Bank Arta Griya", "CT Corp", "Allo Apps"], "teks layar milik kalimat yang menyebutkannya");
+  assert.deepEqual(segs[3].items, ["ALLO APPS", "PAYLATER INSTAN"], "anak kalimat 'dengan modal inti …' bukan produk");
+  // perusahaan pangan tetap ke rak warung
+  const food = ["Indofood besar.", "Produknya antara lain mi instan dan tepung terigu.", "Tonton lainnya."];
+  const fw = food.join(" ").split(/\s+/).map((w, i) => ({ w, s: i * 0.4, e: i * 0.4 + 0.3 }));
+  assert.equal(planSegments({ lines: food, narration: food.join("\n\n"), onscreen: [], company: { category: "Makanan" } }, fw, 300)[1].kind, "produk");
 });

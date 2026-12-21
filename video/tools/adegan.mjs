@@ -19,6 +19,7 @@ export const COUNTRIES = ['Australia', 'Asia', 'Eropa', 'Afrika', 'Amerika', 'Ti
 const NUMW = /^(satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas|seratus|seribu|sejuta|semiliar|setengah|\d+)$/;
 const ANGKA = { satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10, sebelas: 11, 'dua belas': 12 };
 const PULAU = ['Kalimantan', 'Sumatera', 'Sumatra', 'Jawa', 'Sulawesi', 'Papua', 'Bali', 'Nusa Tenggara', 'Maluku'];
+const FOODISH = /makan|minum|mi instan|tepung|minyak|susu|camilan|snack|kopi|\bteh\b|roti|bumbu|gula|beras|biskuit/i; // produk yang pantas di rak warung
 const norm = (x) => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const clean = (x) => String(x || '').replace(/\s+/g, ' ').trim();
 
@@ -37,7 +38,7 @@ export function namesIn(t, company = '') {
     found.push({ label, at });
   };
   for (const m of t.matchAll(/\bPT\.?\s+([A-Z][\w&.'-]*(?:\s+[A-Z][\w&.'-]*){0,5}?)\s+Tbk\b/g)) add(m[1], m.index);
-  for (const m of t.matchAll(/\b(?:dulu|kini|menjadi|bernama|namanya)\s+(?:PT\.?\s+)?([A-Z][\w&'-]+(?:\s+(?!Tbk\b)[A-Z][\w&'-]+){0,4})/g)) add(m[1], m.index + m[0].indexOf(m[1]));
+  for (const m of t.matchAll(/\b(?:dulu|kini|menjadi|bernama|namanya|nama)\s+(?:PT\.?\s+)?([A-Z][\w&'-]+(?:\s+(?!Tbk\b)[A-Z][\w&'-]+){0,4})/g)) add(m[1], m.index + m[0].indexOf(m[1]));
   found.sort((a, b) => a.at - b.at);
   // tahun sesudah nama (sampai nama berikutnya)
   return found.map((f, i) => {
@@ -74,7 +75,7 @@ export function ranksIn(t) {
 export function itemsIn(t) {
   const m = t.match(/\b(?:mencakup|meliputi|bergerak di(?:\s+bidang)?|terdiri (?:dari|atas)|antara lain|termasuk|seperti|produksi|memproduksi)\s+([^.]+)/i);
   if (!m) return [];
-  return m[1].replace(/\s+(?:untuk|yang|sejak|pada|di)\s.*$/i, '').split(/\s*,\s*|\s+dan\s+|\s+hingga\s+|\s+serta\s+/i).map((x) => clean(x).replace(/^(juga|pula|hingga|dan|serta|sampai)\s+/i, '')).filter((x) => x.length >= 3)
+  return m[1].replace(/,?\s+(?:dengan|untuk|yang|sejak|pada|di)\s.*$/i, '').split(/\s*,\s*|\s+dan\s+|\s+hingga\s+|\s+serta\s+/i).map((x) => clean(x).replace(/^(juga|pula|hingga|dan|serta|sampai)\s+/i, '')).filter((x) => x.length >= 3)
     .map((x) => x.split(' ').slice(0, 3).join(' ').toUpperCase()).filter((x, i, a) => a.indexOf(x) === i).slice(0, 6);
 }
 
@@ -106,6 +107,8 @@ export function kindOf(t, tema, c = {}, first = false) {
   if (has.ekspor(t)) return 'ekspor';
   if (has.sejarah(t)) return 'sejarah';
   if (first) return 'hook'; // kalimat pembuka yang hanya menyebut bidang usaha tetap dibuka dengan papan nama
+  // induk usaha / pemilik / akuisisi: nama pemiliknya ditampilkan di layar besar (bukan loket atau rak)
+  if (/\binduk (usaha|perusahaan)|\bdimiliki\b|\bdiakuisisi\b|\bmengakuisisi\b|\bpemegang saham\b|\bpemiliknya\b/i.test(t)) return 'info';
   if (tema === 'bank' && has.bank(t)) return 'layanan';
   if (tema === 'digital' && has.digital(t)) return 'layanan';
   if (tema === 'pangan' && has.produk(t)) return 'produk';
@@ -141,11 +144,19 @@ export function planSegments(job, words, frames) {
   // 3) waktu, teks layar, data adegan
   segs.forEach((s, i) => { s.a = i === 0 ? 0 : Math.max(0, Math.round((s.words[0]?.s ?? 0) * 30) - 3); });
   segs.forEach((s, i) => { s.b = i < segs.length - 1 ? segs[i + 1].a - 1 : frames - 1; });
+  // teks layar: dicocokkan ke paragraf yang menyebutkannya (naskah kadang memberi teks layar untuk pembuka juga);
+  // bila tidak ada yang cocok sama sekali, urutan lama dipakai (teks ke-1 untuk poin pertama).
+  const scrOf = (() => { const ons = (job.onscreen || []).map(String), toks = (x) => x.split(/\s+/).map(norm).filter((w) => w.length >= 3 || /^\d+$/.test(w));
+    const pw = paras.map((p, i) => new Set(toks(String(lines[i] || p)))), score = (o, i) => toks(o).filter((w) => pw[i].has(w)).length;
+    if (!ons.some((o) => paras.some((_, i) => score(o, i) > 0))) return (pi) => ons[pi - 1];
+    const map = {}, used = new Set();
+    paras.forEach((_, i) => { let best = -1, bs = 0; ons.forEach((o, j) => { const sc = score(o, i); if (!used.has(j) && sc > bs) { bs = sc; best = j; } }); if (best >= 0) { map[i] = ons[best]; used.add(best); } });
+    return (pi) => map[pi]; })();
   const shown = new Set();
   const planned = segs.filter((s) => s.b > s.a).map((s) => {
     const L = Math.max(1, s.b - s.a), uOf = (w) => Math.round(((w.s * 30 - s.a) / L) * 1000) / 1000, t = s.line;
     // teks layar: milik paragraf kalimat ini (sekali saja), atau 5 kata pertama kalimat
-    const pi = [...s.paras][0], scr = (job.onscreen || [])[pi - 1];
+    const pi = [...s.paras][0], scr = scrOf(pi);
     const text = scr && !shown.has(pi) ? (shown.add(pi), scr) : t.split(/\s+/).slice(0, 5).join(' ');
     // saat sebuah kata/frasa diucapkan (kata ke-3 huruf pertama cocok); null bila tidak ditemukan
     let after = -1;
@@ -171,7 +182,8 @@ export function planSegments(job, words, frames) {
       const proper = out.items.length >= 2 && out.items.every((x) => new RegExp(`\\b${x.split(' ')[0].charAt(0)}${x.split(' ')[0].slice(1).toLowerCase()}`).test(t));
       if ((out.head === 'ANAK USAHA' || out.head === 'MEREK') && proper) {
         out.kind = 'nama'; out.names = out.items.slice(0, 4).map((label) => ({ label, years: out.head })); delete out.items;
-      } else if (out.head === 'PRODUK' && tema !== 'tambang') { out.kind = 'produk'; delete out.items; delete out.ev; }
+      } else if (out.head === 'PRODUK' && (tema === 'pangan' || (tema === 'kota' && FOODISH.test(t)))) { out.kind = 'produk'; delete out.items; delete out.ev; }
+      // produk bank/aplikasi/tambang (mis. "Allo Apps dan paylater") tetap di layar daftar produk, bukan rak warung
     }
     if (s.kind === 'sejarah') { // papan "SEJAK tahun" hanya untuk kalimat pendirian; selain itu dekade/tahun dari kalimat
       const founded = /didirikan|berdiri/i.test(t) || (c.year && new RegExp(`\\b${c.year}\\b`).test(t));

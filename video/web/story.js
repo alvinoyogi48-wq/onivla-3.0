@@ -28,7 +28,9 @@ const VAR = hashId(JOB.id), LOK = JOB.lokasi || {};
 const INFO_POOL = LOK.info ? [].concat(LOK.info) : ({ digital: ['I', 'J', 'D'], bank: ['J', 'I', 'D'], tambang: ['J', 'D'] }[TEMA] || ['J', 'D']);
 const PENUTUP_Z = LOK.penutup || (MAKAN ? (VAR % 3 === 0 ? 'K' : 'E') : (VAR % 2 ? 'A' : 'K'));
 SHOTS.forEach((S) => { const n = SHOTS.filter((x) => x.kind === S.kind && x.i < S.i).length;
-  S.zone = S.kind === 'info' ? INFO_POOL[(VAR + n) % INFO_POOL.length] : S.kind === 'penutup' ? PENUTUP_Z : zoneOfKind(S.kind);
+  // layar daftar produk/bidang usaha bank & teknologi: di lobi kantor atau ruang server (bukan halaman gedung bursa)
+  S.zone = S.kind === 'info' ? INFO_POOL[(VAR + n) % INFO_POOL.length] : S.kind === 'penutup' ? PENUTUP_Z
+    : S.kind === 'usaha' && (TEMA === 'bank' || TEMA === 'digital') ? (LOK.usaha || (TEMA === 'bank' ? 'J' : 'I')) : zoneOfKind(S.kind);
   if (S.zone === 'K') S.light = 'night'; else if (S.zone === 'I') S.light = 'server'; });
 const zoneOf = (S) => S.zone;
 const ZX = { A: ZA, B: ZB, C: ZC, D: ZD, E: ZE, F: ZF, G: ZG, H: ZH, I: ZI, J: ZJ, K: ZK };
@@ -84,9 +86,9 @@ const camKeys = (S) => {
       return [K(S, 0, [ZH - 10.5, 7, 15], [bx + 1, 5.0, bz], 46), K(S, 0.3, [bx + 5.38, 4.9, bz + 17.39], [bx, 5.4, bz], 42, 'smooth'), K(S, 1, [bx + 5.03, 4.8, bz + 16.24], [bx, 5.4, bz], 41, 'smooth')]; }
     case 'peringkat': { const tx = ZH + RANKB.x - 0.8, tz = RANKB.z + 2;
       return [K(S, 0, [ZH + 10, 6.5, 16], [tx, 5.2, tz], 46), K(S, 0.3, [ZH + 11.93, 4.8, 11.7], [tx, 5.6, tz], 42, 'smooth'), K(S, 1, [ZH + 12.22, 4.6, 10.75], [tx, 5.6, tz], 41, 'smooth')]; }
-    case 'usaha': return S.v % 2 === 1 // layar usaha berturut-turut: sudut kamera bergantian supaya tidak monoton
-      ? [K(S, 0, [ZD + 4.2, 4.9, 12.5], [ZD, SCREEN.y, SCREEN.z], 38), K(S, 0.3, [ZD + 0.8, 4.7, 14.6], [ZD, SCREEN.y, SCREEN.z], 40, 'smooth'), K(S, 1, [ZD + 0.4, 4.8, 15.4], [ZD, SCREEN.y, SCREEN.z], 41)]
-      : [K(S, 0, [ZD - 2.5, 3.2, 22], [ZD, 5.2, -3], 46), K(S, 0.25, [ZD - 0.4, 4.6, 15.5], [ZD, SCREEN.y, SCREEN.z], 41, 'smooth'), K(S, 1, [ZD - 0.3, 4.7, 15], [ZD, SCREEN.y, SCREEN.z], 41)];
+    case 'usaha': { const X = ZX[S.zone]; return S.v % 2 === 1 // layar usaha berturut-turut: sudut kamera bergantian supaya tidak monoton
+      ? [K(S, 0, [X + 4.2, 4.9, 12.5], [X, SCREEN.y, SCREEN.z], 38), K(S, 0.3, [X + 0.8, 4.7, 14.6], [X, SCREEN.y, SCREEN.z], 40, 'smooth'), K(S, 1, [X + 0.4, 4.8, 15.4], [X, SCREEN.y, SCREEN.z], 41)]
+      : [K(S, 0, [X - 2.5, 3.2, 22], [X, 5.2, -3], 46), K(S, 0.25, [X - 0.4, 4.6, 15.5], [X, SCREEN.y, SCREEN.z], 41, 'smooth'), K(S, 1, [X - 0.3, 4.7, 15], [X, SCREEN.y, SCREEN.z], 41)]; }
     case 'produk': return [K(S, 0, [ZB + 0.6, 2.0, 11], [ZB, 1.9, 0], 44), K(S, 0.25, [ZB + 0.2, 2.0, 7.5], [ZB, 2.0, -1.6], 40),
       K(S, 0.33, [ZB - 2.2, 2.0, 2.2], [ZB - 2.2, 1.95, -1.6], 38, 'smooth', { path: [[ZB - 1.4, 2.5, 4.8]] }), K(S, 0.43, [ZB - 2.0, 2.0, 2.15], [ZB - 2.0, 1.95, -1.6], 37.5),
       K(S, 0.5, [ZB, 2.0, 2.2], [ZB, 1.95, -1.6], 38, 'easeOut'), K(S, 0.6, [ZB + 0.15, 2.0, 2.15], [ZB + 0.15, 1.95, -1.6], 37.5),
@@ -397,7 +399,7 @@ export const fxAt = (f, T) => {
   }
   if (EVK.has(S.kind)) { // letupan kecil di tiap momen (nama berganti, blok menyala, baris peringkat, ikon usaha)
     const pos = S.kind === 'nama' ? [[ZH, SY - 1.2, SZ + 0.5], 3.0] : S.kind === 'peta' ? [[ZH + MAPB.x + 0.4, MAPB.y, MAPB.z + 1.2], 2.6]
-      : S.kind === 'peringkat' ? [[ZH + RANKB.x - 1.2, RANKB.y - 1, RANKB.z + 1.4], 2.6] : [[ZD, SCREEN.y, SCREEN.z + 0.5], 2.4];
+      : S.kind === 'peringkat' ? [[ZH + RANKB.x - 1.2, RANKB.y - 1, RANKB.z + 1.4], 2.6] : [[ZX[S.zone], SCREEN.y, SCREEN.z + 0.5], 2.4];
     const cols = ['#ffe27a', '#9fd36a', '#7ad0ff', '#ff9a7a', '#c8a2ff', '#ffe27a'];
     evFrames(S).forEach((f0, k) => { if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('ev' + k + t, (p) => T.fxBurst(p, t, cols[k % cols.length]), pos[0], pos[1], { burst: [t, cols[k % cols.length]] })); } });
   }
