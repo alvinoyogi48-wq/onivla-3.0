@@ -249,3 +249,4 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 .kartu-item{margin-top:12px}
 @media (max-width:700px){.kartu-grid{grid-template-columns:1fr}}
 .vid-preview{display:block;width:100%;max-width:300px;aspect-ratio:9/16;background:#000;border-radius:12px;margin:8px 0}
+.vid-checks{list-style:none;margin:8px 0 0;padding:0;font-size:.85rem;line-height:1.5}.vid-checks li{margin:0}

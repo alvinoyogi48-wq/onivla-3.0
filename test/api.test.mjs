@@ -2436,9 +2436,12 @@ test("video: pratinjau dulu, tonton di admin, setujui → GitHub mengunggah file
   assert.equal((await put("n-p", "mp4", mp4, { "content-length": String(200 * 1048576) })).status, 413);
   assert.equal((await put(job.id, "mp4", mp4)).status, 200);
   assert.equal((await put(job.id, "jpg", "JPEGDATA")).status, 200);
-  assert.equal((await j(await post(env, "/api/admin/kantor/video/done", { id: job.id, ok: true, preview: true, size: mp4.length }))).data.state, "pratinjau");
+  assert.equal((await j(await post(env, "/api/admin/kantor/video/done", { id: job.id, ok: true, preview: true, size: mp4.length,
+    checks: [{ name: "Frame hitam", ok: true, note: "tidak ada" }, { name: "Kamera halus", ok: false, note: "2 goyangan" }, { name: "<b>", ok: "ya" }, "x"] }))).data.state, "pratinjau");
   let items = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items, it = items.find((x) => x.id === job.id);
   assert.equal(it.state, "pratinjau"); assert.equal(it.size, 64);
+  assert.deepEqual(it.checks.slice(0, 2), [{ name: "Frame hitam", ok: true, note: "tidak ada" }, { name: "Kamera halus", ok: false, note: "2 goyangan" }]);
+  assert.equal(it.checks.length, 3); assert.equal(it.checks[2].ok, false, "ok hanya bila benar-benar true");
   // naskah pratinjau tidak diambil lagi oleh antrean otomatis
   assert.equal((await j(await post(env, "/api/admin/kantor/video/next", { peek: true }))).data.job.id, "n-q");
   // admin menonton: GET penuh dan Range (untuk pemutar video)

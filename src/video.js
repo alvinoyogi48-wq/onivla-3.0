@@ -24,7 +24,7 @@ export function videoState(s, now = Date.now()) {
   if (v.state === "terunggah") return { state: "terunggah", youtube_id: v.youtube_id, at: v.at, ...(v.facebook ? { facebook: v.facebook } : {}) };
   if (v.state === "ditahan") return { state: "ditahan" };
   if (v.state === "mengunggah" && now - Date.parse(v.at || 0) < STALE_MS) return { state: "mengunggah", at: v.at };
-  if (v.state === "pratinjau" || v.state === "mengunggah") return { state: "pratinjau", at: v.preview_at || v.at, size: v.size || 0,
+  if (v.state === "pratinjau" || v.state === "mengunggah") return { state: "pratinjau", at: v.preview_at || v.at, size: v.size || 0, checks: v.checks || [],
     ...(v.state === "mengunggah" ? { error: "Unggahan tidak melapor; coba setujui lagi." } : v.error ? { error: v.error } : {}) };
   if (v.state === "render" && now - Date.parse(v.at || 0) < STALE_MS) return { state: "render", at: v.at };
   if (v.state === "gagal" && (v.tries || 0) >= MAX_TRIES) return { state: "gagal", error: v.error || "", tries: v.tries };
@@ -202,6 +202,10 @@ export async function coverage(env, scripts, now = Date.now()) {
   }).sort((a, b) => (!!b.video - !!a.video) || (b.antre.length - a.antre.length) || a.name.localeCompare(b.name, "id"));
 }
 
+/** Hasil pemeriksaan otomatis dari runner (frame hitam, gambar macet, gerak, kamera): maks 8 baris pendek. */
+const cleanChecks = (c) => (Array.isArray(c) ? c : []).slice(0, 8).filter((x) => x && typeof x === "object")
+  .map((x) => ({ name: cleanText(String(x.name || ""), 40), ok: x.ok === true, note: cleanText(String(x.note || ""), 200) })).filter((x) => x.name);
+
 /** Runner melapor hasil: {id, ok, youtube_id, thumbnail, error, facebook_id?, facebook_state?, facebook_error?}. */
 export async function finishJob(env, b, { now = Date.now() } = {}) {
   const id = cleanText(String(b.id || ""), 40);
@@ -215,7 +219,7 @@ export async function finishJob(env, b, { now = Date.now() } = {}) {
     return { id, state: s.video.state, facebook: s.video.facebook };
   }
   if (b.preview === true && b.ok === true) { // render selesai dalam mode tinjau: video menunggu persetujuan di admin
-    const s = await update(env, id, (s) => { const t = new Date(now).toISOString(); s.video = { ...(s.video || {}), state: "pratinjau", at: t, preview_at: t, size: Math.max(0, Number(b.size) || 0), error: "" }; });
+    const s = await update(env, id, (s) => { const t = new Date(now).toISOString(); s.video = { ...(s.video || {}), state: "pratinjau", at: t, preview_at: t, size: Math.max(0, Number(b.size) || 0), error: "", checks: cleanChecks(b.checks) }; });
     if (!s) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
     await logActivity(env, "sosmed", `Video "${s.title}" selesai dirender dan menunggu tinjauan di admin.`).catch(() => {});
     if (waConfigured(env)) await sendWhatsApp(env, `OnivLa: video "${s.title}" siap ditinjau. Buka admin → Video otomatis untuk menonton lalu Setujui & unggah.`).catch(() => {});
