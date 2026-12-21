@@ -76,6 +76,19 @@ Bila token kedaluwarsa, baris itu menampilkan galat dari GitHub; buat token baru
    - Centang **Render saja** kalau ingin melihat hasilnya dulu.
    - MP4-nya muncul di bagian **Artifacts** pada halaman run.
 
+## Tinjau dulu sebelum diunggah (pratinjau)
+
+Bawaan sejak 4.0.37: video yang selesai dirender **tidak langsung diunggah**. GitHub menyimpan MP4 dan thumbnail
+ke penyimpanan privat OnivLa (R2 `_system/preview/`), lalu naskah berstatus **menunggu tinjauan** di
+admin → Kantor AI → Video otomatis YouTube. Di sana video bisa ditonton dan diunduh.
+
+- **Setujui & unggah**: Worker menjalankan workflow `video.yml` dengan `publish: true`. Job `terbitkan` mengunduh
+  file yang sama, lalu mengunggahnya ke YouTube (dan Facebook bila aktif) tanpa render ulang (sekitar 2–5 menit).
+  Butuh secret `GITHUB_TOKEN` di Cloudflare. Bila unggah gagal, video kembali menunggu tinjauan dengan pesan galat.
+- **Tolak**: file pratinjau dihapus dan naskah ditahan. Edit naskah, lalu tekan Lepas tahan untuk dirender ulang.
+- **Render ulang**: file pratinjau dihapus dan naskah kembali ke antrean render.
+- Setelan **Tinjau dulu sebelum diunggah** bisa dimatikan; video lalu langsung diunggah setelah dirender seperti dulu.
+
 ## Batasan dari Google
 
 - **Unggahan terkunci privat.** Proyek API yang belum diaudit Google selalu mengunggah video sebagai **privat**, apa pun pengaturannya. Ubah jadi publik di YouTube Studio, atau ajukan audit lewat formulir "YouTube API Services – Audit and Quota Extension". Setelah lolos audit, pengaturan Privat / Tidak publik / Publik di admin berlaku.

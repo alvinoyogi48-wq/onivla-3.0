@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.36"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.37"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -2417,4 +2417,62 @@ test("Adegan konglomerat: daftar 'termasuk/seperti' jadi layar usaha berjudul te
   // naskah monoton ditolak
   const iss = scriptIssues({ hook: "Tahu nggak?", points: ["Perusahaan ini berdiri 1972.", "Perusahaan ini punya Indofood.", "Perusahaan ini punya Indomaret."], closing: "x" });
   assert.ok(iss.some((x) => /"perusahaan ini" dipakai 3 kali/.test(x))); assert.ok(iss.some((x) => /dibuka dengan kata yang sama/.test(x)));
+});
+
+test("video: pratinjau dulu, tonton di admin, setujui → GitHub mengunggah file yang sama", async () => {
+  const env = createEnv({ GITHUB_TOKEN: "gh-test" });
+  const old = new Date(Date.now() - 25 * 3600e3).toISOString();
+  const S = (id) => ({ id, title: `Kisah ${id}`, company: "PT X Tbk", hook: "H.", points: ["S."], closing: "T.", words: 120, unverified: [], audio: { at: old } });
+  await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([S("n-p"), S("n-q")]));
+  await post(env, "/api/admin/kantor/video", { auto_video: true });
+  assert.equal((await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.settings.review, true, "bawaan: tinjau dulu");
+  const job = (await j(await post(env, "/api/admin/kantor/video/next", {}))).data.job;
+  assert.equal(job.review, true);
+  // runner menyimpan MP4 + thumbnail lalu melapor pratinjau
+  const mp4 = "0123456789abcdef".repeat(4);
+  const put = (id, kind, body, h = {}) => call(env, `/api/admin/kantor/video/preview?id=${id}&kind=${kind}`, { method: "PUT", body, headers: { ...bearer, "content-type": "video/mp4", "content-length": String(body.length), ...h } });
+  assert.equal((await call(env, "/api/admin/kantor/video/preview?id=n-p&kind=mp4", { method: "PUT", body: mp4 })).status, 401, "hanya runner/admin");
+  assert.equal((await put("n-tidakada", "mp4", mp4)).status, 404);
+  assert.equal((await put("n-p", "mp4", mp4, { "content-length": String(200 * 1048576) })).status, 413);
+  assert.equal((await put(job.id, "mp4", mp4)).status, 200);
+  assert.equal((await put(job.id, "jpg", "JPEGDATA")).status, 200);
+  assert.equal((await j(await post(env, "/api/admin/kantor/video/done", { id: job.id, ok: true, preview: true, size: mp4.length }))).data.state, "pratinjau");
+  let items = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items, it = items.find((x) => x.id === job.id);
+  assert.equal(it.state, "pratinjau"); assert.equal(it.size, 64);
+  // naskah pratinjau tidak diambil lagi oleh antrean otomatis
+  assert.equal((await j(await post(env, "/api/admin/kantor/video/next", { peek: true }))).data.job.id, "n-q");
+  // admin menonton: GET penuh dan Range (untuk pemutar video)
+  const g = await call(env, `/api/admin/kantor/video/preview?id=${job.id}&kind=mp4`, { headers: bearer });
+  assert.equal(g.status, 200); assert.equal(g.headers.get("content-type"), "video/mp4"); assert.equal(await g.text(), mp4); assert.match(g.headers.get("cache-control"), /no-store/);
+  const rg = await call(env, `/api/admin/kantor/video/preview?id=${job.id}&kind=mp4`, { headers: { ...bearer, range: "bytes=2-5" } });
+  assert.equal(rg.status, 206); assert.equal(await rg.text(), "2345"); assert.equal(rg.headers.get("content-range"), "bytes 2-5/64");
+  assert.equal((await call(env, `/api/admin/kantor/video/preview?id=${job.id}&kind=mp4`)).status, 401, "pratinjau privat");
+  // setujui: memicu workflow publish untuk naskah itu
+  const sent = [], realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, init = {}) => { sent.push({ u: String(u), body: JSON.parse(init.body || "{}") }); return new Response(null, { status: 204 }); };
+  try {
+    assert.equal((await post(env, "/api/admin/kantor/video", { id: "n-q", action: "setujui" })).status, 409, "hanya naskah pratinjau");
+    assert.equal((await post(env, "/api/admin/kantor/video", { id: job.id, action: "setujui" })).status, 200);
+  } finally { globalThis.fetch = realFetch; }
+  assert.equal(sent.length, 1); assert.match(sent[0].u, /actions\/workflows\/video\.yml\/dispatches$/);
+  assert.deepEqual(sent[0].body, { ref: "main", inputs: { job_id: job.id, publish: "true" } });
+  it = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items.find((x) => x.id === job.id);
+  assert.equal(it.state, "mengunggah");
+  // unggah gagal: kembali ke pratinjau dengan pesan, file tetap ada
+  await post(env, "/api/admin/kantor/video/done", { id: job.id, ok: false, publish: true, error: "kuota YouTube habis" });
+  it = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items.find((x) => x.id === job.id);
+  assert.equal(it.state, "pratinjau"); assert.match(it.error, /kuota YouTube habis/);
+  // unggah berhasil: terunggah, file pratinjau dihapus
+  await post(env, "/api/admin/kantor/video/done", { id: job.id, ok: true, youtube_id: "abcDEF12345" });
+  assert.equal((await call(env, `/api/admin/kantor/video/preview?id=${job.id}&kind=mp4`, { headers: bearer })).status, 404);
+  // tolak: file dihapus, naskah ditahan
+  await put("n-q", "mp4", mp4); await post(env, "/api/admin/kantor/video/done", { id: "n-q", ok: true, preview: true, size: 64 });
+  await post(env, "/api/admin/kantor/video", { id: "n-q", action: "tolak" });
+  items = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items;
+  assert.equal(items.find((x) => x.id === "n-q").state, "ditahan");
+  assert.equal((await call(env, "/api/admin/kantor/video/preview?id=n-q&kind=mp4", { headers: bearer })).status, 404);
+  // tinjau bisa dimatikan: runner langsung mengunggah
+  await post(env, "/api/admin/kantor/video", { review: false });
+  await post(env, "/api/admin/kantor/video", { id: "n-q", action: "lepas" });
+  assert.equal((await j(await post(env, "/api/admin/kantor/video/next", { id: "n-q", peek: true }))).data.job.review, false);
 });

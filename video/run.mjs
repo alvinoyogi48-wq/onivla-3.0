@@ -148,6 +148,28 @@ async function finish(job) {
   sh('python3', [path.join(TOOLS, 'thumb.py'), path.join(FR, `f${String(tf).padStart(4, '0')}.jpg`), path.join(WORK, 'job.json'), thumb]);
   log('video jadi:', mp4, `${(fs.statSync(mp4).size / 1e6).toFixed(1)} MB`);
   if (NO_UPLOAD || process.env.JOB_FILE) { log('NO_UPLOAD: tidak diunggah'); return; }
+  if (job.review) { // mode tinjau: simpan ke OnivLa, tunggu "Setujui & unggah" di admin (lalu tahap 'terbit' mengunggah file yang sama)
+    await putPreview(job.id, 'mp4', mp4); await putPreview(job.id, 'jpg', thumb);
+    await api('/api/admin/kantor/video/done', { id: job.id, ok: true, preview: true, size: fs.statSync(mp4).size });
+    log('pratinjau tersimpan; menunggu persetujuan di admin'); return;
+  }
+  await publish(mp4, job, thumb);
+}
+
+// pratinjau: unggah/unduh MP4 dan thumbnail ke penyimpanan privat OnivLa (R2 _system/preview/)
+const previewUrl = (id, kind) => `${SITE}/api/admin/kantor/video/preview?id=${encodeURIComponent(id)}&kind=${kind}`;
+async function putPreview(id, kind, file) {
+  const r = await fetch(previewUrl(id, kind), { method: 'PUT', body: fs.readFileSync(file), headers: { authorization: `Bearer ${TOKEN}`, 'content-type': kind === 'jpg' ? 'image/jpeg' : 'video/mp4', 'user-agent': 'onivla-video' } });
+  if (!r.ok) throw new Error(`pratinjau ${kind} gagal disimpan (HTTP ${r.status}): ${(await r.text()).slice(0, 160)}`);
+}
+async function getPreview(id, kind, file) {
+  const r = await fetch(previewUrl(id, kind), { headers: { authorization: `Bearer ${TOKEN}`, 'user-agent': 'onivla-video' } });
+  if (!r.ok) throw new Error(`pratinjau ${kind} tidak bisa diunduh (HTTP ${r.status})`);
+  fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+}
+
+// unggah ke YouTube (+ Facebook Reels) lalu lapor ke Worker
+async function publish(mp4, job, thumb) {
   const up = await upload(mp4, job, thumb);
   log(`terunggah: https://youtu.be/${up.id} (${up.privacy})`);
   // Facebook Reels (opsional): gagal di Facebook tidak membatalkan YouTube, hanya dicatat
@@ -196,6 +218,22 @@ async function main() {
     const { job } = await api('/api/admin/kantor/video/next', { id, peek: true });
     const r = await fbUpload(mp4, job); log(`Facebook Reels "${job.title}": ${r.id} (${r.state === 'DRAFT' ? 'draf' : 'terbit'})`);
     await api('/api/admin/kantor/video/done', { id, facebook_only: true, facebook_id: r.id, facebook_state: r.state });
+    return;
+  }
+  if (STAGE === 'terbit') { // pratinjau disetujui di admin: unggah MP4 yang tersimpan, tanpa render ulang
+    const id = process.env.JOB_ID; if (!id) throw new Error('terbit butuh JOB_ID');
+    let job = null;
+    try {
+      ({ job } = await api('/api/admin/kantor/video/next', { id, peek: true }));
+      fs.mkdirSync(WORK, { recursive: true });
+      const mp4 = path.join(WORK, `onivla-${id}.mp4`), thumb = path.join(WORK, 'thumbnail.jpg');
+      await getPreview(id, 'mp4', mp4); await getPreview(id, 'jpg', thumb);
+      log(`pratinjau diunduh: ${(fs.statSync(mp4).size / 1e6).toFixed(1)} MB`);
+      await publish(mp4, job, thumb);
+    } catch (e) {
+      log('GAGAL:', e.message); process.exitCode = 1;
+      await api('/api/admin/kantor/video/done', { id, ok: false, publish: true, error: String(e.message || e).slice(0, 280) }).catch(() => {});
+    }
     return;
   }
   if (STAGE === 'finish') { const job = readJob(); try { await finish(job); } catch (e) { await reportFail(job, e); } return; }

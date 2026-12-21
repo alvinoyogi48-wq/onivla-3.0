@@ -41,7 +41,7 @@ import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { kartuAdmin, kartuAuto, autoCards } from "./src/kartu.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.36";
+const VERSION = "4.0.37";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -318,7 +318,7 @@ async function adminApi(request, env, url, path, method) {
   if (path === "/api/admin/kantor/auto-articles" && method === "POST") return json({ ok: true, data: await autoArticles(env, { max: 1 }) });
   if (path === "/api/admin/kantor/whatsapp") return whatsappAdmin(request, env);
   if (path === "/api/admin/kantor/tts" || path === "/api/admin/kantor/audio") return ttsAdmin(request, env, path, url);
-  if (path === "/api/admin/kantor/video" || path === "/api/admin/kantor/video/next" || path === "/api/admin/kantor/video/done") return videoAdmin(request, env, path, url);
+  if (path === "/api/admin/kantor/video" || path === "/api/admin/kantor/video/next" || path === "/api/admin/kantor/video/done" || path === "/api/admin/kantor/video/preview") return videoAdmin(request, env, path, url);
   if (path === "/api/admin/facebook/kartu") return kartuAdmin(request, env);
   if (path === "/api/admin/facebook/kartu/next" || path === "/api/admin/facebook/kartu/done") return kartuAuto(request, env, path);
   if (path === "/api/admin/backup" || path === "/api/admin/backup/file" || path === "/api/admin/site") return siteOpsAdmin(request, env, path, url);

@@ -778,7 +778,7 @@
 
   // ---------- Video otomatis (render + unggah YouTube lewat GitHub Actions) ----------
   const VSTATE = { siap: ["published", "siap dirender"], tunggu: ["draft", "masa tinjau"], ditahan: ["archived", "ditahan"], "perlu-izin": ["archived", "perlu izin"],
-    render: ["draft", "sedang dirender"], terunggah: ["published", "terunggah"], gagal: ["archived", "gagal"], tidak: ["archived", "belum bisa"] };
+    render: ["draft", "sedang dirender"], pratinjau: ["draft", "menunggu tinjauan"], mengunggah: ["draft", "sedang diunggah"], terunggah: ["published", "terunggah"], gagal: ["archived", "gagal"], tidak: ["archived", "belum bisa"] };
   // Kartu berita Facebook: Petrok menyiapkan teks dari profil/artikel terbit, gambar digambar di sini, tayang hanya setelah tombol Posting.
   const KSTATE = { antre: ["draft", "masa tinjau"], ditahan: ["archived", "ditahan"], gagal: ["archived", "gagal"], terposting: ["published", "terposting"] };
   async function kartuView(box) {
@@ -837,27 +837,37 @@
     const st = d.settings || {}, on = !!st.auto_video;
     const post = (body, msg) => async (e) => { e.target.disabled = true; try { await api("/api/admin/kantor/video", "POST", body); toast(msg); box.replaceChildren(h("summary", { text: "Video otomatis YouTube" })); box.open = true; videoView(box); } catch (er) { toast(er.message); e.target.disabled = false; } };
     box.querySelector("summary").textContent = `Video otomatis YouTube — ${on ? "aktif" : "mati"}`;
+    const review = st.review !== false;
     const act = (x) => {
       const b = (label, action, msg) => h("button", { class: "btn ghost sm", type: "button", text: label, onclick: post({ id: x.id, action }, msg) });
-      if (x.state === "siap" || x.state === "tunggu") return [d.trigger && d.trigger.configured ? h("button", { class: "btn sm", type: "button", text: "Buat & unggah sekarang",
-        onclick: (e) => { if (confirm(`Buat video "${x.title}" sekarang dan unggah ke YouTube${x.state === "tunggu" ? " tanpa menunggu masa tinjau 24 jam" : ""}?`)) post({ trigger: true, id: x.id }, "Render dimulai di GitHub (sekitar 20 menit).")(e); } }) : null,
+      if (x.state === "siap" || x.state === "tunggu") return [d.trigger && d.trigger.configured ? h("button", { class: "btn sm", type: "button", text: review ? "Buat video sekarang" : "Buat & unggah sekarang",
+        onclick: (e) => { if (confirm(review ? `Buat video "${x.title}" sekarang${x.state === "tunggu" ? " tanpa menunggu masa tinjau 24 jam" : ""}? Video masuk pratinjau dulu, belum diunggah.` : `Buat video "${x.title}" sekarang dan unggah ke YouTube${x.state === "tunggu" ? " tanpa menunggu masa tinjau 24 jam" : ""}?`)) post({ trigger: true, id: x.id }, "Render dimulai di GitHub (sekitar 20 menit).")(e); } }) : null,
         b("Tahan", "tahan", "Ditahan: tidak dibuat video.")];
+      if (x.state === "pratinjau") return [h("button", { class: "btn sm", type: "button", text: "Setujui & unggah", onclick: (e) => { if (confirm(`Unggah video "${x.title}" ke YouTube${st.facebook !== false ? " dan Facebook" : ""} sekarang?`)) post({ id: x.id, action: "setujui" }, "Disetujui. Video diunggah dalam beberapa menit.")(e); } }),
+        h("button", { class: "btn ghost sm", type: "button", text: "Tolak", onclick: (e) => { if (confirm(`Tolak video "${x.title}"? File pratinjau dihapus dan naskah ditahan (bisa diedit lalu dilepas untuk dirender ulang).`)) post({ id: x.id, action: "tolak" }, "Ditolak: naskah ditahan.")(e); } }),
+        h("button", { class: "btn ghost sm", type: "button", text: "Render ulang", onclick: (e) => { if (confirm(`Hapus pratinjau "${x.title}" dan kembalikan ke antrean render?`)) post({ id: x.id, action: "ulang" }, "Kembali ke antrean render.")(e); } })];
       if (x.state === "ditahan") return b("Lepas tahan", "lepas", "Tahanan dilepas.");
       if (x.state === "perlu-izin") return b("Izinkan dibuat video", "izinkan", "Diizinkan.");
       if (x.state === "gagal") return b("Coba lagi", "ulang", "Akan dicoba lagi pada putaran berikutnya.");
       return null;
     };
-    const info = (x) => x.state === "tunggu" ? `mulai ${left(x.at)} lagi` : x.state === "terunggah" ? "" : x.reason || x.error || "";
+    const info = (x) => x.state === "tunggu" ? `mulai ${left(x.at)} lagi` : x.state === "terunggah" ? "" : x.state === "pratinjau" ? [`Selesai dirender ${ago(x.at)}${x.size ? ` · ${(x.size / 1048576).toFixed(0)} MB` : ""}. Tonton dulu, lalu setujui atau tolak.`, x.error].filter(Boolean).join(" ") : x.reason || x.error || "";
+    const pv = (x, kind) => `/api/admin/kantor/video/preview?id=${encodeURIComponent(x.id)}&kind=${kind}`;
     const rows = (d.items || []).filter((x) => x.state !== "tidak" || x.reason !== "naskah terlalu pendek").slice(0, 10).map((x) => h("div", { class: "cat-row" },
       h("div", {}, h("b", { text: x.title }), " ", h("span", { class: "badge " + (VSTATE[x.state] || ["draft"])[0], text: (VSTATE[x.state] || [, x.state])[1] }),
         x.state === "terunggah" ? h("p", { class: "small" }, h("a", { href: `https://youtu.be/${x.youtube_id}`, target: "_blank", rel: "noopener", text: `youtu.be/${x.youtube_id}` }),
           x.facebook ? (x.facebook.id ? [" · ", h("a", { href: `https://www.facebook.com/reel/${x.facebook.id}`, target: "_blank", rel: "noopener", text: x.facebook.state === "DRAFT" ? "Facebook (draf)" : "Facebook Reels" })]
-            : h("span", { class: "muted", text: ` · Facebook gagal: ${x.facebook.error}` })) : null) : info(x) ? h("p", { class: "muted small", text: info(x) }) : null),
+            : h("span", { class: "muted", text: ` · Facebook gagal: ${x.facebook.error}` })) : null) : info(x) ? h("p", { class: "muted small", text: info(x) }) : null,
+        x.state === "pratinjau" ? h("video", { class: "vid-preview", controls: true, playsinline: true, preload: "none", poster: pv(x, "jpg"), src: pv(x, "mp4") }) : null,
+        x.state === "pratinjau" ? h("p", { class: "small" }, h("a", { href: pv(x, "mp4"), download: `onivla-${x.id}.mp4`, text: "Unduh MP4" }), " · ", h("a", { href: pv(x, "jpg"), target: "_blank", rel: "noopener", text: "Lihat thumbnail" })) : null),
       h("div", { class: "acts" }, ...[...[].concat(act(x)), x.state !== "render" ? h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(`Buang naskah "${x.title}" beserta audionya? Tidak bisa dibatalkan.`)) post({ id: x.id, action: "buang" }, "Naskah dibuang.")(e); } }) : null].filter(Boolean))));
     box.append(
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Buat dan unggah video otomatis" }), " ", h("span", { class: "badge " + (on ? "published" : "archived"), text: on ? "aktif" : "mati" }),
         h("p", { class: "muted small", text: "Dua kali sehari (11.17 dan 18.17 WIB, jadi sekitar 11.40 dan 18.40 WIB, sebelum jam ramai), Cloudflare memicu GitHub Actions merender 1 video kartun 3D dari naskah Bagong yang sudah punya audio dan lewat masa tinjau 24 jam, lalu Petrok mengunggahnya ke YouTube dengan judul, deskripsi, tag, dan thumbnail otomatis. Naskah dengan angka yang belum terverifikasi butuh izin Anda." })),
         h("button", { class: "btn ghost sm", type: "button", text: on ? "Matikan" : "Nyalakan", onclick: post({ auto_video: !on }, on ? "Video otomatis dimatikan." : "Video otomatis dinyalakan.") })),
+      h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Tinjau dulu sebelum diunggah" }), " ", h("span", { class: "badge " + (review ? "published" : "archived"), text: review ? "aktif" : "mati" }),
+        h("p", { class: "muted small", text: "Bila aktif, video yang selesai dirender disimpan sebagai pratinjau di sini. Video baru diunggah ke YouTube dan Facebook setelah Anda menonton dan menekan Setujui & unggah. Bila dimatikan, video langsung diunggah setelah dirender." })),
+        h("button", { class: "btn ghost sm", type: "button", text: review ? "Matikan" : "Nyalakan", onclick: post({ review: !review }, review ? "Video langsung diunggah setelah dirender." : "Video menunggu tinjauan Anda sebelum diunggah.") })),
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Status unggahan" }), h("p", { class: "muted small", text: "Selama proyek Google belum diaudit, YouTube mengunci unggahan lewat API sebagai privat. Ubah jadi publik di YouTube Studio." })),
         h("div", { class: "acts" }, ...[["private", "Privat"], ["unlisted", "Tidak publik"], ["public", "Publik"]].map(([v, t]) => h("button", { class: v === st.privacy ? "btn sm" : "btn ghost sm", type: "button", text: t, "aria-pressed": String(v === st.privacy), onclick: post({ privacy: v }, `Status unggahan: ${t}.`) })))),
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Facebook Reels" }), " ", h("span", { class: "badge " + (st.facebook !== false ? "published" : "archived"), text: st.facebook !== false ? "ikut diunggah" : "mati" }),

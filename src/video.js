@@ -14,14 +14,18 @@ const MAX_TRIES = 2;
 const SLOT_GAP_MS = 3 * 3600e3;            // jarak minimal jadwal cadangan GitHub dari render terakhir
 export const RENDER_HOURS_UTC = [4, 11];   // pemicu Cloudflare: 11.17 & 18.17 WIB (cron menit 17)
 export const GITHUB_REPO = "alvinoyogi48-wq/onivla-3.0";
-const DEFAULTS = { auto_video: false, privacy: "private", per_run: 1, facebook: true }; // facebook: ikut unggah ke Facebook Reels bila secret FB_* ada di GitHub
+const DEFAULTS = { auto_video: false, privacy: "private", per_run: 1, facebook: true, review: true }; // review: video ditinjau dulu di admin sebelum diunggah // facebook: ikut unggah ke Facebook Reels bila secret FB_* ada di GitHub
 export const readVideoSettings = async (env) => ({ ...DEFAULTS, ...(await readJson(env, VIDEO_KEY, {})) });
 
-/** Status antrean satu naskah: siap | tunggu | ditahan | perlu-izin | render | terunggah | gagal | tidak. */
+/** Status antrean satu naskah: siap | tunggu | ditahan | perlu-izin | render | pratinjau | mengunggah | terunggah | gagal | tidak.
+ * pratinjau: video sudah jadi dan tersimpan di R2 (_system/preview/), menunggu "Setujui & unggah" di admin. */
 export function videoState(s, now = Date.now()) {
   const v = s.video || {};
   if (v.state === "terunggah") return { state: "terunggah", youtube_id: v.youtube_id, at: v.at, ...(v.facebook ? { facebook: v.facebook } : {}) };
   if (v.state === "ditahan") return { state: "ditahan" };
+  if (v.state === "mengunggah" && now - Date.parse(v.at || 0) < STALE_MS) return { state: "mengunggah", at: v.at };
+  if (v.state === "pratinjau" || v.state === "mengunggah") return { state: "pratinjau", at: v.preview_at || v.at, size: v.size || 0,
+    ...(v.state === "mengunggah" ? { error: "Unggahan tidak melapor; coba setujui lagi." } : v.error ? { error: v.error } : {}) };
   if (v.state === "render" && now - Date.parse(v.at || 0) < STALE_MS) return { state: "render", at: v.at };
   if (v.state === "gagal" && (v.tries || 0) >= MAX_TRIES) return { state: "gagal", error: v.error || "", tries: v.tries };
   if (!s.audio || !s.audio.at) return { state: "tidak", reason: "audio narasi belum dibuat" };
@@ -73,7 +77,7 @@ export async function jobFor(env, s, settings) {
     lines: [s.hook, ...(s.points || []), s.closing].filter(Boolean), onscreen: s.onscreen || [], narration: s.eleven || elevenNarration(s),
     audio: `/api/admin/kantor/audio?id=${encodeURIComponent(s.id)}&download=1`,
     ...(s.audio && s.audio.words ? { timing: `/api/admin/kantor/audio?id=${encodeURIComponent(s.id)}&words=1` } : {}),
-    meta: uploadMeta(s, c, site), privacy: ["private", "unlisted", "public"].includes(settings.privacy) ? settings.privacy : "private", facebook: settings.facebook !== false,
+    review: settings.review !== false, meta: uploadMeta(s, c, site), privacy: ["private", "unlisted", "public"].includes(settings.privacy) ? settings.privacy : "private", facebook: settings.facebook !== false,
   };
 }
 
@@ -109,6 +113,53 @@ export async function nextJob(env, { now = Date.now(), force = "", peek = false,
   return { job };
 }
 
+/** Jalankan workflow video.yml di GitHub (butuh secret GITHUB_TOKEN). Mengembalikan pesan galat, atau "" bila berhasil. */
+async function dispatch(env, inputs) {
+  const repo = String(env.GITHUB_REPO || GITHUB_REPO);
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/video.yml/dispatches`, {
+      method: "POST", body: JSON.stringify({ ref: "main", inputs }), signal: AbortSignal.timeout(15000),
+      headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "onivla-worker", "content-type": "application/json" } });
+    return r.status === 204 ? "" : `GitHub menjawab HTTP ${r.status}: ${(await r.text()).slice(0, 160)}`;
+  } catch (e) { return `GitHub tidak bisa dihubungi: ${String(e && e.message || e).slice(0, 120)}`; }
+}
+
+// ---------- pratinjau: MP4 + thumbnail hasil render disimpan privat di R2 sampai disetujui ----------
+const PREVIEW_MAX = 95 * 1048576;
+const previewKey = (id, kind) => `_system/preview/${id}.${kind === "jpg" ? "jpg" : "mp4"}`;
+const dropPreview = async (env, id) => { if (env.MEDIA && env.MEDIA.delete) for (const k of ["mp4", "jpg"]) await env.MEDIA.delete(previewKey(id, k)).catch(() => {}); };
+
+/** PUT (runner, isi mentah) atau GET/HEAD (admin, mendukung Range agar video bisa diputar dan digeser) ?id=&kind=mp4|jpg */
+async function previewFile(request, env, url) {
+  const id = cleanText(url.searchParams.get("id") || "", 40), kind = url.searchParams.get("kind") === "jpg" ? "jpg" : "mp4";
+  if (!/^[A-Za-z0-9_-]{3,40}$/.test(id)) return fail("id tidak valid", 400);
+  if (!env.MEDIA) return fail("Penyimpanan R2 belum terpasang", 503);
+  const key = previewKey(id, kind), type = kind === "jpg" ? "image/jpeg" : "video/mp4";
+  if (request.method === "PUT") {
+    if (!(await readJson(env, SCRIPTS_KEY, [])).some((x) => x.id === id)) return fail("Naskah tidak ditemukan", 404);
+    const len = Number(request.headers.get("content-length") || 0);
+    if (!len) return fail("Isi berkas kosong", 400);
+    if (len > PREVIEW_MAX) return fail("Berkas pratinjau terlalu besar (maks 95 MB)", 413);
+    await env.MEDIA.put(key, request.body, { httpMetadata: { contentType: type } });
+    return json({ ok: true, data: { key, size: len } });
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") return fail("Method not allowed", 405);
+  const head = await env.MEDIA.head(key);
+  if (!head) return fail("Pratinjau tidak ditemukan", 404);
+  const size = head.size, base = { "content-type": type, "cache-control": "private, no-store", "accept-ranges": "bytes", "x-content-type-options": "nosniff" };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") || "");
+  if (m && (m[1] || m[2])) {
+    let start, end;
+    if (!m[1]) { start = Math.max(0, size - Number(m[2])); end = size - 1; } else { start = Number(m[1]); end = m[2] ? Math.min(size - 1, Number(m[2])) : size - 1; }
+    if (start >= size || start > end) return new Response(null, { status: 416, headers: { ...base, "content-range": `bytes */${size}` } });
+    const obj = await env.MEDIA.get(key, { range: { offset: start, length: end - start + 1 } });
+    return new Response(request.method === "HEAD" ? null : obj.body, { status: 206, headers: { ...base, "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(end - start + 1) } });
+  }
+  if (request.method === "HEAD") return new Response(null, { headers: { ...base, "content-length": String(size) } });
+  const obj = await env.MEDIA.get(key);
+  return new Response(obj.body, { headers: { ...base, "content-length": String(size) } });
+}
+
 /** Pemicu render dari cron Cloudflare (lebih tepat waktu daripada jadwal GitHub, dan tidak mati setelah 60 hari repo sepi).
  * Butuh secret Cloudflare GITHUB_TOKEN (fine-grained, repo OnivLa saja, izin Actions: Read and write). Hanya memicu bila ada naskah siap. */
 export async function triggerRender(env, { now = Date.now(), force = false, id = "" } = {}) {
@@ -126,14 +177,7 @@ export async function triggerRender(env, { now = Date.now(), force = false, id =
   }
   const { job, reason } = await nextJob(env, { now, peek: true, force: id }).catch((e) => ({ job: null, reason: e.message }));
   if (!job) return save({ at: new Date(now).toISOString(), ok: true, started: false, note: reason || "tidak ada naskah siap" });
-  const repo = String(env.GITHUB_REPO || GITHUB_REPO);
-  let r, err = "";
-  try {
-    r = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/video.yml/dispatches`, {
-      method: "POST", body: JSON.stringify({ ref: "main", inputs: id ? { job_id: id } : {} }), signal: AbortSignal.timeout(15000),
-      headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "onivla-worker", "content-type": "application/json" } });
-    if (r.status !== 204) err = `GitHub menjawab HTTP ${r.status}: ${(await r.text()).slice(0, 160)}`;
-  } catch (e) { err = `GitHub tidak bisa dihubungi: ${String(e && e.message || e).slice(0, 120)}`; }
+  const err = await dispatch(env, id ? { job_id: id } : {});
   const t = await save({ at: new Date(now).toISOString(), ok: !err, started: !err, job: job.id, ...(err ? { error: err } : {}) });
   await logActivity(env, "sosmed", err ? `Pemicu render gagal: ${err}` : `Memicu render video "${job.title}" di GitHub.`).catch(() => {});
   if (err && waConfigured(env)) await sendWhatsApp(env, `OnivLa: pemicu render video gagal. ${err}`).catch(() => {});
@@ -152,7 +196,7 @@ export async function coverage(env, scripts, now = Date.now()) {
     const mine = scripts.filter((s) => s.company_id === c.id || low(s.company) === low(c.name));
     const yt = mine.filter((s) => s.video && s.video.state === "terunggah").map((s) => ({ title: s.title, youtube_id: s.video.youtube_id }));
     const site = vids.filter((v) => low(v.company) === low(c.name)).map((v) => ({ title: v.title, url: v.url }));
-    const antre = mine.filter((s) => ["siap", "tunggu", "render", "perlu-izin", "ditahan"].includes(videoState(s, now).state)).map((s) => ({ id: s.id, title: s.title, state: videoState(s, now).state }));
+    const antre = mine.filter((s) => ["siap", "tunggu", "render", "perlu-izin", "ditahan", "pratinjau", "mengunggah"].includes(videoState(s, now).state)).map((s) => ({ id: s.id, title: s.title, state: videoState(s, now).state }));
     const articles = ins.filter((i) => low(i.company) === low(c.name)).length;
     return { id: c.id, name: c.name, category: c.category || "", video: yt.length || site.length ? { youtube: yt, site } : null, articles, antre };
   }).sort((a, b) => (!!b.video - !!a.video) || (b.antre.length - a.antre.length) || a.name.localeCompare(b.name, "id"));
@@ -170,6 +214,19 @@ export async function finishJob(env, b, { now = Date.now() } = {}) {
     await logActivity(env, "sosmed", `Video "${s.title}" dikirim ke Facebook Reels${s.video.facebook.state === "DRAFT" ? " sebagai draf" : ""}.`).catch(() => {});
     return { id, state: s.video.state, facebook: s.video.facebook };
   }
+  if (b.preview === true && b.ok === true) { // render selesai dalam mode tinjau: video menunggu persetujuan di admin
+    const s = await update(env, id, (s) => { const t = new Date(now).toISOString(); s.video = { ...(s.video || {}), state: "pratinjau", at: t, preview_at: t, size: Math.max(0, Number(b.size) || 0), error: "" }; });
+    if (!s) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
+    await logActivity(env, "sosmed", `Video "${s.title}" selesai dirender dan menunggu tinjauan di admin.`).catch(() => {});
+    if (waConfigured(env)) await sendWhatsApp(env, `OnivLa: video "${s.title}" siap ditinjau. Buka admin → Video otomatis untuk menonton lalu Setujui & unggah.`).catch(() => {});
+    return { id, state: "pratinjau" };
+  }
+  if (b.publish === true && b.ok !== true) { // unggah video yang sudah disetujui gagal: pratinjau tetap ada, bisa disetujui lagi
+    const s = await update(env, id, (s) => { s.video = { ...(s.video || {}), state: "pratinjau", error: "Unggah gagal: " + cleanText(String(b.error || "tanpa keterangan"), 280) }; });
+    if (!s) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
+    await logActivity(env, "sosmed", `Unggah video "${s.title}" gagal: ${s.video.error}`).catch(() => {});
+    return { id, state: "pratinjau" };
+  }
   const ok = b.ok === true, yt = cleanText(String(b.youtube_id || ""), 20);
   // Facebook Reels opsional: id angka + status (DRAFT/PUBLISHED), atau pesan gagal; YouTube tetap dianggap berhasil
   const fbId = /^\d{5,25}$/.test(String(b.facebook_id || "")) ? String(b.facebook_id) : "";
@@ -181,13 +238,16 @@ export async function finishJob(env, b, { now = Date.now() } = {}) {
       : { ...v, state: "gagal", at: new Date(now).toISOString(), error: cleanText(String(b.error || "gagal tanpa keterangan"), 300) };
   });
   if (!s) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
+  if (ok) await dropPreview(env, id); // sudah di YouTube: salinan pratinjau tidak diperlukan lagi
   await logActivity(env, "sosmed", ok ? `Video "${s.title}" terunggah ke YouTube (${yt})${b.privacy === "private" ? ", masih privat" : ""}${fb ? (fb.id ? `; Facebook Reels ${fb.state === "DRAFT" ? "sebagai draf" : "terbit"}` : `; Facebook gagal: ${fb.error}`) : ""}.` : `Video "${s.title}" gagal: ${s.video.error}`);
   return { id, state: s.video.state };
 }
 
-/** /api/admin/kantor/video (GET status, POST pengaturan atau aksi), /video/next (POST, runner), /video/done (POST, runner). */
+/** /api/admin/kantor/video (GET status, POST pengaturan atau aksi), /video/next (POST, runner), /video/done (POST, runner),
+ * /video/preview (PUT runner, GET admin). */
 export async function videoAdmin(request, env, path, url) {
   try {
+    if (path.endsWith("/video/preview")) return await previewFile(request, env, url);
     if (path.endsWith("/video/next")) {
       if (request.method !== "POST") return fail("Method not allowed", 405);
       let b; try { b = await request.json(); } catch { b = {}; }
@@ -204,7 +264,19 @@ export async function videoAdmin(request, env, path, url) {
       if (b && b.trigger === true) return json({ ok: true, data: await triggerRender(env, { force: true, id: cleanText(String(b.id || ""), 40) }) }); // tombol "Render sekarang" / "Buat & unggah sekarang"
       if (b.id) {
         const act = String(b.action || ""), id = cleanText(String(b.id), 40);
-        if (!["tahan", "lepas", "izinkan", "ulang", "buang"].includes(act)) return fail("Aksi tidak dikenal", 400);
+        if (!["tahan", "lepas", "izinkan", "ulang", "buang", "setujui", "tolak"].includes(act)) return fail("Aksi tidak dikenal", 400);
+        if (act === "setujui") { // pratinjau disetujui: GitHub mengunggah MP4 yang sama ke YouTube (+ Facebook) tanpa render ulang
+          const s0 = (await readJson(env, SCRIPTS_KEY, [])).find((x) => x.id === id);
+          if (!s0) return fail("Naskah tidak ditemukan", 404);
+          if (videoState(s0).state !== "pratinjau") return fail("Naskah ini tidak sedang menunggu tinjauan", 409);
+          if (!env.MEDIA || !(await env.MEDIA.head(previewKey(id, "mp4")))) return fail("File pratinjau tidak ada; render ulang dulu", 409);
+          if (!env.GITHUB_TOKEN) return fail("Secret GITHUB_TOKEN belum dipasang di Cloudflare", 503);
+          const err = await dispatch(env, { job_id: id, publish: "true" });
+          if (err) return fail(err, 502);
+          await update(env, id, (s) => { s.video = { ...(s.video || {}), state: "mengunggah", at: new Date().toISOString(), error: "" }; });
+          await logActivity(env, "sosmed", `Video "${s0.title}" disetujui; mulai diunggah.`).catch(() => {});
+        }
+        if (act === "tolak" || act === "ulang" || act === "buang") await dropPreview(env, id);
         if (act === "buang") {
           // Buang naskah dari daftar Bagong beserta audionya (video yang sudah di YouTube tidak tersentuh).
           const all = await readJson(env, SCRIPTS_KEY, []), s = all.find((x) => x.id === id);
@@ -214,9 +286,9 @@ export async function videoAdmin(request, env, path, url) {
           if (env.MEDIA && env.MEDIA.delete) { await env.MEDIA.delete(`_system/audio/${id}.mp3`).catch(() => {}); await env.MEDIA.delete(`_system/audio/${id}.words.json`).catch(() => {}); }
           await logActivity(env, "penulis", `Naskah dibuang: "${String(s.title || id).slice(0, 80)}".`).catch(() => {});
         }
-        const s = act === "buang" ? true : await update(env, id, (s) => {
+        const s = act === "buang" || act === "setujui" ? true : await update(env, id, (s) => {
           const v = s.video || {};
-          if (act === "tahan") s.video = { ...v, state: "ditahan" };
+          if (act === "tahan" || act === "tolak") s.video = { ...v, state: "ditahan" };
           if (act === "lepas" || act === "ulang") s.video = { ...v, state: "", tries: 0, error: "" };
           if (act === "izinkan") s.video = { ...v, allowed: true };
         });
@@ -224,6 +296,7 @@ export async function videoAdmin(request, env, path, url) {
       } else {
         if (typeof b.auto_video === "boolean") st.auto_video = b.auto_video;
         if (typeof b.facebook === "boolean") st.facebook = b.facebook;
+        if (typeof b.review === "boolean") st.review = b.review;
         if (["private", "unlisted", "public"].includes(b.privacy)) st.privacy = b.privacy;
         await writeJson(env, VIDEO_KEY, st);
       }

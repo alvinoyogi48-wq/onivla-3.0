@@ -30,6 +30,10 @@ on:
         description: "Render saja, jangan unggah (uji)"
         type: boolean
         default: false
+      publish:
+        description: "Unggah video pratinjau yang sudah disetujui (butuh job_id; tanpa render ulang)"
+        type: boolean
+        default: false
 
 concurrency:
   group: video-onivla
@@ -45,6 +49,7 @@ env:
 
 jobs:
   siapkan:
+    if: ${{ !inputs.publish }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -181,3 +186,25 @@ jobs:
             video/work/job.json
           retention-days: 7
           if-no-files-found: ignore
+
+  # Pratinjau disetujui di admin (tombol "Setujui & unggah"): unduh MP4 + thumbnail dari OnivLa, unggah ke YouTube (+ Facebook).
+  terbitkan:
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+      FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unggah video yang disetujui
+        working-directory: video
+        env:
+          STAGE: terbit
+        run: node run.mjs
