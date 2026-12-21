@@ -127,6 +127,8 @@
       h("details", { class: "fold" }, h("summary", { text: "Pengaturan, cadangan & panduan" }),
         h("div", { class: "panel vid-note" }, h("div", {}, h("h3", { text: "Pustaka media & gambar" }), h("p", { class: "muted small", text: "Semua gambar dan video yang pernah diunggah ke R2: lihat, unggah, atau hapus yang tidak dipakai. Untuk konten baru, unggah gambar langsung di formulirnya." })),
           h("button", { class: "btn ghost sm", type: "button", text: "Buka pustaka", onclick: openMedia })),
+        h("div", { class: "panel vid-note" }, h("div", {}, h("h3", { text: "Kategori" }), h("p", { class: "muted small", text: "Kategori artikel, video, dan industri perusahaan: perbaiki ejaan atau gabungkan kategori yang dobel." })),
+          h("button", { class: "btn ghost sm", type: "button", text: "Kelola kategori", onclick: openCategories })),
         bakBox, gscBox,
         ...(state.schema >= 4 ? [companyGaps()] : []),
       h("div", { class: "panel" }, h("h3", { text: "Alur kerja konten" }),
@@ -145,7 +147,10 @@
 
   // ---------- Perlu tindakan (ringkas, dari Kantor AI) ----------
   // pustaka media tidak lagi di menu bawah (jarang dipakai); dibuka dari Ringkasan → Pengaturan
-  const openMedia = () => { state.view = "media"; state.viewSeq = (state.viewSeq || 0) + 1; document.querySelectorAll("#tabs button").forEach((x) => x.setAttribute("aria-selected", "false")); render(); window.scrollTo(0, 0); };
+  // halaman yang jarang dipakai (pustaka media, kategori) tidak di menu bawah; dibuka dari Ringkasan → Pengaturan
+  const openPage = (v) => () => { state.view = v; state.viewSeq = (state.viewSeq || 0) + 1; document.querySelectorAll("#tabs button").forEach((x) => x.setAttribute("aria-selected", "false")); render(); window.scrollTo(0, 0); };
+  const openMedia = openPage("media"), openCategories = openPage("categories");
+  const backBtn = () => h("button", { class: "btn ghost sm", type: "button", text: "← Ringkasan", onclick: () => goView("overview") });
   const goView = (v) => { const b = document.querySelector(`#tabs button[data-view="${v}"]`); if (b) b.click(); };
   async function renderTodo(box) {
     const title = h("h3", { text: "Perlu tindakan" });
@@ -1033,7 +1038,7 @@
   }
 
   async function renderCategories() {
-    view().replaceChildren(h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Taksonomi" }), h("h2", { text: "Kategori" }))), h("p", { class: "muted", text: "Memuat…" }));
+    view().replaceChildren(h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Taksonomi" }), h("h2", { text: "Kategori" })), backBtn()), h("p", { class: "muted", text: "Memuat…" }));
     let data;
     try { data = (await api("/api/admin/categories")).data; } catch (e) { banner(e.message, "bad"); return; }
     const panel = (type) => {
@@ -1053,7 +1058,7 @@
     const sectors = f ? h("div", { class: "panel" }, h("h3", { text: "Sektor IDX-IC (baku)" }),
       h("p", { class: "muted small", text: "11 sektor resmi Bursa Efek Indonesia. Tetap, tidak dapat diubah; pilih di formulir perusahaan." }),
       h("div", { class: "chip-list" }, ...f.sectors.map((x) => h("span", { class: "chip-s", text: `${x.name} · ${x.count}` })))) : null;
-    view().replaceChildren(h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Taksonomi" }), h("h2", { text: "Kategori" }))),
+    view().replaceChildren(h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Taksonomi" }), h("h2", { text: "Kategori" })), backBtn()),
       h("p", { class: "muted small intro", text: "Ganti nama untuk memperbaiki ejaan, atau ketik nama kategori lain yang sudah ada untuk menggabungkan keduanya. Perubahan berlaku untuk semua konten dengan kategori tersebut dan langsung tampil di situs." }),
       panel("insights"), panel("videos"), panel("companies"), sectors);
   }
@@ -1169,7 +1174,7 @@
       catch (e) { toast(e.message); }
     });
     const seg = h("div", { class: "seg" }, ...[["images/", "Gambar"], ["videos/", "Video"]].map(([k, l]) => h("button", { type: "button", "aria-pressed": String(kind === k), text: l, onclick: () => { state.mediaKind = k; renderMedia(); } })));
-    view().replaceChildren(h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Cloudflare R2" }), h("h2", { text: "Gambar & media" })), h("button", { class: "btn ghost sm", type: "button", text: "← Ringkasan", onclick: () => goView("overview") })),
+    view().replaceChildren(h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Cloudflare R2" }), h("h2", { text: "Gambar & media" })), backBtn()),
       h("div", { class: "toolbar" }, seg, file), h("p", { class: "muted small", text: "Gambar maks 8 MB (JPEG/PNG/WebP/AVIF). Video langsung maks 25 MB; untuk video panjang gunakan tautan YouTube." }), h("div", { class: "media-grid", id: "mg" }, "Memuat…"));
     try {
       const j = await api("/api/admin/media?prefix=" + encodeURIComponent(kind));

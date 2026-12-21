@@ -164,7 +164,7 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 @media (max-width:860px){
   body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
   .shell{grid-template-rows:auto 1fr;min-height:calc(100svh - 64px)}
-  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;overflow:visible;width:auto;padding:4px 2px calc(4px + env(safe-area-inset-bottom,0px));background:#0b0b0bf2;border-top:1px solid var(--line);backdrop-filter:blur(8px)}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;overflow:visible;width:auto;padding:4px 2px calc(4px + env(safe-area-inset-bottom,0px));background:#0b0b0bf2;border-top:1px solid var(--line);backdrop-filter:blur(8px)}
   .tabs button{flex-direction:column;justify-content:center;gap:2px;min-height:54px;padding:2px;border:0;border-radius:10px;text-align:center;font-size:.64rem;letter-spacing:-.01em;white-space:nowrap;overflow:hidden}
   .tabs button[aria-selected=true]{background:transparent;color:#fff}
   .tabs button[aria-selected=true] .lbl{color:var(--red-hi)}

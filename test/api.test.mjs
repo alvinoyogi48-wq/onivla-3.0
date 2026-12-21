@@ -575,11 +575,14 @@ test("kategori: daftar dengan jumlah, ganti nama/gabung, kosongkan, validasi & l
   assert.equal((await call(env, "/api/admin/categories", { method: "DELETE", headers: bearer })).status, 405);
 });
 
-test("Admin Studio: aset berversi, tab Kategori, beacon tidak menghitung admin", async () => {
+test("Admin Studio: aset berversi, halaman Kategori & Media dari Ringkasan, beacon tidak menghitung admin", async () => {
   const html = readFileSync(join(PUBLIC, "admin.html"), "utf8");
   assert.match(html, /href="\/assets\/admin\.css\?v=[0-9a-f]{8}"/);
   assert.match(html, /src="\/assets\/admin\.js\?v=[0-9a-f]{8}"/);
-  assert.match(html, /data-view="categories"/);
+  assert.doesNotMatch(html, /data-view="(categories|media)"/, "jarang dipakai: tidak di menu bawah");
+  const js = readFileSync(join(PUBLIC, "assets", "admin.js"), "utf8");
+  assert.match(js, /openPage\("categories"\)/); assert.match(js, /openPage\("media"\)/);
+  assert.match(js, /state\.view === "categories"\) return renderCategories\(\)/, "halaman kategori tetap ada");
   assert.doesNotMatch(html, /core\.js/, "admin tidak memuat beacon");
 });
 
