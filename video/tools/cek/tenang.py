@@ -4,7 +4,7 @@
 Cara ukurnya sama dengan smooth_camera.py dan still_frame.py (WinkLore/ricksclips-style-shorts, MIT), tetapi patokannya
 untuk video yang sengaja tenang: kamera bergerak pelan dan halus, tanpa potongan tiap setengah detik.
 
-  python3 tenang.py kamera <video.mp4> [--job job.json]   -> Kamera halus (job.json: momen letupan disengaja dikecualikan): goyangan, zoom mendadak, kamera diam total, gerak jalan-berhenti
+  python3 tenang.py kamera <video.mp4> [--job job.json] [--teks subs.ass.teks.json]   -> Kamera halus (momen letupan & animasi teks disengaja dikecualikan): goyangan, zoom mendadak, kamera diam total, gerak jalan-berhenti
   python3 tenang.py gerak  <video.mp4>   -> Gerak gambar: bagian yang benar-benar mati (gambar hampir tidak berubah)
 
 Yang dianggap masalah (keluar dengan kode 1):
@@ -35,7 +35,14 @@ def acara(job):
     return E
 
 
-def kamera(v, job=None):
+def teks(path):
+    """Frame animasi teks besar (judul pembuka meletup, kata kinetik) dari subs.py: gerak teks, bukan gerak kamera."""
+    import json
+    try: return {f for a, b in json.load(open(path)) for f in range(int(a * 30) - 1, int(b * 30) + 3)}
+    except Exception: return set()
+
+
+def kamera(v, job=None, tk=None):
     import cv2
     cap = cv2.VideoCapture(v); ok, fr = cap.read()
     if not ok: print("tidak bisa dibaca:", v); sys.exit(2)
@@ -58,7 +65,7 @@ def kamera(v, job=None):
                         t = (float(d[0]) * K, float(d[1]) * K); z = (float(np.hypot(M[0, 0], M[1, 0])) - 1) * 100
         T.append(t); Z.append(z); CUT.append(cut); prev = cur
     T = np.array(T); Z = np.array(Z); CUT = np.array(CUT); n = len(T)
-    E = acara(job); ex = np.array([(k + 1) in E for k in range(n)], bool)  # T[k] = gerak dari frame k ke k+1
+    E = acara(job) | (teks(tk) if tk else set()); ex = np.array([(k + 1) in E for k in range(n)], bool)  # T[k] = gerak dari frame k ke k+1
     speed = np.hypot(T[:, 0], T[:, 1]) + np.abs(Z) / 100 * 540
     if ex.any() and not ex.all():  # di momen letupan, kecepatan kamera diisi garis lurus dari sebelum ke sesudahnya
         ok_i = np.where(~ex)[0]; speed = speed.copy(); speed[ex] = np.interp(np.where(ex)[0], ok_i, speed[ok_i])
@@ -125,4 +132,5 @@ def gerak(v):
 if __name__ == "__main__":
     if len(sys.argv) < 3 or sys.argv[1] not in ("kamera", "gerak"): print(__doc__); sys.exit(2)
     job = sys.argv[sys.argv.index("--job") + 1] if "--job" in sys.argv else None
-    sys.exit(kamera(sys.argv[2], job) if sys.argv[1] == "kamera" else gerak(sys.argv[2]))
+    tk = sys.argv[sys.argv.index("--teks") + 1] if "--teks" in sys.argv else None
+    sys.exit(kamera(sys.argv[2], job, tk) if sys.argv[1] == "kamera" else gerak(sys.argv[2]))

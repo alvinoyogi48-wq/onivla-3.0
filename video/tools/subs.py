@@ -22,7 +22,7 @@ def ts(t):
 UNIT = re.compile(r'^(ribu|juta|miliar|triliun|ton|persen|%|km|hektare|negara|cabang|karyawan|pengguna|nasabah)[.,!?;:]?$', re.I)
 SKIP = {'BANK', 'GRUP', 'GROUP', 'PERUSAHAAN', 'PT', 'TBK', 'PADA', 'DI', 'DAN', 'YANG', 'INI', 'ITU', 'KINI', 'DULU', 'SEJAK', 'NAMANYA', 'ITULAH'}
 # adegan yang punya papan/tanda di dalam dunia setinggi kata kinetik (aula bank, rak toko, papan tambang): tanpa kata kinetik
-SIGNED = {'layanan', 'produk', 'tambang'}
+SIGNED = {'layanan', 'produk', 'tambang', 'penutup'}  # penutup: papan nama sudah menampilkan nama & tahun (tidak dobel)
 def seg_at(t):
     f = t * 30
     return next((s for s in segs if s['a'] <= f <= s['b']), None)
@@ -142,6 +142,8 @@ if ask and segs:
 
 # ---------- tipografi kinetik: angka/nama besar Playfair Display + garis amber yang tergambar ----------
 print(len(kin), 'kata tipografi kinetik')
+# waktu animasi teks besar (judul pembuka + kata kinetik) untuk cek kamera: gerak teks bukan gerak kamera (tools/cek/tenang.py --teks)
+json.dump([[0.0, 0.45]] * bool(title and segs) + [[a, a + 0.45] for a, b, txt, score in kin], open(out + '.teks.json', 'w'))
 for a, b, txt, score in kin:
     fs = int(min(176, 1500 / max(4, len(txt) * 0.6)))
     ev.append(f'Dialogue: 1,{ts(a)},{ts(b)},K,,0,0,0,,{{\\an5\\move(540,700,540,664,0,260)\\fs{fs}\\blur10\\t(0,220,\\blur0)\\fscx92\\fscy92\\t(0,260,\\fscx100\\fscy100)\\fad(60,200)}}{esc(txt)}')
