@@ -48,5 +48,5 @@ export function speakable(text) {
 /** Naskah Bagong → narasi ElevenLabs: hook, poin, penutup dipisah baris kosong (jeda alami), tanpa judul/teks layar. */
 export function elevenNarration(script) {
   const parts = [script.hook, ...(script.points || []), script.closing].map((x) => speakable(x)).filter(Boolean);
-  return parts.map((p) => (/[.!?…]$/.test(p) ? p : p + ".")).join("\n\n");
+  return parts.map((p) => (/[.!?…,]$/.test(p) ? p : p + ".")).join("\n\n");
 }
