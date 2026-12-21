@@ -7,6 +7,8 @@ import json, sys, re
 words, out = json.load(open(sys.argv[1], encoding='utf-8')), sys.argv[2]
 TOP_KINDS = {'sejarah', 'bursa', 'info', 'nama', 'peta', 'peringkat', 'usaha'}
 segs = json.load(open(sys.argv[3], encoding='utf-8')).get('segs', []) if len(sys.argv) > 3 else []
+# judul pembuka tampil 0-2,9 detik (lihat bawah): tidak ada tipografi kinetik di rentang itu
+HOOK_T = min(2.9, segs[0]['b'] / 30) + 0.2 if segs and len(sys.argv) > 3 and str(json.load(open(sys.argv[3], encoding='utf-8')).get('title') or '').strip() else 0
 def top_at(t):
     f = t * 30
     return any(s['a'] <= f <= s['b'] and (s['kind'] in TOP_KINDS or s.get('board')) for s in segs)
@@ -25,7 +27,7 @@ def seg_at(t):
 kin, last, per, used = [], -9.0, {}, set()
 for i, w in enumerate(words):
     s = seg_at(w['s'])
-    if not s or s['kind'] in TOP_KINDS or s.get('board') or w['s'] - last < 2.5 or per.get(id(s), 0) >= 2: continue
+    if not s or s['kind'] in TOP_KINDS or s.get('board') or w['s'] - last < 2.5 or per.get(id(s), 0) >= 2 or w['s'] < HOOK_T: continue
     raw = re.sub(r'[{}\\]', '', w['w']); core = raw.strip('.,!?;:"()')
     prev = words[i - 1]['w'] if i else '.'
     if re.search(r'\d', core):
@@ -79,12 +81,13 @@ for gi, g in enumerate(groups):
                 parts.append('{\\c' + (AMBER if j == k else IVORY) + '}' + raw.upper())
         # kelompok baru muncul: naik 18 px + lepas blur; kata berikutnya hanya berganti warna
         anim = '{\\fad(70,0)\\blur6\\t(0,140,\\blur0)}' if k == 0 else ''
-        y = 470 if top else 1330
+        sg = seg_at(g[0]['s'])
+        y = 470 if top else 1400 if sg and sg['kind'] == 'penutup' else 1330  # penutup: kerumunan warga, subtitle lebih rendah agar wajah tidak tertutup
         ev.append(f'Dialogue: 0,{ts(a)},{ts(b)},S,,0,0,0,,{{\\an5\\move(540,{y + (18 if k == 0 else 0)},540,{y},0,140)}}{anim}' + ' '.join(parts))
 
 # ---------- motion graphic: penanda bab di awal tiap adegan (garis teal tergambar + nomor + label) ----------
 LABEL = {'sejarah': 'AWAL MULA', 'info': 'FAKTA', 'layanan': 'LAYANAN', 'usaha': 'BIDANG USAHA', 'nama': 'ANAK USAHA', 'produk': 'PRODUK',
-         'ekspor': 'GLOBAL', 'bursa': 'BURSA SAHAM', 'peta': 'JANGKAUAN', 'peringkat': 'PERINGKAT', 'produksi': 'PRODUKSI', 'penutup': 'AKHIR KISAH'}
+         'ekspor': 'GLOBAL', 'bursa': 'BURSA SAHAM', 'peta': 'JANGKAUAN', 'peringkat': 'PERINGKAT', 'produksi': 'PRODUKSI'}  # penutup tanpa penanda (papan nama ada di kiri atas)
 n = 0
 for s in segs:
     lab = (s.get('head') if s['kind'] == 'usaha' and s.get('head') else LABEL.get(s['kind']))
@@ -93,6 +96,22 @@ for s in segs:
     ev.append(f'Dialogue: 2,{ts(a)},{ts(b)},T,,0,0,0,,{{\\an7\\pos(84,262)\\c{TEAL}\\bord0\\shad0\\p1\\fscx0\\t(0,260,\\fscx100)\\fad(0,220)}}m 0 0 l 170 0 170 7 0 7{{\\p0}}')
     ev.append(f'Dialogue: 2,{ts(a)},{ts(b)},T,,0,0,0,,{{\\an1\\move(84,252,84,246,0,260)\\fnPlayfair Display Black\\i1\\fs96\\c{AMBER}\\fad(160,220)}}{n:02d}')
     ev.append(f'Dialogue: 2,{ts(a + 0.08)},{ts(b)},T,,0,0,0,,{{\\an7\\move(60,292,84,292,0,300)\\fnPoppins SemiBold\\fs44\\fsp6\\c{IVORY}\\fad(200,220)}}{esc(lab)}')
+
+# ---------- pembuka 3 detik pertama: judul pemancing rasa ingin tahu, besar, langsung tampil di frame 0 ----------
+job = json.load(open(sys.argv[3], encoding='utf-8')) if len(sys.argv) > 3 else {}
+title = re.sub(r'[{}\\]', '', str(job.get('title') or '')).strip()
+HOOK_END = 2.9
+if title and segs:
+    hook_end = min(HOOK_END, segs[0]['b'] / 30)
+    words_t, lines, cur = title.split(), [], ''
+    for w in words_t:
+        t = (cur + ' ' + w).strip()
+        if len(t) <= 17 or not cur: cur = t
+        else: lines.append(cur); cur = w
+    lines.append(cur); lines = lines[:4]
+    fs = 112 if len(lines) <= 3 else 96
+    txt = '\\N'.join(('{\\c' + AMBER + '}' if i == len(lines) - 1 else '') + l for i, l in enumerate(lines))
+    ev.append(f'Dialogue: 4,{ts(0)},{ts(hook_end)},K,,0,0,0,,{{\\an5\\pos(540,600)\\fs{fs}\\c{IVORY}\\fscx96\\fscy96\\t(0,500,\\fscx100\\fscy100)\\fad(0,220)}}{txt}')
 
 # ---------- tipografi kinetik: angka/nama besar Playfair Display + garis amber yang tergambar ----------
 print(len(kin), 'kata tipografi kinetik')

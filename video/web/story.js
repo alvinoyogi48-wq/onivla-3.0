@@ -117,14 +117,16 @@ const beats = (S) => EVK.has(S.kind) ? evFrames(S) : S.kind === 'produk' ? [0.33
   : S.kind === 'bursa' ? litFrames(S) : S.kind === 'ekspor' ? stampFrames(S) : [];
 const litFrames = (S) => { const n = String(JOB.company.ticker || '').replace(/[^A-Za-z0-9]/g, '').length || 4, f0 = Math.round(S.a + 0.62 * (S.b - S.a)), st = Math.max(5, Math.round(0.06 * (S.b - S.a))); return Array.from({ length: n }, (_, i) => f0 + i * st); };
 const stampFrames = (S) => S.countries.slice(0, 3).map((_, i) => Math.round(S.a + (0.35 + i * 0.12) * (S.b - S.a)));
-const KICKS = SHOTS.flatMap((S) => beats(S).map((f) => ({ f, a: 0.02 })));
+const KICKS = SHOTS.flatMap((S) => beats(S).map((f) => ({ f, a: 0.025 })));
 // kamera tenang: tanpa zoom/potongan di tiap kata kunci (penekanan lewat tipografi kinetik di subs.py); hanya goyangan kamera tangan halus
 const FLASH = SHOTS.filter((S, i) => i > 0 && zoneOf(S.kind) !== zoneOf(SHOTS[i - 1].kind)).map((S) => S.a);
 const SHADOW = { H: [ZH, 2, 2], A: [ZA, 2, 2], B: [ZB, 1, 0.5], C: [ZC, 2, -10], D: [ZD, 3, 0], E: [ZE, 1, -0.5], F: [ZF, 3, -2], G: [ZG, 2, 0] };
 const BOARD_SHADOW = { tambang: [ZF - 21, 2, -3], layanan: TEMA === 'bank' ? [ZG + 8, 2, -1] : [ZG - 14, 2, -3] };
 export const camAt = (f) => {
-  const S = shotAt(f), c = camFromKeys(CAMS.get(S.i), f, { kicks: KICKS });
-  const hs = (f - S.a) / 30, hand = [0.05 * Math.sin(hs * 1.7 + S.i) + 0.025 * Math.sin(hs * 4.1), 0.035 * Math.sin(hs * 2.3 + 1 + S.i) + 0.015 * Math.sin(hs * 5.3), 0];
+  // satu gerakan utuh per adegan, kecuali adegan yang kameranya mengikuti ketukan (produk, papan berketukan); pembuka mulai cepat
+  const S = shotAt(f), beat = S.kind === 'produk' || ((S.kind === 'tambang' || S.kind === 'layanan') && S.board);
+  const c = camFromKeys(CAMS.get(S.i), f, { kicks: KICKS, glide: beat ? null : S.kind === 'hook' ? 'easeOut' : 'smooth' });
+  const hs = (f - S.a) / 30, hand = [0.05 * Math.sin(hs * 1.7 + S.i), 0.035 * Math.sin(hs * 2.3 + 1 + S.i), 0]; // goyang tangan pelan, tanpa getar cepat
   c.look = [c.look[0] + hand[0], c.look[1] + hand[1], c.look[2]]; c.roll = (c.roll || 0) + 0.35 * Math.sin(hs * 1.3 + S.i);
   c.flash = 0; for (const a of FLASH) if (f >= a && f < a + 6) c.flash = (1 - (f - a) / 6) * 0.7;
   c.shadowAt = S.board ? BOARD_SHADOW[S.kind] : S.kind === 'peta' ? [ZH - 16, 2, -3] : S.kind === 'peringkat' ? [ZH + 16, 2, -3] : SHADOW[zoneOf(S.kind)];

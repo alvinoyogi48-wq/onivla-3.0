@@ -123,7 +123,7 @@ async function finish(job) {
   const have = fs.existsSync(FR) ? fs.readdirSync(FR).filter((f) => /^f\d{4}\.jpg$/.test(f)).length : 0;
   if (have < frames) throw new Error(`render tidak lengkap: ${have}/${frames} frame`);
   sh('python3', [path.join(TOOLS, 'audio.py'), path.join(WORK, 'job.json'), WORK]);
-  sh('python3', [path.join(TOOLS, 'mix.py'), voice, path.join(WORK, 'music.wav'), path.join(WORK, 'sfx.wav'), '--sfx-db', '-10', '--out', path.join(WORK, 'mix_raw.wav')]);
+  sh('python3', [path.join(TOOLS, 'mix.py'), voice, path.join(WORK, 'music.wav'), path.join(WORK, 'sfx.wav'), '--music-db', '-12', '--sfx-db', '-10', '--out', path.join(WORK, 'mix_raw.wav')]);
   // subtitle gaya Shorts dari waktu kata (Poppins + Playfair Display di video/fonts)
   // subtitle ditulis seperti naskah (1990, INDF, PT), bukan seperti ucapan; posisi atas di adegan papan
   const shown = displayWords(job.lines || [], JSON.parse(fs.readFileSync(path.join(WORK, 'words.json'), 'utf8')));
@@ -137,6 +137,12 @@ async function finish(job) {
     '-map', '0:v:0', '-map', '1:a:0', '-vf', vf, '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4]);
   const qa = String(spawnSync('ffmpeg', ['-i', mp4, '-vf', 'freezedetect=n=0.0005:d=0.4,blackdetect=d=0.05', '-an', '-f', 'null', '-']).stderr || '');
   if (/black_start/.test(qa)) log('peringatan QA: ada frame hitam');
+  // pemeriksaan gerak (alat ukur dari skill ricksclips-style-shorts, MIT): hanya laporan di log, tidak membatalkan unggahan
+  for (const cek of ['still_frame.py', 'smooth_camera.py']) {
+    const r = spawnSync('python3', [path.join(TOOLS, 'cek', cek), mp4], { encoding: 'utf8' });
+    const out = String(r.stdout || r.stderr || '').trim().split('\n'), last = out[out.length - 1] || '';
+    log(`cek ${cek}: ${r.status === 0 ? 'LOLOS' : 'PERLU PERBAIKAN'} | ${out.length > 1 ? out[out.length - 2].slice(0, 220) + ' | ' : ''}${last.slice(0, 220)}`);
+  }
   // thumbnail: akhir adegan pembuka (papan nama + Alvino) + judul besar dari judul naskah (tools/thumb.py)
   const h = segs[0], tf = Math.round(h.a + 0.95 * (h.b - h.a)), thumb = path.join(WORK, 'thumbnail.jpg');
   sh('python3', [path.join(TOOLS, 'thumb.py'), path.join(FR, `f${String(tf).padStart(4, '0')}.jpg`), path.join(WORK, 'job.json'), thumb]);

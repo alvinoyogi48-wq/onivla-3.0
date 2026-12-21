@@ -1981,7 +1981,7 @@ test("Pemicu render dari Cloudflare: 11.17 & 18.17 WIB bila ada naskah siap; jad
   globalThis.fetch = async (u, o = {}) => { u = String(u); if (u.startsWith("https://api.github.com/")) { calls.push({ u, o }); return new Response(null, { status: 204 }); } if (u.startsWith("https://www.youtube.com/")) return new Response("<feed></feed>"); return Response.json({ query: { pages: [] } }); };
   try {
     const env = createEnv();
-    const old = new Date(Date.now() - VIDEO_DELAY_MS - 60e3).toISOString();
+    const old = new Date(Date.parse("2026-12-21T04:17:00Z") - VIDEO_DELAY_MS - 60e3).toISOString(); // terikat jam uji, bukan jam sekarang
     await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "n-siap", title: "Kisah Siap", company: "X", hook: "H.", points: ["A."], closing: "C.", words: 120, unverified: [], eleven: "H.", audio: { at: old } }]));
     await post(env, "/api/admin/kantor/video", { auto_video: true });
     const run = async (iso) => { const jobs = []; await worker.scheduled({ scheduledTime: Date.parse(iso) }, env, { waitUntil: (p) => jobs.push(p) }); await Promise.all(jobs); };

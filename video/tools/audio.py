@@ -155,6 +155,9 @@ for i, sg in enumerate(SEGS):
         for j, u in enumerate(ev): place(sfx, pop(), F(a + u * L), 0.7); place(sfx, ding(1046 * 2 ** (j * 3 / 12)), F(a + u * L), 0.4)
         if ev: place(sfx, chime_up(), F(a + ev[-1] * L) + 0.6, 0.4)
     if k == "penutup": place(sfx, sting(), MUSIC_END, 0.5)
+    # motion graphic penanda bab (selaras subs.py): desir halus saat garis tergambar
+    if i and L >= 75 and k in ("sejarah", "info", "layanan", "usaha", "nama", "produk", "ekspor", "bursa", "peta", "peringkat", "penutup", "tambang"):
+        place(sfx, swish(), F(a) + 0.15, 0.4)
 
 def save(name, x):
     pcm = (np.clip(x / max(1e-6, np.abs(x).max()) * 0.9, -1, 1) * 32767).astype(np.int16)

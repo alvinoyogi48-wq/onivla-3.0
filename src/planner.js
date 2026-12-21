@@ -132,23 +132,23 @@ export async function ideaAction(env, { id, action }) {
   return it;
 }
 
-const SCRIPT_SYSTEM = `Kamu Penulis naskah OnivLa (edukasi bisnis Indonesia) untuk YouTube Shorts dan TikTok berdurasi sekitar 60 detik.
+const SCRIPT_SYSTEM = `Kamu Penulis naskah OnivLa (edukasi bisnis Indonesia) untuk YouTube Shorts dan TikTok berdurasi 35-45 detik (pendek dan padat agar ditonton sampai habis).
 Tulis dalam Bahasa Indonesia yang santai tapi jelas, untuk dibacakan narator.
 ATURAN WAJIB:
 1. Gunakan HANYA fakta di SUMBER. Jangan mengarang angka, tahun, nama orang, atau klaim. Bukan saran investasi.
-2. Total narasi (hook + points + closing) 120-170 kata. Naskah di bawah 100 kata DITOLAK.
+2. Total narasi (hook + points + closing) 80-105 kata. Naskah di bawah 70 kata DITOLAK.
 3. hook: 1 kalimat pembuka (3 detik pertama) yang memancing rasa ingin tahu: fakta paling mengejutkan dari SUMBER atau pertanyaan. JANGAN membuka dengan definisi seperti "X adalah salah satu perusahaan ...", dan JANGAN memakai pola "Apa yang membuat X menjadi ...?". Pilih salah satu gaya dan ganti-ganti: merek yang dikenal penonton ("Kamu pasti pernah belanja di ..."), angka atau tahun mengejutkan, tokoh pendirinya, kejadian dramatis, atau "Tahu nggak, ...".
-4. points: 3-4 poin cerita. SETIAP poin berupa 2 kalimat lengkap untuk dibacakan (25-40 kata), bukan judul singkat atau potongan kata.
+4. points: 3 poin cerita. SETIAP poin berupa 1-2 kalimat lengkap untuk dibacakan (15-28 kata), bukan judul singkat atau potongan kata.
 5. Tiap kalimat harus berisi fakta. Jangan menulis kalimat pengisi atau sebab-akibat karangan seperti "yang memungkinkan perusahaan mengembangkan bisnisnya" atau "sehingga dapat dinikmati masyarakat di seluruh dunia".
 6. Bedakan negara dan kawasan: Asia, Eropa, Afrika, Timur Tengah adalah kawasan, bukan negara.
-7. closing: 1-2 kalimat penutup + ajakan menonton cerita perusahaan lain.
+7. closing: 1-2 kalimat penutup yang MENYAMBUNG kembali ke hook (mengulang gambaran atau kata kunci hook dengan makna baru), agar video terasa berputar dan ditonton ulang; boleh ditutup ajakan singkat mengikuti OnivLa.
 8. onscreen: 3-5 teks layar pendek (maks. 5 kata), satu per poin. Jangan menyarankan logo atau tulisan OnivLa di dalam video.
-9. title: judul video maks. 70 huruf. caption: 1-2 kalimat untuk TikTok tanpa hashtag.
+9. title: judul video maks. 70 huruf yang memancing rasa ingin tahu. caption: 1 kalimat pertanyaan yang bikin penasaran untuk TikTok (tanpa hashtag), berdasar fakta di SUMBER.
 10. Semua teks dalam Bahasa Indonesia, termasuk judul. Jangan memakai kata bahasa Inggris seperti "Why", "Secret", atau "Facts".
 11. Variasikan subjek kalimat: sebut nama perusahaan, nama pendek/mereknya, atau nama orangnya. Frasa "perusahaan ini" paling banyak SATU kali di seluruh naskah, dan jangan memulai dua poin dengan kata yang sama.
 Jawab HANYA JSON.`;
 const ENGLISH = /\b(why|how|what|secret|secrets|facts?|story|the|success|journey)\b/i;
-export const MIN_SCRIPT_WORDS = 100;
+export const MIN_SCRIPT_WORDS = 70; // ±35-45 detik narasi
 const REGIONS = "Asia|Eropa|Afrika|Timur Tengah|Oseania|Amerika Latin|Asia Tenggara";
 /** Cek mutu naskah (Tedy untuk naskah): hook berupa definisi, kalimat pengisi, kawasan disebut negara. */
 export function scriptIssues(s) {
@@ -220,7 +220,7 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
   for (let tries = 0; tries < 2 && bad(s) > 0; tries++) {
     // terlalu pendek / judul berbahasa Inggris / hook definisi, kalimat pengisi → minta ditulis ulang
     const why = [count(s) < MIN_SCRIPT_WORDS ? `hanya ${count(s)} kata` : "", ENGLISH.test(s.title) ? "judulnya memakai bahasa Inggris" : "", ...scriptIssues(s)].filter(Boolean).join("; ");
-    const again = shape(await askJson(env, SCRIPT_SYSTEM, `${ask}\n\nNASKAH SEBELUMNYA DITOLAK: ${why}. Tulis ulang lengkap 120-170 kata: tiap poin 2 kalimat utuh (25-40 kata) yang enak dibacakan, judul berbahasa Indonesia. Tetap hanya memakai fakta di SUMBER.\nNaskah sebelumnya: ${JSON.stringify(s)}`, { max: 1400, temperature: 0.6, schema: SCHEMA_SCRIPT }));
+    const again = shape(await askJson(env, SCRIPT_SYSTEM, `${ask}\n\nNASKAH SEBELUMNYA DITOLAK: ${why}. Tulis ulang lengkap 80-105 kata: 3 poin, tiap poin 1-2 kalimat utuh (15-28 kata) yang enak dibacakan, judul berbahasa Indonesia. Tetap hanya memakai fakta di SUMBER.\nNaskah sebelumnya: ${JSON.stringify(s)}`, { max: 1400, temperature: 0.6, schema: SCHEMA_SCRIPT }));
     if (again.hook && again.points.length >= 2 && (bad(again) < bad(s) || (bad(again) === bad(s) && count(again) > count(s)))) s = again;
   }
   if (!s.hook || s.points.length < 2) throw Object.assign(new Error("Naskah dari AI tidak lengkap; coba lagi."), { status: 502 });

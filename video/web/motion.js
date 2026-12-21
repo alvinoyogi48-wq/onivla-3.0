@@ -20,19 +20,32 @@ export const spline = (pts, u) => {
 };
 /** Camera from keys {f,pos,look,fov,roll,ease?}. 3+ keys inside one glide use a spline (no corners).
  *  Every hold creeps (push-in) so nothing ever freezes; add kicks for impacts. */
-export const camFromKeys = (K, f, { creep = 0.0012, kicks = [] } = {}) => {
+export const camFromKeys = (K, f, { creep = 0.0012, kicks = [], glide = null } = {}) => {
+  // glide: satu gerakan utuh per adegan ("bell": pelan -> cepat -> pelan) melewati semua kunci, tanpa berhenti di tengah.
+  // glide = 'smooth' | 'easeOut' (mulai cepat, untuk pembuka). Tanpa glide: tiap ruas punya easing sendiri (adegan berketukan).
   let c;
   if (f <= K[0].f) c = { ...K[0] };
   else if (f >= K[K.length - 1].f) c = { ...K[K.length - 1] };
-  else {
+  else if (glide && K.length > 2) {
+    const u = M[glide]((f - K[0].f) / (K[K.length - 1].f - K[0].f));
+    const g = K[0].f + u * (K[K.length - 1].f - K[0].f), i = Math.max(0, K.findIndex((k, j) => g >= k.f && g <= K[j + 1].f)), a = K[i], b = K[i + 1];
+    const t = clamp((g - a.f) / Math.max(1, b.f - a.f));
+    // posisi lewat spline melalui semua kunci (+ titik bantu path) agar tidak ada sudut
+    const pts = [], fs = [];
+    K.forEach((k, j) => { if (j && k.path) k.path.forEach((p, m) => { pts.push(p); fs.push(K[j - 1].f + (k.f - K[j - 1].f) * (m + 1) / (k.path.length + 1)); }); pts.push(k.pos); fs.push(k.f); });
+    const at = (() => { let j = fs.findIndex((x, m) => g >= x && g <= fs[m + 1]); if (j < 0) j = fs.length - 2; return (j + clamp((g - fs[j]) / Math.max(1, fs[j + 1] - fs[j]))) / (fs.length - 1); })();
+    c = { pos: spline(pts, at), look: lerp3(a.look, b.look, t), fov: lerp(a.fov, b.fov, t), roll: lerp(a.roll || 0, b.roll || 0, t) };
+  } else {
     const i = K.findIndex((k, j) => f >= k.f && f <= K[j + 1].f), a = K[i], b = K[i + 1];
     const ease = M[b.ease || 'smooth'], t = ease((f - a.f) / (b.f - a.f));
     if (b.path) { // optional via-points for curved moves: b.path = [[x,y,z], ...]
       const pts = [a.pos, ...b.path, b.pos]; c = { pos: spline(pts, t), look: lerp3(a.look, b.look, t), fov: lerp(a.fov, b.fov, t), roll: lerp(a.roll || 0, b.roll || 0, t) };
     } else c = { pos: lerp3(a.pos, b.pos, t), look: lerp3(a.look, b.look, t), fov: lerp(a.fov, b.fov, t), roll: lerp(a.roll || 0, b.roll || 0, t) };
   }
-  c.fov *= 1 - creep * Math.max(0, f - K[0].f) * 0.15; // gentle push-in during holds
-  for (const k of kicks) { const d = f - k.f; if (d >= 0 && d < 7) { const s = (d % 2 ? -1 : 1) * k.a * (1 - d / 7); c.look = [c.look[0], c.look[1] + s * 3, c.look[2] + s * 2]; c.roll = (c.roll || 0) + s * 20; } }
+  // dorongan pelan terus-menerus (+0,07..0,13 % zoom per frame) agar gambar tidak pernah mati, dibatasi 12 %
+  c.fov *= 1 - Math.min(0.12, creep * Math.max(0, f - K[0].f) * 0.6);
+  // aksen tumbukan: dorongan zoom halus 1 kali (naik 4 frame, turun 12 frame), bukan guncangan bolak-balik
+  for (const k of kicks) { const d = f - k.f; if (d >= 0 && d < 16) c.fov *= 1 - k.a * (d < 4 ? M.smooth(d / 4) : 1 - M.smooth((d - 4) / 12)); }
   return c;
 };
 /** Idle life for a card: breathing bob + small sway, deterministic per seed. Use on EVERY on-screen character. */
