@@ -86,7 +86,7 @@ for gi, g in enumerate(groups):
         sg = seg_at(g[0]['s'])
         top = top and g[0]['s'] >= HOOK_T  # selama judul pembuka tampil, subtitle tidak naik ke atas (bertabrakan dengan judul)
         # detik-detik pertama kamera dekat wajah Alvino: subtitle turun ke bawah badan agar wajah tidak tertutup
-        y = 470 if top else 1700 if g[0]['s'] < HOOK_T else 1400 if sg and sg['kind'] == 'penutup' else 1330  # penutup: kerumunan warga, subtitle lebih rendah agar wajah tidak tertutup
+        y = 470 if top else 1700 if g[0]['s'] < HOOK_T else 1700 if sg and sg['kind'] == 'penutup' else 1330  # penutup berakhir dekat wajah Alvino: subtitle di bawah badan agar wajah tidak tertutup
         ev.append(f'Dialogue: 0,{ts(a)},{ts(b)},S,,0,0,0,,{{\\an5\\move(540,{y + (18 if k == 0 else 0)},540,{y},0,140)}}{anim}' + ' '.join(parts))
 
 # ---------- motion graphic: penanda bab di awal tiap adegan (garis teal tergambar + nomor + label) ----------

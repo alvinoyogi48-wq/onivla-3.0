@@ -682,7 +682,7 @@
     return h("div", { class: "script-card" }, ...[
       h("div", { class: "agent-block-head" }, h("b", { text: x.title }), copyBtn(() => scriptText(x))),
       h("p", { class: "muted small", text: `${x.company} · ${x.words} kata (±${Math.round(x.words / 2.5)} detik) · ${ago(x.at)}` }),
-      x.words < 55 ? h("p", { class: "small warn-text", text: `⚠ Terlalu pendek (${x.words} kata, target 60–80). Tulis ulang sebelum dipakai.` }) : null,
+      x.words < 48 ? h("p", { class: "small warn-text", text: `⚠ Terlalu pendek (${x.words} kata, target 55–65). Tulis ulang sebelum dipakai.` }) : x.words > 75 ? h("p", { class: "small warn-text", text: `⚠ Terlalu panjang (${x.words} kata, ±${Math.round(x.words / 2.3)} detik). Target 55–65 kata (25–30 detik) agar ditonton sampai habis.` }) : null,
       fypView(x.fyp),
       x.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di profil): ${x.unverified.join(", ")}` }) : null,
       teaserBox(x),
@@ -894,12 +894,18 @@
     };
     const info = (x) => x.state === "tunggu" ? `mulai ${left(x.at)} lagi` : x.state === "terunggah" ? "" : x.state === "pratinjau" ? [`Selesai dirender ${ago(x.at)}${x.size ? ` · ${(x.size / 1048576).toFixed(0)} MB` : ""}. Tonton dulu, lalu setujui atau tolak.`, x.error].filter(Boolean).join(" ") : x.reason || x.error || "";
     const pv = (x, kind) => `/api/admin/kantor/video/preview?id=${encodeURIComponent(x.id)}&kind=${kind}`;
+    // jam ramai penonton Indonesia (12.00 / 19.00 WIB) terdekat, minimal 20 menit setelah video diunggah
+    const jamRamai = (at) => { const t0 = Math.max(Date.parse(at) || 0, Date.now()) + 20 * 60e3, W = 7 * 3600e3;
+      for (let d = 0; d < 3; d++) for (const hh of [12, 19]) { const day = Math.floor((t0 + W) / 864e5) + d, t = day * 864e5 + hh * 3600e3 - W;
+        if (t >= t0) { const dw = new Date(t + W), today = Math.floor((Date.now() + W) / 864e5), hari = day === today ? "hari ini" : day === today + 1 ? "besok" : ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"][dw.getUTCDay()]; return `${hari} pukul ${hh}.00 WIB`; } }
+      return "pukul 19.00 WIB"; };
     const isPend = (x) => x.state === "pratinjau" || x.state === "mengunggah";
     const rowOf = (x) => h("div", { class: "cat-row" },
       h("div", {}, h("b", { text: x.title }), " ", h("span", { class: "badge " + (VSTATE[x.state] || ["draft"])[0], text: (VSTATE[x.state] || [, x.state])[1] }),
         x.state === "terunggah" ? h("p", { class: "small" }, h("a", { href: `https://youtu.be/${x.youtube_id}`, target: "_blank", rel: "noopener", text: `youtu.be/${x.youtube_id}` }),
           x.facebook ? (x.facebook.id ? [" · ", h("a", { href: `https://www.facebook.com/reel/${x.facebook.id}`, target: "_blank", rel: "noopener", text: x.facebook.state === "DRAFT" ? "Facebook (draf)" : "Facebook Reels" })]
             : h("span", { class: "muted", text: ` · Facebook gagal: ${x.facebook.error}` })) : null) : info(x) ? h("p", { class: "muted small", text: info(x) }) : null,
+        x.state === "terunggah" && Date.now() - Date.parse(x.at) < 48 * 3600e3 ? h("p", { class: "small warn-text", text: `⏰ Masih privat di YouTube? Jadwalkan tayang ${jamRamai(x.at)} di YouTube Studio (Konten → video → Visibilitas → Jadwalkan). Jam ramai penonton Indonesia: 12.00 dan 19.00 WIB.` }) : null,
         x.state !== "terunggah" ? fypView(x.fyp) : null,
         x.state === "pratinjau" && (x.checks || []).length ? h("ul", { class: "vid-checks" }, ...x.checks.map((c) => h("li", { class: c.ok ? "ok-text" : "warn-text", title: c.note || "" }, `${c.ok ? "✓" : "⚠️"} ${c.name}`, c.note ? h("span", { class: "muted", text: ` · ${c.note}` }) : null))) : null,
         x.state === "pratinjau" ? h("video", { class: "vid-preview", controls: true, playsinline: true, preload: "none", poster: pv(x, "jpg"), src: pv(x, "mp4") }) : null,

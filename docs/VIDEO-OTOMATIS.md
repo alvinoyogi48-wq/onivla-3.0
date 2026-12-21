@@ -115,7 +115,7 @@ Teks lisensinya ada di `video/LICENSES/`.
 
 - **Detik pertama**: judul pembuka sudah penuh di frame 0 dan "meletup" (tanpa fade), plus hentakan suara di detik 0.
 - **Pembuka bervariasi**: ruang server (kalimat tentang digital/aplikasi/teknologi), atap gedung malam, lobi, atau jalan.
-- **Naskah 25-35 detik** (60-80 kata) dengan pancingan (open loop) yang dijawab di akhir, dan penutup berupa pertanyaan pilihan.
+- **Naskah 25-30 detik** (55-65 kata) dengan pancingan (open loop) yang dijawab di akhir, dan penutup berupa pertanyaan pilihan.
 - **Kartu pertanyaan** 3 detik terakhir video (dari caption yang berupa pertanyaan) + "Tulis jawabanmu di komentar".
 - **Format seri**: "Kisah Perusahaan Indonesia #N" kecil di pembuka, di deskripsi YouTube, dan caption TikTok. Nama seri diatur di
   admin → Video → Pengaturan → Format seri (kosongkan untuk mematikan).

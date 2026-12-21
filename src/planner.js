@@ -132,11 +132,11 @@ export async function ideaAction(env, { id, action }) {
   return it;
 }
 
-const SCRIPT_SYSTEM = `Kamu Penulis naskah OnivLa (edukasi bisnis Indonesia) untuk YouTube Shorts dan TikTok berdurasi 25-35 detik (pendek dan padat agar ditonton sampai habis: makin banyak penonton yang menonton sampai akhir, makin mudah masuk FYP).
+const SCRIPT_SYSTEM = `Kamu Penulis naskah OnivLa (edukasi bisnis Indonesia) untuk YouTube Shorts dan TikTok berdurasi 25-30 detik (pendek dan padat agar ditonton sampai habis: makin banyak penonton yang menonton sampai akhir, makin mudah masuk FYP).
 Tulis dalam Bahasa Indonesia yang santai tapi jelas, untuk dibacakan narator.
 ATURAN WAJIB:
 1. Gunakan HANYA fakta di SUMBER. Jangan mengarang angka, tahun, nama orang, atau klaim. Bukan saran investasi.
-2. Total narasi (hook + points + closing) 60-80 kata. Naskah di bawah 55 kata atau di atas 90 kata DITOLAK.
+2. Total narasi (hook + points + closing) 55-65 kata. Naskah di bawah 48 kata atau di atas 75 kata DITOLAK.
 3. hook: 1 kalimat pembuka MAKS. 12 kata (selesai diucapkan dalam ±3 detik) yang memancing rasa ingin tahu: fakta paling mengejutkan dari SUMBER atau pertanyaan. JANGAN membuka dengan definisi seperti "X adalah salah satu perusahaan ...", dan JANGAN memakai pola "Apa yang membuat X menjadi ...?". Pilih salah satu gaya dan ganti-ganti: merek yang dikenal penonton ("Kamu pasti pernah belanja di ..."), angka atau tahun mengejutkan, tokoh pendirinya, kejadian dramatis, atau "Tahu nggak, ...".
 4. points: 3 poin cerita. SETIAP poin berupa 1-2 kalimat lengkap untuk dibacakan (12-20 kata), bukan judul singkat atau potongan kata.
 4b. Pancingan (open loop): hook atau awal poin pertama menjanjikan SATU fakta yang baru dijawab di poin terakhir atau penutup, agar penonton bertahan sampai habis. Contoh gaya (jangan disalin persis, ganti-ganti): "...dan pemiliknya ternyata bukan orang sembarangan.", "Tapi bagian paling mengejutkannya ada di akhir." Jawabannya WAJIB fakta dari SUMBER.
@@ -152,8 +152,8 @@ Jawab HANYA JSON.`;
 // teks besar detik pertama: maks. 5 kata / 32 huruf (harus terbaca dalam 1 detik)
 export const teaserOf = (t) => cleanText(String(t || ""), 60).split(/\s+/).filter(Boolean).slice(0, 5).join(" ").slice(0, 32).trim();
 const ENGLISH = /\b(why|how|what|secret|secrets|facts?|story|the|success|journey)\b/i;
-export const MIN_SCRIPT_WORDS = 55; // ±25-35 detik narasi (naskah lama 80-105 kata tetap sah)
-export const MAX_SCRIPT_WORDS = 90; // batas di perintah penulis (tidak memicu tulis ulang)
+export const MIN_SCRIPT_WORDS = 48; // ±25-30 detik narasi (naskah lama yang lebih panjang tetap sah)
+export const MAX_SCRIPT_WORDS = 75; // batas di perintah penulis (tidak memicu tulis ulang)
 const REGIONS = "Asia|Eropa|Afrika|Timur Tengah|Oseania|Amerika Latin|Asia Tenggara";
 /** Cek mutu naskah (Tedy untuk naskah): hook berupa definisi, kalimat pengisi, kawasan disebut negara. */
 export function scriptIssues(s) {
@@ -226,7 +226,7 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
   for (let tries = 0; tries < 2 && bad(s) > 0; tries++) {
     // terlalu pendek / judul berbahasa Inggris / hook definisi, kalimat pengisi → minta ditulis ulang
     const why = [count(s) < MIN_SCRIPT_WORDS ? `hanya ${count(s)} kata` : "", ENGLISH.test(s.title) ? "judulnya memakai bahasa Inggris" : "", ...scriptIssues(s)].filter(Boolean).join("; ");
-    const again = shape(await askJson(env, SCRIPT_SYSTEM, `${ask}\n\nNASKAH SEBELUMNYA DITOLAK: ${why}. Tulis ulang lengkap 60-80 kata: 3 poin, tiap poin 1-2 kalimat utuh (12-20 kata) yang enak dibacakan, judul berbahasa Indonesia. Tetap hanya memakai fakta di SUMBER.\nNaskah sebelumnya: ${JSON.stringify(s)}`, { max: 1400, temperature: 0.6, schema: SCHEMA_SCRIPT }));
+    const again = shape(await askJson(env, SCRIPT_SYSTEM, `${ask}\n\nNASKAH SEBELUMNYA DITOLAK: ${why}. Tulis ulang lengkap 55-65 kata: 3 poin, tiap poin 1-2 kalimat utuh (12-20 kata) yang enak dibacakan, judul berbahasa Indonesia. Tetap hanya memakai fakta di SUMBER.\nNaskah sebelumnya: ${JSON.stringify(s)}`, { max: 1400, temperature: 0.6, schema: SCHEMA_SCRIPT }));
     if (again.hook && again.points.length >= 2 && (bad(again) < bad(s) || (bad(again) === bad(s) && count(again) > count(s)))) s = again;
   }
   if (!s.hook || s.points.length < 2) throw Object.assign(new Error("Naskah dari AI tidak lengkap; coba lagi."), { status: 502 });

@@ -21,8 +21,8 @@ export function fypScore(s = {}, { company = {}, checks = null, seconds = 0 } = 
   add("Hook 3 detik pertama", (hw && hw <= 12 ? 6 : hw <= 16 ? 3 : 0) + (teaserOk ? 2 : 0) + (isDef ? 0 : 4) + (hookHook ? 8 : 0), 20,
     !hw ? "Belum ada hook." : hw > 12 ? `Hook ${hw} kata; buat ≤12 kata agar selesai diucapkan dalam ±3 detik.` : !teaserOk ? "Isi teaser 2-5 kata (teks besar detik pertama) agar penonton tidak langsung menggeser." : !hookHook ? "Buka dengan angka/tahun, pertanyaan, \"ternyata\", atau sapaan \"kamu\" supaya penonton berhenti menggulir." : "Hook masih berupa definisi; buka dengan fakta paling mengejutkan.");
   const sec = seconds > 0 ? seconds : (Number(s.words) || words([s.hook, ...(s.points || []), s.closing].join(" ")).length) / 2.3;
-  add("Durasi", sec >= 25 && sec <= 35 ? 15 : (sec >= 20 && sec < 25) || (sec > 35 && sec <= 40) ? 11 : sec > 40 && sec <= 45 ? 7 : 3, 15,
-    `Sekitar ${Math.round(sec)} detik; 25-35 detik paling banyak ditonton sampai habis${sec > 35 ? " (padatkan naskah)" : ""}.`);
+  add("Durasi", sec >= 22 && sec <= 32 ? 15 : (sec >= 18 && sec < 22) || (sec > 32 && sec <= 36) ? 11 : sec > 36 && sec <= 42 ? 7 : 3, 15,
+    `Sekitar ${Math.round(sec)} detik; 25-30 detik paling banyak ditonton sampai habis${sec > 32 ? " (padatkan naskah ke 55-65 kata)" : ""}.`);
   const awal = [hook, (s.points || [])[0] || ""].join(" ");
   add("Pancingan sampai akhir", /ternyata|tapi\b|namun|rahasia|bukan\b|siapa sangka|di akhir|paling mengejutkan|\?|…|\.\.\./i.test(awal) ? 10 : 0, 10,
     "Tambahkan janji di awal yang baru dijawab di akhir, misalnya \"…dan pemiliknya ternyata bukan orang sembarangan.\"");

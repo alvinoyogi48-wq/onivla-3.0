@@ -132,9 +132,10 @@ const camKeys = (S) => {
       ? [K(S, 0, [X - 2.5, 3.2, 21], [X, 5.2, -3], 46), K(S, 1, [X - 0.6, 4.0, 15.6], [X, 4.3, SCREEN.z], 42, 'smooth')] // akhir cukup lebar: layar + warga
       : [K(S, 0, [X + 0.8, 4.2, 15], [X, 4.8, SCREEN.z], 42), K(S, 1, [X + 3, 5.5, 21], [X, 7.0, -4], 48, 'easeOut', { roll: 1.5 })]; }
     // penutup: satu gerakan mundur utuh dari wajah warga ke papan nama (tanpa maju dulu lalu berbalik = dua gerakan)
-    case 'penutup': if (S.zone === 'K') return [K(S, 0, [ZK + 0.4, ROOF + 2.2, 13.2], [ZK + 0.2, ROOF + 2.0, 5.2], 40), K(S, 1, [ZK + 3.2, ROOF + 6.0, 24], [ZK, ROOF + 5.4, -3], 46, 'smooth', { roll: 1 })];
-      if (!MAKAN) return [K(S, 0, [ZA + 0.4, 2.2, 13.2], [ZA + 0.2, 2.0, 5.2], 40), K(S, 1, [ZA + 2.6, 6.5, 26], [ZA, 4.6, -3], 46, 'smooth', { roll: 1 })];
-      return [K(S, 0, [ZE + 0.6, FLOOR + 1.6, 4.6], [ZE + 0.1, FLOOR + 1.3, -1.2], 40), K(S, 1, [ZE + 3, 5.5, 17], [ZE, 2.6, -2], 48, 'smooth', { roll: 1 })];
+    // penutup: satu dorongan maju yang tenang dan berakhir dekat wajah Alvino melambai, sama seperti frame pertama, agar video terasa berputar (loop)
+    case 'penutup': if (S.zone === 'K') return [K(S, 0, [ZK + 3.2, ROOF + 6.0, 24], [ZK, ROOF + 5.4, -3], 46), K(S, 1, [ZK + 0.7, ROOF + 1.95, 10.3], [ZK + 0.7, ROOF + 1.8, 6.6], 42, 'smooth')];
+      if (!MAKAN) return [K(S, 0, [ZA + 2.6, 6.5, 26], [ZA, 4.6, -3], 46), K(S, 1, [ZA + 0.7, 1.95, 10.3], [ZA + 0.7, 1.8, 6.6], 42, 'smooth')];
+      return [K(S, 0, [ZE + 3, 5.5, 17], [ZE, 2.6, -2], 48), K(S, 1, [ZE + 1.5, FLOOR + 1.95, 3.1], [ZE + 1.5, FLOOR + 1.8, -0.6], 42, 'smooth')];
   }
   return [K(S, 0, [ZA, 3, 20], [ZA, 4, 0], 46), K(S, 1, [ZA, 3, 18], [ZA, 4, 0], 46)];
 };

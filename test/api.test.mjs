@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.45"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.46"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -2506,7 +2506,7 @@ test("Adegan mengikuti narasi: ganti nama 'dengan nama', induk usaha di layar, p
 test("FYP: format seri, tagar topik, caption TikTok, pertanyaan pilihan di akhir video", async () => {
   const { uploadMeta } = await import("../src/video.js");
   const { MIN_SCRIPT_WORDS, MAX_SCRIPT_WORDS } = await import("../src/planner.js");
-  assert.deepEqual([MIN_SCRIPT_WORDS, MAX_SCRIPT_WORDS], [55, 90]);
+  assert.deepEqual([MIN_SCRIPT_WORDS, MAX_SCRIPT_WORDS], [48, 75]);
   const m = uploadMeta({ title: "Allo Bank: Bank Digital Sejak 1992", caption: "Kamu pakai Allo Bank atau bank digital lain?" },
     { id: "allo", name: "PT Allo Bank Indonesia Tbk", ticker: "BBHI", category: "Perbankan", brands: "Allo Bank, Allo Prime" }, "https://onivla.test", { name: "Kisah Perusahaan Indonesia", ep: 12 });
   assert.match(m.description, /Seri Kisah Perusahaan Indonesia #12/);
