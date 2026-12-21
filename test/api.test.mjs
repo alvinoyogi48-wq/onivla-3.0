@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.47"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.48"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -2581,8 +2581,18 @@ test("Evaluasi karyawan 2: Bagong memadatkan naskah panjang, Pragos tidak riset 
   const short = { title: "CT Corp: Lahir dari Toko Buku", teaser: "Dari Toko Buku?", hook: "Tahu nggak, CT Corp lahir dari toko buku?", points: ["CT Corp punya usaha media, ritel, dan keuangan yang dikenal masyarakat.", "Usahanya terus bertambah dari tahun ke tahun di banyak kota.", "Kini namanya dikenal hampir semua orang di seluruh penjuru Indonesia, dari kota sampai desa."], closing: "Jadi, toko buku itu jadi raksasa. Kamu tahu atau belum?" };
   const env = createEnv({ AI: { run: async () => ({ response: short }) } });
   await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "n-ct", ...long, company: "CT Corp", company_id: "", audio: { at: "x", chars: 10 } }]));
-  const r = (await j(await post(env, "/api/admin/kantor/script", { id: "n-ct", action: "padatkan" }))).data;
+  const dr = (await j(await post(env, "/api/admin/kantor/script", { id: "n-ct", action: "padatkan" }))).data;
+  assert.equal(dr.draft, true, "usulan dulu, belum disimpan");
+  const still = JSON.parse(await new Response((await env.MEDIA.get("_system/kantor-scripts.json")).body).text())[0];
+  assert.equal(still.words, 90); assert.ok(still.audio, "naskah lama utuh sebelum disetujui");
+  const r = (await j(await post(env, "/api/admin/kantor/script", { id: "n-ct", action: "padatkan", save: true }))).data;
   assert.ok(r.words >= 48 && r.words <= 75, `${r.words} kata`); assert.equal(r.teaser, "Dari Toko Buku?"); assert.equal(r.audio, undefined, "audio lama dilepas karena narasi berubah");
+  // AI memadatkan terlalu jauh → ditolak, naskah tidak diubah
+  const env3 = createEnv({ AI: { run: async () => ({ response: { ...short, points: ["Pendek.", "Sekali."], closing: "Ya?" } }) } });
+  await env3.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "n-ct", ...long, company: "CT Corp", company_id: "" }]));
+  assert.equal((await post(env3, "/api/admin/kantor/script", { id: "n-ct", action: "padatkan" })).status, 502);
+  const { teaserOf } = await import("../src/planner.js");
+  assert.equal(teaserOf("Lahir 1987?','onscreen':["), "Lahir 1987?");
   // Pragos: "PT Allo Bank Indonesia Tbk" sudah ada → "Allo Bank Indonesia" ditolak
   await post(env, "/api/admin/companies", { id: "allo", name: "PT Allo Bank Indonesia Tbk", category: "Bank", description: "Bank.", story: "Bank.", sources: SRC, status: "published" });
   const q = await post(env, "/api/admin/kantor/queue", { name: "Allo Bank Indonesia" });

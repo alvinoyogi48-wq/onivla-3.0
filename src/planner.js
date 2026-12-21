@@ -157,7 +157,7 @@ ATURAN WAJIB:
 11. Variasikan subjek kalimat: sebut nama perusahaan, nama pendek/mereknya, atau nama orangnya. Frasa "perusahaan ini" paling banyak SATU kali di seluruh naskah, dan jangan memulai dua poin dengan kata yang sama.
 Jawab HANYA JSON.`;
 // teks besar detik pertama: maks. 5 kata / 32 huruf (harus terbaca dalam 1 detik)
-export const teaserOf = (t) => cleanText(String(t || ""), 60).split(/\s+/).filter(Boolean).slice(0, 5).join(" ").slice(0, 32).trim();
+export const teaserOf = (t) => cleanText(String(t || "").split(/['"`{}\[\]<>|]/)[0], 60).split(/\s+/).filter(Boolean).slice(0, 5).join(" ").slice(0, 32).trim();
 const ENGLISH = /\b(why|how|what|secret|secrets|facts?|story|the|success|journey)\b/i;
 export const MIN_SCRIPT_WORDS = 48; // ±25-30 detik narasi (naskah lama yang lebih panjang tetap sah)
 export const MAX_SCRIPT_WORDS = 75; // batas di perintah penulis (tidak memicu tulis ulang)
@@ -217,7 +217,7 @@ export async function editScript(env, id, b) {
 
 /** Penulis memadatkan naskah lama yang terlalu panjang menjadi 55-65 kata (fakta sama) dan melengkapi teaser.
  * Lewat editScript: audio lama dilepas bila kata yang diucapkan berubah, angka dicek ulang. */
-export async function shortenScript(env, id) {
+export async function shortenScript(env, id, { save = false } = {}) {
   if (!env.AI || typeof env.AI.run !== "function") throw Object.assign(new Error("Workers AI belum aktif (binding AI di wrangler.toml)"), { status: 503 });
   const doc = (await readJson(env, SCRIPTS_KEY, [])).find((x) => x.id === cleanText(id, 40));
   if (!doc) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
@@ -225,16 +225,19 @@ export async function shortenScript(env, id) {
   const old = { title: doc.title, teaser: doc.teaser || "", hook: doc.hook, points: doc.points, closing: doc.closing, onscreen: doc.onscreen || [], caption: doc.caption || "" };
   const count = (x) => [x.hook, ...(x.points || []), x.closing].join(" ").split(/\s+/).filter(Boolean).length;
   let best = null;
-  for (let tries = 0; tries < 2; tries++) {
-    const j = await askJson(env, SCRIPT_SYSTEM, `PADATKAN naskah berikut menjadi 55-65 kata total (hook maks. 12 kata, 3 poin singkat, penutup menyambung ke hook dan diakhiri pertanyaan pilihan). Pertahankan fakta yang sama; JANGAN menambah fakta di luar SUMBER. Lengkapi teaser 2-5 kata. Judul diawali nama merek.\nNaskah lama: ${JSON.stringify(old)}${c ? `\n\nSUMBER:\n${materialOf(c)}` : ""}`, { max: 1200, temperature: 0.4, schema: SCHEMA_SCRIPT });
+  for (let tries = 0; tries < 3; tries++) {
+    const j = await askJson(env, SCRIPT_SYSTEM, `${best ? `Percobaan sebelumnya ${count(best)} kata (harus 55-65). ` : ""}PADATKAN naskah berikut menjadi 55-65 kata total, MINIMAL 55 kata (hook maks. 12 kata; 3 poin, tiap poin 1 kalimat utuh 12-18 kata yang enak dibacakan; penutup 1-2 kalimat yang menyambung ke hook dan diakhiri pertanyaan pilihan). Pertahankan fakta yang sama persis; JANGAN menambah fakta di luar SUMBER dan JANGAN membalik hubungan kepemilikan (siapa induk, siapa anak usaha). Lengkapi teaser 2-5 kata. Judul diawali nama merek.\nNaskah lama: ${JSON.stringify(old)}${c ? `\n\nSUMBER:\n${materialOf(c)}` : ""}`, { max: 1200, temperature: 0.4, schema: SCHEMA_SCRIPT });
     const x = { title: cleanText(String(j.title || ""), 90) || doc.title, hook: cleanText(String(j.hook || ""), 300), points: (Array.isArray(j.points) ? j.points : []).map((p) => cleanText(String(p), 500)).filter(Boolean).slice(0, 4),
       closing: cleanText(String(j.closing || ""), 300), onscreen: (Array.isArray(j.onscreen) ? j.onscreen : old.onscreen).map((t) => cleanText(String(t), 60)).filter(Boolean).slice(0, 5), caption: cleanText(String(j.caption || ""), 300) || old.caption, teaser: teaserOf(j.teaser) || old.teaser };
     if (!x.hook || x.points.length < 2) continue;
     if (!best || Math.abs(count(x) - 60) < Math.abs(count(best) - 60)) best = x;
     if (count(best) >= MIN_SCRIPT_WORDS && count(best) <= MAX_SCRIPT_WORDS) break;
   }
-  if (!best) throw Object.assign(new Error("AI belum berhasil memadatkan naskah; coba lagi."), { status: 502 });
+  if (!best || count(best) < MIN_SCRIPT_WORDS || count(best) > MAX_SCRIPT_WORDS)
+    throw Object.assign(new Error(`AI belum berhasil memadatkan dengan pas${best ? ` (${count(best)} kata, target 55-65)` : ""}; naskah tidak diubah. Coba lagi atau sunting manual.`), { status: 502 });
   if (ENGLISH.test(best.title)) best.title = doc.title;
+  // usulan dulu: admin membaca hasilnya, baru disimpan (AI bisa salah menangkap fakta)
+  if (!save) return { draft: true, id: doc.id, ...best, words: count(best), unverified: c ? unverifiedNumbers(`${best.title}\n${[best.hook, ...best.points, best.closing].join("\n")}`, materialOf(c)) : [] };
   const out = await editScript(env, doc.id, best);
   await logActivity(env, "penulis", `Naskah "${out.title}" dipadatkan: ${count(old)} → ${out.words} kata.`).catch(() => {});
   return out;
@@ -486,7 +489,7 @@ export async function plannerAdmin(request, env, path) {
   try {
     if (path.endsWith("/ideas")) return json({ ok: true, data: await buildIdeas(env, { trigger: "admin" }) });
     if (path.endsWith("/idea")) return json({ ok: true, data: await ideaAction(env, { id: String(b.id || ""), action: String(b.action || "") }) });
-    if (path.endsWith("/script") && b.id && b.action === "padatkan") return json({ ok: true, data: await shortenScript(env, b.id) });
+    if (path.endsWith("/script") && b.id && b.action === "padatkan") return json({ ok: true, data: await shortenScript(env, b.id, { save: b.save === true }) });
     if (path.endsWith("/script") && b.id) return json({ ok: true, data: await editScript(env, b.id, b) });
     if (path.endsWith("/script")) return json({ ok: true, data: await writeScript(env, { company: b.company, angle: b.angle, idea: b.idea }) }, 201);
     if (path.endsWith("/auto-scripts")) return json({ ok: true, data: await autoScripts(env, { force: true }) });

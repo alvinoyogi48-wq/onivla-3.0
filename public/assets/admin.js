@@ -698,8 +698,20 @@
       h("p", { class: "muted small", text: `${x.company} · ${x.words} kata (±${Math.round(x.words / 2.3)} detik) · ${ago(x.at)}` }),
       x.words < 48 ? h("p", { class: "small warn-text", text: `⚠ Terlalu pendek (${x.words} kata, target 55–65). Tulis ulang sebelum dipakai.` }) : x.words > 75 ? h("div", { class: "toolbar" }, h("p", { class: "small warn-text", text: `⚠ Terlalu panjang (${x.words} kata, ±${Math.round(x.words / 2.3)} detik). Target 55–65 kata (25–30 detik) agar ditonton sampai habis.` }),
         !(x.video && x.video.state === "terunggah") ? h("button", { class: "btn sm", type: "button", text: "Padatkan jadi ±60 kata", onclick: async (e) => {
-          if (x.audio && !confirm("Narasi berubah, jadi audio lama dilepas dan perlu direkam ulang. Lanjut?")) return;
-          busy(e.target, true); try { const r = (await api("/api/admin/kantor/script", "POST", { id: x.id, action: "padatkan" })).data; toast(`Dipadatkan: ${r.words} kata.`); renderKantor(); } catch (er) { toast(er.message); busy(e.target, false, "Padatkan jadi ±60 kata"); } } }) : null) : null,
+          busy(e.target, true);
+          try { const r = (await api("/api/admin/kantor/script", "POST", { id: x.id, action: "padatkan" })).data; busy(e.target, false, "Padatkan lagi");
+            // usulan ditampilkan dulu; baru tersimpan setelah admin menekan "Pakai hasil ini"
+            const box = h("div", { class: "agent-block pad-draft" }, h("b", { text: `Usulan: ${r.words} kata (±${Math.round(r.words / 2.3)} detik)` }),
+              r.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini: ${r.unverified.join(", ")}` }) : null,
+              h("p", { class: "small" }, h("b", { text: "Judul: " }), r.title), h("p", { class: "small" }, h("b", { text: "Teaser: " }), r.teaser || "—"),
+              h("p", { class: "small" }, h("b", { text: "Hook: " }), r.hook), h("ol", { class: "small" }, ...r.points.map((p) => h("li", { text: p }))), h("p", { class: "small" }, h("b", { text: "Penutup: " }), r.closing),
+              h("p", { class: "muted small", text: "Baca dulu: pastikan faktanya benar. Naskah lama baru diganti setelah Anda menekan Pakai." }),
+              h("div", { class: "toolbar" }, h("button", { class: "btn sm", type: "button", text: "Pakai hasil ini", onclick: async (ev) => {
+                if (x.audio && !confirm("Narasi berubah, jadi audio lama dilepas dan perlu direkam ulang. Lanjut?")) return;
+                busy(ev.target, true); try { await api("/api/admin/kantor/script", "POST", { id: x.id, title: r.title, teaser: r.teaser, hook: r.hook, points: r.points, closing: r.closing, onscreen: r.onscreen, caption: r.caption }); toast(`Naskah dipadatkan: ${r.words} kata.`); renderKantor(); } catch (er) { toast(er.message); busy(ev.target, false, "Pakai hasil ini"); } } }),
+                h("button", { class: "btn ghost sm", type: "button", text: "Batal", onclick: () => box.remove() })));
+            const old = e.target.closest(".toolbar").parentElement.querySelector(".pad-draft"); if (old) old.remove(); e.target.closest(".toolbar").after(box); }
+          catch (er) { toast(er.message); busy(e.target, false, "Padatkan jadi ±60 kata"); } } }) : null) : null,
       fypView(x.fyp),
       x.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di profil): ${x.unverified.join(", ")}` }) : null,
       teaserBox(x),
