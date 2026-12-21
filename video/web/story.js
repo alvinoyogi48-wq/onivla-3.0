@@ -103,8 +103,9 @@ const camKeys = (S) => {
     case 'peringkat': { const tx = ZH + RANKB.x - 0.8, tz = RANKB.z + 2;
       return [K(S, 0, [ZH + 10, 6.5, 16], [tx, 5.2, tz], 46), K(S, 0.3, [ZH + 11.93, 4.8, 11.7], [tx, 5.6, tz], 42, 'smooth'), K(S, 1, [ZH + 12.22, 4.6, 10.75], [tx, 5.6, tz], 41, 'smooth')]; }
     case 'usaha': { const X = ZX[S.zone]; return S.v % 2 === 1 // layar usaha berturut-turut: sudut kamera bergantian supaya tidak monoton
-      ? [K(S, 0, [X + 4.2, 4.9, 12.5], [X, SCREEN.y, SCREEN.z], 38), K(S, 0.3, [X + 0.8, 4.7, 14.6], [X, SCREEN.y, SCREEN.z], 40, 'smooth'), K(S, 1, [X + 0.4, 4.4, 16.8], [X, 4.4, SCREEN.z], 42)]
-      : [K(S, 0, [X - 2.5, 3.2, 22], [X, 5.2, -3], 46), K(S, 0.25, [X - 0.4, 4.6, 18.6], [X, SCREEN.y, SCREEN.z], 41, 'smooth'), K(S, 1, [X - 0.3, 4.4, 17], [X, 4.4, SCREEN.z], 42)]; }
+      // dua kunci saja (tanpa titik belok): satu gerakan lurus, kecepatan gambar tidak turun-naik di tengah adegan
+      ? [K(S, 0, [X + 3.6, 4.9, 13], [X, SCREEN.y, SCREEN.z], 39), K(S, 1, [X + 0.4, 4.4, 16.8], [X, 4.4, SCREEN.z], 42)]
+      : [K(S, 0, [X - 2.5, 3.2, 22], [X, 5.2, -3], 46), K(S, 1, [X - 0.3, 4.4, 17], [X, 4.4, SCREEN.z], 42)]; }
     case 'produk': return [K(S, 0, [ZB + 0.6, 2.0, 11], [ZB, 1.9, 0], 44), K(S, 0.25, [ZB + 0.2, 2.0, 7.5], [ZB, 2.0, -1.6], 40),
       K(S, 0.33, [ZB - 2.2, 2.0, 2.2], [ZB - 2.2, 1.95, -1.6], 38, 'smooth', { path: [[ZB - 1.4, 2.5, 4.8]] }), K(S, 0.43, [ZB - 2.0, 2.0, 2.15], [ZB - 2.0, 1.95, -1.6], 37.5),
       K(S, 0.5, [ZB, 2.0, 2.2], [ZB, 1.95, -1.6], 38, 'easeOut'), K(S, 0.6, [ZB + 0.15, 2.0, 2.15], [ZB + 0.15, 1.95, -1.6], 37.5),

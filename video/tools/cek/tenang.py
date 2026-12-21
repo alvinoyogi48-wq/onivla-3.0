@@ -4,7 +4,7 @@
 Cara ukurnya sama dengan smooth_camera.py dan still_frame.py (WinkLore/ricksclips-style-shorts, MIT), tetapi patokannya
 untuk video yang sengaja tenang: kamera bergerak pelan dan halus, tanpa potongan tiap setengah detik.
 
-  python3 tenang.py kamera <video.mp4>   -> Kamera halus: goyangan, zoom mendadak, kamera diam total, gerak jalan-berhenti
+  python3 tenang.py kamera <video.mp4> [--job job.json]   -> Kamera halus (job.json: momen letupan disengaja dikecualikan): goyangan, zoom mendadak, kamera diam total, gerak jalan-berhenti
   python3 tenang.py gerak  <video.mp4>   -> Gerak gambar: bagian yang benar-benar mati (gambar hampir tidak berubah)
 
 Yang dianggap masalah (keluar dengan kode 1):
@@ -19,7 +19,23 @@ import subprocess, sys
 import numpy as np
 
 
-def kamera(v):
+def acara(job):
+    """Frame yang sengaja "meletup" (bukan gerak kamera): pergantian adegan + kilat putih, dan saat nama/ikon/papan muncul.
+    Sama seperti --freeze di still_frame.py: momen yang disengaja dikecualikan dari penilaian kamera."""
+    import json
+    if not job: return set()
+    try: segs = json.load(open(job, encoding="utf-8")).get("segs", [])
+    except Exception: return set()
+    E = set()
+    for s in segs:
+        a, b = int(s["a"]), int(s["b"]); E.update(range(a - 2, a + 11))
+        us = list(s.get("ev") or []) + (list(s.get("reveal") or []) if s.get("board") else []) + (list(s.get("keys") or []) if s.get("kind") in ("tambang", "layanan") else [])
+        if s.get("kind") == "produk": us += [0.33, 0.5, 0.67]
+        for u in us: f = int(round(a + float(u) * (b - a))); E.update(range(f - 4, f + 21))
+    return E
+
+
+def kamera(v, job=None):
     import cv2
     cap = cv2.VideoCapture(v); ok, fr = cap.read()
     if not ok: print("tidak bisa dibaca:", v); sys.exit(2)
@@ -42,7 +58,10 @@ def kamera(v):
                         t = (float(d[0]) * K, float(d[1]) * K); z = (float(np.hypot(M[0, 0], M[1, 0])) - 1) * 100
         T.append(t); Z.append(z); CUT.append(cut); prev = cur
     T = np.array(T); Z = np.array(Z); CUT = np.array(CUT); n = len(T)
+    E = acara(job); ex = np.array([(k + 1) in E for k in range(n)], bool)  # T[k] = gerak dari frame k ke k+1
     speed = np.hypot(T[:, 0], T[:, 1]) + np.abs(Z) / 100 * 540
+    if ex.any() and not ex.all():  # di momen letupan, kecepatan kamera diisi garis lurus dari sebelum ke sesudahnya
+        ok_i = np.where(~ex)[0]; speed = speed.copy(); speed[ex] = np.interp(np.where(ex)[0], ok_i, speed[ok_i])
     dead, longest, i = speed < 0.3, 0, 0
     while i < n:
         if dead[i] and not CUT[i]:
@@ -50,9 +69,9 @@ def kamera(v):
             while j + 1 < n and dead[j + 1] and not CUT[j + 1]: j += 1
             longest = max(longest, j - i + 1); i = j + 1
         else: i += 1
-    shakes = [k + 1 for k in range(1, n - 1) if not (CUT[k] or CUT[k + 1]) and float(np.hypot(*(T[k] - T[k - 1]))) > 4.0
+    shakes = [k + 1 for k in range(1, n - 1) if not (CUT[k] or CUT[k + 1] or ex[k]) and float(np.hypot(*(T[k] - T[k - 1]))) > 4.0
               and np.dot(T[k - 1], T[k]) < 0 and min(np.hypot(*T[k - 1]), np.hypot(*T[k])) > 1.0]
-    zooms = [k + 1 for k in range(1, n) if abs(Z[k] - Z[k - 1]) > 0.9 and not CUT[k] and not CUT[k - 1]]
+    zooms = [k + 1 for k in range(1, n) if abs(Z[k] - Z[k - 1]) > 0.9 and not CUT[k] and not CUT[k - 1] and not ex[k] and not ex[k - 1]]
     # dihaluskan 15 frame (0,5 dtk): gerak kamera gaya tenang berlangsung 4-10 dtk; letupan/ikon singkat di layar bukan gerak kamera
     sm = np.convolve(speed, np.ones(15) / 15, mode="same")
     stopgo, i = [], 0
@@ -105,4 +124,5 @@ def gerak(v):
 
 if __name__ == "__main__":
     if len(sys.argv) < 3 or sys.argv[1] not in ("kamera", "gerak"): print(__doc__); sys.exit(2)
-    sys.exit(kamera(sys.argv[2]) if sys.argv[1] == "kamera" else gerak(sys.argv[2]))
+    job = sys.argv[sys.argv.index("--job") + 1] if "--job" in sys.argv else None
+    sys.exit(kamera(sys.argv[2], job) if sys.argv[1] == "kamera" else gerak(sys.argv[2]))

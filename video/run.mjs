@@ -143,7 +143,7 @@ async function finish(job) {
   // pemeriksaan gerak untuk gaya OnivLa yang tenang (tools/cek/tenang.py): tampil di pratinjau admin, tidak membatalkan unggahan.
   // Patokan Shorts cepat (still_frame.py / smooth_camera.py, ricksclips-style-shorts, MIT) tetap dicatat di log sebagai info.
   for (const [mode, name] of [['gerak', 'Gerak gambar'], ['kamera', 'Kamera halus']]) {
-    const r = spawnSync('python3', [path.join(TOOLS, 'cek', 'tenang.py'), mode, mp4], { encoding: 'utf8' });
+    const r = spawnSync('python3', [path.join(TOOLS, 'cek', 'tenang.py'), mode, mp4, '--job', path.join(WORK, 'job.json')], { encoding: 'utf8' });
     const out = String(r.stdout || r.stderr || '').trim().split('\n'), last = out[out.length - 1] || '';
     log(`cek ${name}: ${out.slice(-2).join(' | ').slice(0, 400)}`);
     checks.push({ name, ok: r.status === 0, note: r.status === 0 ? (mode === 'gerak' ? 'cukup bergerak' : 'halus, tanpa goyangan') : last.replace(/^PERLU PERBAIKAN:\s*/, '').slice(0, 140) });
