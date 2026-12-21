@@ -129,12 +129,10 @@ const camKeys = (S) => {
     case 'info': { const X = ZX[S.zone]; return n % 2 === 0
       ? [K(S, 0, [X - 2.5, 3.2, 20], [X, 5.2, -3], 46), K(S, 1, [X - 0.6, 4.4, 12.5], [X, SCREEN.y, SCREEN.z], 41, 'smooth')]
       : [K(S, 0, [X + 0.8, 4.6, 11.8], [X, SCREEN.y, SCREEN.z], 41), K(S, 1, [X + 3, 5.5, 21], [X, 7.0, -4], 48, 'easeOut', { roll: 1.5 })]; }
-    case 'penutup': if (S.zone === 'K') return [K(S, 0, [ZK + 0.6, ROOF + 2.3, 15.5], [ZK + 0.2, ROOF + 2.0, 5.2], 42), K(S, 0.6, [ZK + 0.4, ROOF + 2.2, 13.2], [ZK + 0.2, ROOF + 2.0, 5.2], 40),
-      K(S, 1, [ZK + 3.2, ROOF + 6.0, 24], [ZK, ROOF + 5.4, -3], 46, 'smooth', { roll: 2 })];
-      if (!MAKAN) return [K(S, 0, [ZA + 0.6, 2.3, 15.5], [ZA + 0.2, 2.0, 5.2], 42), K(S, 0.6, [ZA + 0.4, 2.2, 13.2], [ZA + 0.2, 2.0, 5.2], 40),
-      K(S, 1, [ZA + 2.6, 6.5, 26], [ZA, 4.6, -3], 46, 'smooth', { roll: 2 })];
-      return [K(S, 0, [ZE + 0.8, FLOOR + 1.8, 7.2], [ZE + 0.1, FLOOR + 1.3, -1.2], 42), K(S, 0.6, [ZE + 0.6, FLOOR + 1.6, 4.6], [ZE + 0.1, FLOOR + 1.3, -1.2], 40),
-      K(S, 1, [ZE + 3, 5.5, 17], [ZE, 2.6, -2], 48, 'smooth', { roll: 2 })];
+    // penutup: satu gerakan mundur utuh dari wajah warga ke papan nama (tanpa maju dulu lalu berbalik = dua gerakan)
+    case 'penutup': if (S.zone === 'K') return [K(S, 0, [ZK + 0.4, ROOF + 2.2, 13.2], [ZK + 0.2, ROOF + 2.0, 5.2], 40), K(S, 1, [ZK + 3.2, ROOF + 6.0, 24], [ZK, ROOF + 5.4, -3], 46, 'smooth', { roll: 1 })];
+      if (!MAKAN) return [K(S, 0, [ZA + 0.4, 2.2, 13.2], [ZA + 0.2, 2.0, 5.2], 40), K(S, 1, [ZA + 2.6, 6.5, 26], [ZA, 4.6, -3], 46, 'smooth', { roll: 1 })];
+      return [K(S, 0, [ZE + 0.6, FLOOR + 1.6, 4.6], [ZE + 0.1, FLOOR + 1.3, -1.2], 40), K(S, 1, [ZE + 3, 5.5, 17], [ZE, 2.6, -2], 48, 'smooth', { roll: 1 })];
   }
   return [K(S, 0, [ZA, 3, 20], [ZA, 4, 0], 46), K(S, 1, [ZA, 3, 18], [ZA, 4, 0], 46)];
 };
@@ -161,9 +159,17 @@ const BOARD_SHADOW = { tambang: [ZF - 21, 2, -3], layanan: TEMA === 'bank' ? [ZG
 export const camAt = (f) => {
   // satu gerakan utuh per adegan, kecuali adegan yang kameranya mengikuti ketukan (produk, papan berketukan); pembuka mulai cepat
   const S = shotAt(f), beat = S.kind === 'produk' || ((S.kind === 'tambang' || S.kind === 'layanan') && S.board);
-  const c = camFromKeys(CAMS.get(S.i), f, { kicks: KICKS, glide: beat ? null : S.kind === 'hook' ? 'easeOut' : 'smooth' });
-  const hs = (f - S.a) / 30, hand = [0.05 * Math.sin(hs * 1.7 + S.i), 0.035 * Math.sin(hs * 2.3 + 1 + S.i), 0]; // goyang tangan pelan, tanpa getar cepat
-  c.look = [c.look[0] + hand[0], c.look[1] + hand[1], c.look[2]]; c.roll = (c.roll || 0) + 0.35 * Math.sin(hs * 1.3 + S.i);
+  // tanpa sentakan zoom di kata kunci (terbaca "zoom mendadak" oleh cek kamera halus); penekanan lewat tipografi & letupan
+  const c = camFromKeys(CAMS.get(S.i), f, { kicks: beat ? KICKS : [], glide: beat ? null : S.kind === 'hook' || S.open ? 'bellOut' : 'bell' });
+  // tanpa goyang tangan bolak-balik: ayunan sinus membuat kecepatan kamera naik-turun (stop-go) di cek kamera halus
+  c.roll = c.roll || 0;
+  // ayunan melingkar halus mengelilingi subjek (subjek tetap di tengah, latar bergeser): satu ayunan per adegan mengikuti
+  // kurva yang sama dengan dorongan kamera, jadi gambar selalu hidup tanpa goyangan. Arah bergantian tiap adegan.
+  if (!beat) {
+    const L = Math.max(1, S.b - S.a), s = M[S.kind === 'hook' || S.open ? 'bellOut' : 'bell']((f - S.a) / L), A = clamp(L * 0.016, 1.8, 4.5) * (S.i % 2 ? -1 : 1);
+    const fx = c.look[0] - c.pos[0], fz = c.look[2] - c.pos[2], n = Math.hypot(fx, fz) || 1, off = A * (s - 0.5);
+    c.pos = [c.pos[0] - fz / n * off, c.pos[1], c.pos[2] + fx / n * off];
+  }
   c.flash = 0; for (const a of FLASH) if (f >= a && f < a + 6) c.flash = (1 - (f - a) / 6) * 0.7;
   c.shadowAt = S.board ? BOARD_SHADOW[S.kind] : S.kind === 'peta' ? [ZH - 16, 2, -3] : S.kind === 'peringkat' ? [ZH + 16, 2, -3] : SHADOW[zoneOf(S)];
   return c;

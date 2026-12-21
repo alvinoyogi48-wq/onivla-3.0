@@ -8,6 +8,9 @@ export const M = {
   smooth: (t) => { t = clamp(t); return t * t * t * (t * (t * 6 - 15) + 10); },           // smootherstep (glides)
   easeOut: (t) => 1 - Math.pow(1 - clamp(t), 3),                                          // fast start, soft land (reference "burst" moves)
   easeIn: (t) => Math.pow(clamp(t), 3),
+  // gerak kamera satu adegan: satu puncak kecepatan, tetapi ujungnya tidak pernah benar-benar berhenti (gambar tidak mati)
+  bell: (t) => { t = clamp(t); return 0.72 * (t * t * t * (t * (t * 6 - 15) + 10)) + 0.28 * t; },
+  bellOut: (t) => { t = clamp(t); return 0.75 * (1 - Math.pow(1 - t, 3)) + 0.25 * t; },
   back: (t, s = 1.7) => { t = clamp(t) - 1; return t * t * ((s + 1) * t + s) + 1; },        // overshoot then settle (pops, arrivals)
   anticip: (t, s = 0.12) => { t = clamp(t); return t < 0.25 ? -s * Math.sin(t / 0.25 * Math.PI) : M.back((t - 0.25) / 0.75); }, // wind-up then go
   spring: (t, freq = 3, damp = 5) => { t = Math.max(0, t); return 1 - Math.exp(-damp * t) * Math.cos(freq * 2 * Math.PI * t); },  // settle wobble (t in s)
@@ -26,15 +29,19 @@ export const camFromKeys = (K, f, { creep = 0.0012, kicks = [], glide = null } =
   let c;
   if (f <= K[0].f) c = { ...K[0] };
   else if (f >= K[K.length - 1].f) c = { ...K[K.length - 1] };
-  else if (glide && K.length > 2) {
-    const u = M[glide]((f - K[0].f) / (K[K.length - 1].f - K[0].f));
-    const g = K[0].f + u * (K[K.length - 1].f - K[0].f), i = Math.max(0, K.findIndex((k, j) => g >= k.f && g <= K[j + 1].f)), a = K[i], b = K[i + 1];
-    const t = clamp((g - a.f) / Math.max(1, b.f - a.f));
-    // posisi lewat spline melalui semua kunci (+ titik bantu path) agar tidak ada sudut
-    const pts = [], fs = [];
-    K.forEach((k, j) => { if (j && k.path) k.path.forEach((p, m) => { pts.push(p); fs.push(K[j - 1].f + (k.f - K[j - 1].f) * (m + 1) / (k.path.length + 1)); }); pts.push(k.pos); fs.push(k.f); });
-    const at = (() => { let j = fs.findIndex((x, m) => g >= x && g <= fs[m + 1]); if (j < 0) j = fs.length - 2; return (j + clamp((g - fs[j]) / Math.max(1, fs[j + 1] - fs[j]))) / (fs.length - 1); })();
-    c = { pos: spline(pts, at), look: lerp3(a.look, b.look, t), fov: lerp(a.fov, b.fov, t), roll: lerp(a.roll || 0, b.roll || 0, t) };
+  else if (glide && K.length >= 2) {
+    // satu "bell" utuh: titik-titik kunci (+ path) dijadikan satu lintasan, lalu kemajuan di sepanjang lintasan diatur
+    // menurut JARAK (posisi + arah pandang + fov), bukan menurut frame kunci. Jadi kamera tidak pernah melambat/berhenti
+    // di kunci tengah (stop-go) dan tidak diam di ujung adegan: puncak kecepatan hanya satu.
+    const N = []; // node: pos, look, fov, roll
+    K.forEach((k, j) => { if (j && k.path) { const a = K[j - 1]; k.path.forEach((p, m) => { const t = (m + 1) / (k.path.length + 1); N.push({ pos: p, look: lerp3(a.look, k.look, t), fov: lerp(a.fov, k.fov, t), roll: lerp(a.roll || 0, k.roll || 0, t) }); }); }
+      N.push({ pos: k.pos, look: k.look, fov: k.fov, roll: k.roll || 0 }); });
+    const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const cost = N.slice(1).map((n, j) => d3(N[j].pos, n.pos) + 0.5 * d3(N[j].look, n.look) + 0.12 * Math.abs(N[j].fov - n.fov) + 0.05 * Math.abs(N[j].roll - n.roll) + 1e-4);
+    const tot = cost.reduce((x, y) => x + y, 0), sTarget = M[glide]((f - K[0].f) / (K[K.length - 1].f - K[0].f)) * tot;
+    let j = 0, acc = 0; while (j < cost.length - 1 && acc + cost[j] < sTarget) { acc += cost[j]; j++; }
+    const t = clamp((sTarget - acc) / cost[j]), a = N[j], b = N[j + 1];
+    c = { pos: N.length > 2 ? spline(N.map((n) => n.pos), (j + t) / (N.length - 1)) : lerp3(a.pos, b.pos, t), look: lerp3(a.look, b.look, t), fov: lerp(a.fov, b.fov, t), roll: lerp(a.roll, b.roll, t) };
   } else {
     const i = K.findIndex((k, j) => f >= k.f && f <= K[j + 1].f), a = K[i], b = K[i + 1];
     const ease = M[b.ease || 'smooth'], t = ease((f - a.f) / (b.f - a.f));
@@ -43,7 +50,8 @@ export const camFromKeys = (K, f, { creep = 0.0012, kicks = [], glide = null } =
     } else c = { pos: lerp3(a.pos, b.pos, t), look: lerp3(a.look, b.look, t), fov: lerp(a.fov, b.fov, t), roll: lerp(a.roll || 0, b.roll || 0, t) };
   }
   // dorongan pelan terus-menerus (+0,07..0,13 % zoom per frame) agar gambar tidak pernah mati, dibatasi 12 %
-  c.fov *= 1 - Math.min(0.12, creep * Math.max(0, f - K[0].f) * 0.6);
+  // tersebar rata sepanjang adegan (maks. 0,11 %/frame, total maks. 15 %) supaya tidak berhenti di tengah adegan
+  { const L = Math.max(1, K[K.length - 1].f - K[0].f), tot = Math.min(0.15, creep * 0.92 * L); c.fov *= 1 - tot * clamp((f - K[0].f) / L); }
   // aksen tumbukan: dorongan zoom halus 1 kali (naik 4 frame, turun 12 frame), bukan guncangan bolak-balik
   for (const k of kicks) { const d = f - k.f; if (d >= 0 && d < 16) c.fov *= 1 - k.a * (d < 4 ? M.smooth(d / 4) : 1 - M.smooth((d - 4) / 12)); }
   return c;
