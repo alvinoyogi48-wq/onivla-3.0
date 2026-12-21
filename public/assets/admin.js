@@ -95,7 +95,7 @@
   // ---------- navigasi ----------
   $("tabs").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-view]"); if (!b) return;
-    state.view = b.dataset.view; state.filter = "all"; state.q = "";
+    state.view = b.dataset.view; state.filter = "all"; state.q = ""; state.viewSeq = (state.viewSeq || 0) + 1;
     document.querySelectorAll("#tabs button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
     render();
   });
@@ -323,8 +323,18 @@
       h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: `${all.length} total` }), h("h2", { text: T.label[0].toUpperCase() + T.label.slice(1) })),
         h("div", { class: "head-acts" }, type === "companies" ? h("button", { class: "btn ghost", type: "button", text: "Impor CSV", onclick: renderImport }) : null,
           h("button", { class: "btn", type: "button", text: "+ Tambah " + T.label, onclick: () => openEditor(type) }))),
+      ...(type === "videos" ? videoPanels() : []),
       h("div", { class: "toolbar" }, search, seg),
       h("div", { class: "list" }, ...(rows.length ? rows.map((x) => rowFor(type, x)) : [h("p", { class: "muted", text: "Belum ada data pada filter ini." })])));
+  }
+  // tab Video: "Menunggu tinjauan" selalu terlihat paling atas, pengaturan video otomatis dilipat di bawahnya.
+  // Dibuat sekali per kunjungan tab (pencarian daftar tidak memuat ulang pemutar video).
+  function videoPanels() {
+    if (state.vidPanels && state.vidPanelsView === state.viewSeq) return state.vidPanels;
+    const pend = h("div", { class: "panel vid-pending" }, h("h3", { text: "Menunggu tinjauan" }), h("p", { class: "muted small", text: "Memuat…" }));
+    const box = h("details", { class: "fold vid-fold" }, h("summary", { text: "Pengaturan & antrean video otomatis" }));
+    videoView(box, pend);
+    state.vidPanelsView = state.viewSeq; return (state.vidPanels = [pend, box]);
   }
   const YTID = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/;
   const PUBLIC_PATH = { companies: "/companies/", videos: "/originals/", insights: "/insights/" };
@@ -488,10 +498,13 @@
       ontoggle: (e) => localStorage.setItem("onivla-room", e.target.open ? "1" : "0") }, h("summary", { text: "Ruang kantor — 5 karyawan" }), roomBox);
     const tools = h("details", { class: "fold" }, h("summary", { text: "Laporan, aktivitas & alat manual" }), repBox, logBox, ...agentTools());
     const growBox = h("details", { class: "fold grow-fold" }, h("summary", { text: "Pertumbuhan otomatis" }));
-    const vidBox = h("details", { class: "fold vid-fold" }, h("summary", { text: "Video otomatis YouTube" }));
+    const vidNote = h("div", { class: "panel vid-note" }, h("p", { class: "small", text: "▶ Video otomatis (pratinjau, setujui & unggah, pengaturan) sekarang ada di tab Video." }),
+      h("button", { class: "btn ghost sm", type: "button", text: "Buka tab Video", onclick: () => goView("videos") }));
     const fbBox = h("details", { class: "fold fb-fold" }, h("summary", { text: "Kartu berita Facebook" }));
-    view().replaceChildren(head, inBox, growBox, vidBox, fbBox, ideaBox, scriptBox, qBox, roomFold, tools);
-    videoView(vidBox);
+    view().replaceChildren(head, vidNote, inBox, growBox, fbBox, ideaBox, scriptBox, qBox, roomFold, tools);
+    api("/api/admin/kantor/video").then((r) => { const n = (r.data.items || []).filter((x) => x.state === "pratinjau").length; if (!n) return;
+      vidNote.classList.add("hot"); vidNote.querySelector("p").textContent = `▶ ${n} video menunggu tinjauan Anda. Tonton lalu setujui atau tolak di tab Video.`;
+      vidNote.querySelector("button").className = "btn sm"; }).catch(() => {});
     kartuView(fbBox);
     let d;
     try { d = (await api("/api/admin/kantor")).data; } catch (e) { inBox.replaceChildren(h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "err", text: e.message })); return; }
@@ -832,11 +845,11 @@
           h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(`Buang kartu "${it.judul}"?`)) send("buang", "Kartu dibuang.")(e); } })))));
   }
 
-  async function videoView(box) {
-    let d; try { d = (await api("/api/admin/kantor/video")).data; } catch (e) { box.append(h("p", { class: "err", text: e.message })); return; }
+  async function videoView(box, pend) {
+    let d; try { d = (await api("/api/admin/kantor/video")).data; } catch (e) { box.append(h("p", { class: "err", text: e.message })); if (pend) pend.replaceChildren(h("h3", { text: "Menunggu tinjauan" }), h("p", { class: "err", text: e.message })); return; }
     const st = d.settings || {}, on = !!st.auto_video;
-    const post = (body, msg) => async (e) => { e.target.disabled = true; try { await api("/api/admin/kantor/video", "POST", body); toast(msg); box.replaceChildren(h("summary", { text: "Video otomatis YouTube" })); box.open = true; videoView(box); } catch (er) { toast(er.message); e.target.disabled = false; } };
-    box.querySelector("summary").textContent = `Video otomatis YouTube — ${on ? "aktif" : "mati"}`;
+    const post = (body, msg) => async (e) => { e.target.disabled = true; try { await api("/api/admin/kantor/video", "POST", body); toast(msg); const open = box.open; box.replaceChildren(h("summary", { text: "Pengaturan & antrean video otomatis" })); box.open = open; videoView(box, pend); } catch (er) { toast(er.message); e.target.disabled = false; } };
+    box.querySelector("summary").textContent = `Pengaturan & antrean video otomatis — ${on ? "aktif" : "mati"}`;
     const review = st.review !== false;
     const act = (x) => {
       const b = (label, action, msg) => h("button", { class: "btn ghost sm", type: "button", text: label, onclick: post({ id: x.id, action }, msg) });
@@ -853,7 +866,8 @@
     };
     const info = (x) => x.state === "tunggu" ? `mulai ${left(x.at)} lagi` : x.state === "terunggah" ? "" : x.state === "pratinjau" ? [`Selesai dirender ${ago(x.at)}${x.size ? ` · ${(x.size / 1048576).toFixed(0)} MB` : ""}. Tonton dulu, lalu setujui atau tolak.`, x.error].filter(Boolean).join(" ") : x.reason || x.error || "";
     const pv = (x, kind) => `/api/admin/kantor/video/preview?id=${encodeURIComponent(x.id)}&kind=${kind}`;
-    const rows = (d.items || []).filter((x) => x.state !== "tidak" || x.reason !== "naskah terlalu pendek").slice(0, 10).map((x) => h("div", { class: "cat-row" },
+    const isPend = (x) => x.state === "pratinjau" || x.state === "mengunggah";
+    const rowOf = (x) => h("div", { class: "cat-row" },
       h("div", {}, h("b", { text: x.title }), " ", h("span", { class: "badge " + (VSTATE[x.state] || ["draft"])[0], text: (VSTATE[x.state] || [, x.state])[1] }),
         x.state === "terunggah" ? h("p", { class: "small" }, h("a", { href: `https://youtu.be/${x.youtube_id}`, target: "_blank", rel: "noopener", text: `youtu.be/${x.youtube_id}` }),
           x.facebook ? (x.facebook.id ? [" · ", h("a", { href: `https://www.facebook.com/reel/${x.facebook.id}`, target: "_blank", rel: "noopener", text: x.facebook.state === "DRAFT" ? "Facebook (draf)" : "Facebook Reels" })]
@@ -861,7 +875,12 @@
         x.state === "pratinjau" && (x.checks || []).length ? h("ul", { class: "vid-checks" }, ...x.checks.map((c) => h("li", { class: c.ok ? "ok-text" : "warn-text", title: c.note || "" }, `${c.ok ? "✓" : "⚠️"} ${c.name}`, c.note ? h("span", { class: "muted", text: ` · ${c.note}` }) : null))) : null,
         x.state === "pratinjau" ? h("video", { class: "vid-preview", controls: true, playsinline: true, preload: "none", poster: pv(x, "jpg"), src: pv(x, "mp4") }) : null,
         x.state === "pratinjau" ? h("p", { class: "small" }, h("a", { href: pv(x, "mp4"), download: `onivla-${x.id}.mp4`, text: "Unduh MP4" }), " · ", h("a", { href: pv(x, "jpg"), target: "_blank", rel: "noopener", text: "Lihat thumbnail" })) : null),
-      h("div", { class: "acts" }, ...[...[].concat(act(x)), x.state !== "render" ? h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(`Buang naskah "${x.title}" beserta audionya? Tidak bisa dibatalkan.`)) post({ id: x.id, action: "buang" }, "Naskah dibuang.")(e); } }) : null].filter(Boolean))));
+      h("div", { class: "acts" }, ...[...[].concat(act(x)), !["render", "mengunggah"].includes(x.state) ? h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(`Buang naskah "${x.title}" beserta audionya? Tidak bisa dibatalkan.`)) post({ id: x.id, action: "buang" }, "Naskah dibuang.")(e); } }) : null].filter(Boolean)));
+    const pending = (d.items || []).filter(isPend);
+    const rows = (d.items || []).filter((x) => !(pend && isPend(x)) && (x.state !== "tidak" || x.reason !== "naskah terlalu pendek")).slice(0, 10).map(rowOf);
+    if (pend) pend.replaceChildren(h("h3", { text: `Menunggu tinjauan${pending.length ? ` (${pending.length})` : ""}` }),
+      pending.length ? h("div", { class: "cat-list" }, ...pending.map(rowOf))
+        : h("p", { class: "muted small", text: review ? "Tidak ada video yang menunggu tinjauan. Video otomatis yang selesai dirender akan muncul di sini dulu sebelum diunggah." : "Tinjau dulu sedang dimatikan: video langsung diunggah setelah dirender (nyalakan di pengaturan di bawah)." }));
     box.append(
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Buat dan unggah video otomatis" }), " ", h("span", { class: "badge " + (on ? "published" : "archived"), text: on ? "aktif" : "mati" }),
         h("p", { class: "muted small", text: "Dua kali sehari (11.17 dan 18.17 WIB, jadi sekitar 11.40 dan 18.40 WIB, sebelum jam ramai), Cloudflare memicu GitHub Actions merender 1 video kartun 3D dari naskah Bagong yang sudah punya audio dan lewat masa tinjau 24 jam, lalu Petrok mengunggahnya ke YouTube dengan judul, deskripsi, tag, dan thumbnail otomatis. Naskah dengan angka yang belum terverifikasi butuh izin Anda." })),
