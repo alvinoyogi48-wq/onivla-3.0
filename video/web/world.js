@@ -261,10 +261,9 @@ export function build(ctx) {
   const sachM = new THREE.MeshToonMaterial({ gradientMap: ctx.grad, map: sach.t, side: THREE.DoubleSide });
   for (const x of [-3.1, -2.7, 2.7, 3.1]) add(new THREE.PlaneGeometry(0.26, 1.3), sachM, x, 2.0, 1.25, W0, { cast: false });
   // neighbours + dressing
-  // latar kios: pepohonan rindang (bukan bangunan) agar kios jadi pusat perhatian
+  shop(ZB - 9.5, -3.5, 0, 8.2, 41); shop(ZB + 9.5, -3.5, 0, 8.2, 42);
   for (const x of [-10, 10]) lamp(ZB + x, 7); // tiang lampu di pinggir agar tidak menghalangi kamera samping
-  [[-15, 8], [15, 9], [-18, -10], [18, -9], [-9.5, -4.5, 1.25], [9.5, -4.5, 1.2], [-6, -8, 1.35], [6.5, -8.5, 1.3], [-1.5, -10.5, 1.45], [3, -11.5, 1.2], [-12.5, -1, 1.1], [12.5, -0.5, 1.15]]
-    .forEach(([x, z, k = 1]) => tree(ZB + x, z, k));
+  [[-15, 8], [15, 9], [-18, -10], [18, -9]].forEach(([x, z]) => tree(ZB + x, z));
   // plastic stools in front
   for (const x of [-1.6, 1.4]) { add(new THREE.CylinderGeometry(0.22, 0.26, 0.45, 12), C('#2a6fb8'), ZB + x, 0.225, 2.0, world); }
 

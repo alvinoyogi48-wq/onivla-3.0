@@ -20,7 +20,7 @@ export const POLA = Number.isInteger(JOB.pola) ? JOB.pola % 4 : MAKAN ? hashId(J
 export const shotAt = (f) => SHOTS.find((s) => f >= s.a && f <= s.b) || SHOTS[f < 0 ? 0 : SHOTS.length - 1];
 // zona H (kota): papan nama kedua untuk pergantian nama, papan peta, panggung peringkat. Sejarah perusahaan tambang ikut di H
 // (kantor tambang di zona A tidak cocok untuk cerita pendirian di kota).
-// kedai kopi / kafe / restoran: bukan pabrik → pembuka dan cerita gerainya di kios kecil berkanopi (B), penutup di atap kota malam (K)
+// kedai kopi / kafe / restoran: bukan pabrik → pembuka, cerita gerai, dan penutup di kios kecil berkanopi (B)
 const KEDAI = /kopi|kedai|kafe|cafe|coffee|restoran|rumah makan|bakery|roti|donat/i.test(String((JOB.company || {}).category || ''));
 const SEJ = TEMA === 'tambang' ? 'H' : 'A', SX = SEJ === 'H' ? ZH : ZA;
 const zoneOfKind = (k) => ({ hook: 'A', sejarah: SEJ, nama: 'H', peta: 'H', peringkat: 'H', usaha: 'D', produk: 'B', tambang: 'F', layanan: 'G', ekspor: 'C', bursa: 'D', info: 'D', penutup: MAKAN ? 'E' : 'A' }[k]);
@@ -28,7 +28,7 @@ const zoneOfKind = (k) => ({ hook: 'A', sejarah: SEJ, nama: 'H', peta: 'H', peri
 // adegan info bergiliran antara layar bursa (D), ruang server (I) dan lobi kantor (J); penutup kadang di atap gedung malam (K).
 const VAR = hashId(JOB.id), LOK = JOB.lokasi || {};
 const INFO_POOL = LOK.info ? [].concat(LOK.info) : ({ digital: ['I', 'J', 'D'], bank: ['J', 'I', 'D'], tambang: ['J', 'D'] }[TEMA] || ['J', 'D']);
-const PENUTUP_Z = LOK.penutup || (KEDAI ? 'K' : MAKAN ? (VAR % 3 === 0 ? 'K' : 'E') : (VAR % 2 ? 'A' : 'K'));
+const PENUTUP_Z = LOK.penutup || (KEDAI ? 'B' : MAKAN ? (VAR % 3 === 0 ? 'K' : 'E') : (VAR % 2 ? 'A' : 'K'));
 // adegan pembuka (hook / sejarah pertama) tidak selalu di jalan depan gedung: atap gedung malam (K), ruang server (I), lobi (J)
 // atau jalan (A). Kalimat pembuka tentang digital/aplikasi/teknologi -> ruang server. job.lokasi.buka bisa memaksa ('A' = cara lama).
 const FIRST = SHOTS[0];
@@ -44,7 +44,7 @@ SHOTS.forEach((S) => { const n = SHOTS.filter((x) => x.kind === S.kind && x.i < 
   if (S === FIRST && OPEN_Z) { z = OPEN_Z; S.open = true; }
   else if (S.kind === 'info') { const P = INFO_POOL.filter((x) => x !== OPEN_Z); z = (P.length ? P : INFO_POOL)[(VAR + n) % (P.length || INFO_POOL.length)]; }
   else if (KEDAI && (S.kind === 'sejarah' || S.kind === 'hook')) z = 'B'; // gerai kopi, bukan pabrik
-  else if (S.kind === 'penutup') z = PENUTUP_Z === OPEN_Z && !LOK.penutup ? (MAKAN ? 'E' : 'A') : PENUTUP_Z;
+  else if (S.kind === 'penutup') z = PENUTUP_Z === OPEN_Z && !LOK.penutup && !KEDAI ? (MAKAN ? 'E' : 'A') : PENUTUP_Z;
   // layar daftar produk/bidang usaha bank & teknologi: di lobi kantor atau ruang server, tidak sama dengan adegan sebelumnya/pembuka
   else if (S.kind === 'usaha' && (TEMA === 'bank' || TEMA === 'digital')) z = LOK.usaha || (TEMA === 'bank' ? ['J', 'I', 'D'] : ['I', 'J', 'D']).filter((x) => x !== prevZ && x !== OPEN_Z)[0];
   else z = zoneOfKind(S.kind);
@@ -87,6 +87,8 @@ const K = (S, u, pos, look, fov, ease, extra = {}) => ({ f: Math.round(S.a + u *
 const camKeys = (S) => {
   const n = nthOfKind(S);
   // adegan di kios (selain rak produk dan pembuka): tiap adegan sudut berbeda, satu gerak tenang
+  // penutup di kios: maju pelan, berakhir dekat wajah Alvino melambai (sama dengan frame pertama → video berputar)
+  if (S.zone === 'B' && S.kind === 'penutup') return [K(S, 0, [ZB + 3.4, 2.6, 13.2], [ZB, 1.8, 0], 44), K(S, 1, [ZB + 0.9, 1.95, 8.5], [ZB + 0.9, 1.8, 4.8], 42, 'smooth')];
   if (S.zone === 'B' && S.kind !== 'produk' && !S.open) return [
     [[ZB + 3.6, 2.3, 12.2], [ZB + 1.4, 2.0, 8.6], [ZB, 1.8, 0]],
     [[ZB - 8.4, 2.8, 10.6], [ZB - 5.6, 2.4, 9.0], [ZB + 0.4, 1.7, 0]],
@@ -197,6 +199,7 @@ export const dofAt = (f) => {
   const S = shotAt(f), C = camAt(f), u = (f - S.a) / Math.max(1, S.b - S.a);
   if (S.kind === 'produk') return u > 0.3 && u < 0.8 ? { focus: dist(C.pos, C.look), cinf: 9 } : { focus: dist(C.pos, [ZB, 1.8, 2]), cinf: 5 };
   if (S.open && u < 0.35) return { focus: dist(C.pos, S.zone === 'K' ? [ZK - 0.4, ROOF + 1.7, 4.2] : [ZX[S.zone] - 1.0, 1.7, 7.2]), cinf: 3 }; // wajah Alvino tajam
+  if (S.zone === 'B' && S.kind === 'penutup') return { focus: dist(C.pos, u > 0.5 ? [ZB + 0.9, 1.7, 4.8] : [ZB, 1.6, 1.8]), cinf: 3 };
   if (S.zone === 'B' && S.kind !== 'produk' && !S.open) return { focus: dist(C.pos, [ZB, 1.6, 1.8]), cinf: 3 };
   if (S.open && S.zone === 'B') return { focus: dist(C.pos, [ZB, 1.6, 0.4]), cinf: 3 };
   if (S.open) return S.zone === 'K' ? { focus: dist(C.pos, [ZK, ROOF + SY, SZ]), cinf: lerp(0, 3, M.smooth(ramp(u, 0.5, 0.9))) } : { focus: dist(C.pos, [ZX[S.zone], SCREEN.y, SCREEN.z]), cinf: 3 };
@@ -308,7 +311,7 @@ export const actorsAt = (f, T) => {
     case 'produk': {
       const happy = u > 0.8;
       if (S.kind !== 'produk') { // adegan cerita di kios (kedai kopi): pedagang melayani, pembeli datang, Alvino bercerita
-        A(u > 0.75 ? { R: 'thumb', expr: 'grin', facing: 0 } : { R: 'point', L: 'hip', expr: 'yakin', facing: 1, look: 0.4 }, [ZB + 0.9, 0, 4.8]);
+        A(S.kind === 'penutup' && u > 0.6 ? { R: 'wave', wv: q(f * 0.35, 1), expr: 'grin', facing: 0 } : u > 0.75 ? { R: 'thumb', expr: 'grin', facing: 0 } : { R: 'point', L: 'hip', expr: 'yakin', facing: 1, look: 0.4 }, [ZB + 0.9, 0, 4.8]);
         P('pedagang', 11, { R: u > 0.5 ? 'lift' : 'hip', L: 'hip', expr: 'smile', facing: -1 }, [ZB + 0.6, 0, -0.9]);
         P('ibu', 13, { expr: 'smile', facing: 1, look: 0.4 }, [ZB - 1.4, 0, 2.3]);
         P('pemuda', 9, { L: 'phone', expr: u > 0.6 ? 'grin' : 'smile', facing: -1 }, [ZB + 1.7, 0, 2.5]);
