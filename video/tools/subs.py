@@ -111,7 +111,7 @@ if title and segs:
     lines.append(cur); lines = lines[:4]
     fs = 112 if len(lines) <= 3 else 96
     txt = '\\N'.join(('{\\c' + AMBER + '}' if i == len(lines) - 1 else '') + l for i, l in enumerate(lines))
-    ev.append(f'Dialogue: 4,{ts(0)},{ts(hook_end)},K,,0,0,0,,{{\\an5\\pos(540,600)\\fs{fs}\\c{IVORY}\\fscx96\\fscy96\\t(0,500,\\fscx100\\fscy100)\\fad(0,220)}}{txt}')
+    ev.append(f'Dialogue: 4,{ts(0)},{ts(hook_end)},K,,0,0,0,,{{\\an5\\pos(540,420)\\fs{fs}\\c{IVORY}\\fscx96\\fscy96\\t(0,500,\\fscx100\\fscy100)\\fad(0,220)}}{txt}')
 
 # ---------- tipografi kinetik: angka/nama besar Playfair Display + garis amber yang tergambar ----------
 print(len(kin), 'kata tipografi kinetik')
