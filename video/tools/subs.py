@@ -141,8 +141,9 @@ if title and segs:
 
 # ---------- akhir video: pertanyaan pilihan (ajakan berkomentar) 3 detik terakhir ----------
 ask = re.sub(r'[{}\\]', '', str(job.get('ask') or '')).strip()
+CARD = []  # kartu pertanyaan diam di layar: titik ukur di kartu membuat kamera tampak berhenti, jadi tidak dinilai sebagai gerak kamera
 if ask and segs:
-    dur = segs[-1]['b'] / 30; a0 = max(dur - 3.2, segs[-1]['a'] / 30 + 0.5)
+    dur = segs[-1]['b'] / 30; a0 = max(dur - 3.2, segs[-1]['a'] / 30 + 0.5); CARD = [[a0, dur]]
     q_lines, cur = [], ''
     for w in ask.split():
         t = (cur + ' ' + w).strip()
@@ -164,7 +165,7 @@ def count_of(txt):
     m = re.match(r'^(\d{2,4})(\+?)( .*)?$', txt)
     if not m or re.match(r'^(18|19|20)\d\d$', m.group(1)) and not m.group(2) and not m.group(3): return None
     return int(m.group(1)), m.group(2) + (m.group(3) or '')
-json.dump([[0.0, 0.45]] * bool(title and segs) + [[a, a + (0.6 if count_of(txt) else 0.45)] for a, b, txt, score in kin], open(out + '.teks.json', 'w'))
+json.dump(CARD + [[0.0, 0.45]] * bool(title and segs) + [[a, a + (0.6 if count_of(txt) else 0.45)] for a, b, txt, score in kin], open(out + '.teks.json', 'w'))
 for a, b, txt, score in kin:
     fs = int(min(176, 1500 / max(4, len(txt) * 0.6)))
     cnt = count_of(txt)

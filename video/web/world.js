@@ -31,12 +31,21 @@ export function build(ctx) {
     const r = P.rng(Math.abs(x * 7 + z * 13) | 0); for (let k = 0; k < 4; k++) add(new THREE.SphereGeometry((1.2 + r() * 0.6) * s, 12, 10), k % 2 ? leaf : leaf2, (r() - 0.5) * 1.8 * s, (3.0 + r() * 1.2) * s, (r() - 0.5) * 1.8 * s, t); };
   const lamp = (x, z) => { add(new THREE.CylinderGeometry(0.08, 0.12, 4.2, 8), pole, x, 2.1, z, world); add(new THREE.SphereGeometry(0.26, 12, 8), C('#fff2c4'), x, 4.35, z, world); };
   const wallCols = ['#f2d6a8', '#cfe3d2', '#f4c7b5', '#e9e4d2', '#c9d8ee', '#f0e0a0'];
+  // etalase lantai dasar: ruang toko terang (rak + lampu hangat + pintu kaca), bukan kotak gelap
+  const front = canvasTex(512, 256); { const g = front.g; g.fillStyle = '#f3e2c2'; g.fillRect(0, 0, 512, 256);
+    g.fillStyle = '#fff6dc'; for (const x of [96, 256, 416]) { g.beginPath(); g.ellipse(x, 18, 36, 10, 0, 0, 7); g.fill(); }
+    g.fillStyle = '#b98a5a'; for (const y of [86, 146, 206]) { g.fillRect(14, y, 190, 8); g.fillRect(308, y, 190, 8); }
+    const cols = ['#d6533a', '#3c8f5a', '#e2a93b', '#4a78b8', '#9a5ab8']; let k = 0;
+    for (const y of [86, 146, 206]) for (let x = 20; x < 200; x += 26) { g.fillStyle = cols[k++ % 5]; g.fillRect(x, y - 30, 18, 30); g.fillRect(x + 294, y - 30, 18, 30); }
+    g.fillStyle = '#7d8f9c'; g.fillRect(212, 40, 88, 216); g.fillStyle = '#cfe1ea'; g.fillRect(220, 48, 72, 208);
+    g.strokeStyle = '#4b3a2e'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 246); front.t.needsUpdate = true; }
+  const frontM = flat(front.t);
   const shop = (x, z, rot, w, seed) => {
     const rh = P.rng(seed), g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; world.add(g);
     const h = 5 + rh() * 3, d = 7, col = wallCols[(rh() * wallCols.length) | 0];
     add(tbox(w, h, d, 2), texM(P.plaster(30 + seed, 40), 1, 1, col), 0, h / 2, 0, g);
     for (let i = 0; i < Math.floor(w / 2.2); i++) add(box(1.1, 1.3, 0.1), darkWin, -w / 2 + 1.2 + i * 2.2, h * 0.68, d / 2 + 0.03, g, { cast: false });
-    add(box(w * 0.8, 2.2, 0.1), darkWin, 0, 1.1, d / 2 + 0.03, g, { cast: false });
+    add(box(w * 0.8, 2.2, 0.1), [darkWin, darkWin, darkWin, darkWin, frontM, darkWin], 0, 1.1, d / 2 + 0.03, g, { cast: false });
     add(tbox(w + 0.4, 0.25, 1.6, 1), roofRed, 0, 2.7, d / 2 + 0.7, g);
     const rf = add(new THREE.ConeGeometry(Math.hypot(w, d) / 2 + 0.4, 2, 4), roofRed, 0, h + 1, 0, g); rf.rotation.y = Math.PI / 4; rf.scale.set(w / Math.hypot(w, d) * 1.414, 1, d / Math.hypot(w, d) * 1.414);
   };
@@ -128,6 +137,8 @@ export function build(ctx) {
   if (TAMBANG) for (const dx of [-1.8, 1.8]) add(box(0.4, 0.045, 60), C('#8a6038'), ZA + dx, 0.03, 18, world, { cast: false }); // bekas ban
   else for (let z = -8; z < 46; z += 4) add(box(0.18, 0.05, 2), lineW, ZA, 0.03, z, world, { cast: false });
   if (!TAMBANG) for (let i = 0; i < 5; i++) { shop(ZA - 10, 4 + i * 8.6, Math.PI / 2, 8.2, 3 + i); shop(ZA + 10, 4 + i * 8.6, -Math.PI / 2, 8.2, 11 + i); }
+  // ujung jalan tidak terbuka ke tanah kosong yang gelap: deretan toko melintang menutup pandangan
+  if (!TAMBANG) { groundPlane(paving, 60, 24, ZA, 56); for (const [x, sd] of [[-13, 61], [-4.3, 62], [4.3, 63], [13, 64]]) shop(ZA + x, 51.5, Math.PI, 8.2, sd); }
   const office = new THREE.Group(); office.position.set(ZA, 0, -8); world.add(office);
   if (TAMBANG) { // kantor tambang: dua lantai putih bergaris biru, kontainer kantor, tiang bendera; di belakang tebing tambang
     add(tbox(14, 8.6, 8, 2), texM(P.plaster(77, 38), 1, 1, '#eef0f2'), 0, 4.3, 0, office);
@@ -246,7 +257,14 @@ export function build(ctx) {
     g.fillStyle = '#f3e6b8'; for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(70 + (i % 3) * 58, 170 + (i > 2 ? 50 : 0), 34, 20, i, 0, 7); g.fill(); }
     g.fillStyle = '#ffffff'; g.fillRect(30, 50, 196, 50); });
   const packMat = (t, side) => [C(side), C(side), C(side), C(side), flat(t), C(side)];
-  const PM = { mie: packMat(mie, '#e0b020'), chip: packMat(chip, '#d0601e'), krup: packMat(krup, '#5a3088') };
+  // kedai kopi: rak berisi kantong biji kopi, kopi botol, dan gelas kopi (tanpa merek), mesin kopi di meja
+  const KOPI = /kopi|kafe|cafe|coffee/i.test(String((JOB.company || {}).category || ''));
+  const bag = (base, band) => packTex((g) => { g.fillStyle = base; g.fillRect(0, 0, 256, 360); g.fillStyle = band; g.fillRect(0, 150, 256, 120);
+    g.fillStyle = '#5a3420'; for (const [x, y] of [[96, 210], [160, 214]]) { g.beginPath(); g.ellipse(x, y, 30, 42, 0.4, 0, 7); g.fill(); g.strokeStyle = band; g.lineWidth = 6; g.beginPath(); g.moveTo(x - 8, y - 36); g.quadraticCurveTo(x + 12, y, x - 6, y + 38); g.stroke(); }
+    g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 0, 256, 24); });
+  const bottle = packTex((g) => { g.fillStyle = '#efe2c8'; g.fillRect(0, 0, 256, 360); g.fillStyle = '#8a5a3a'; g.fillRect(0, 120, 256, 240); g.fillStyle = '#f6efe2'; g.fillRect(0, 170, 256, 70); g.fillStyle = '#3a2416'; g.fillRect(70, 0, 116, 40); });
+  const PM = KOPI ? { mie: packMat(bag('#c8a27a', '#efe4d2'), '#b38c62'), chip: packMat(bag('#2e2622', '#c9a46a'), '#2a221e'), krup: packMat(bottle, '#8a5a3a') }
+    : { mie: packMat(mie, '#e0b020'), chip: packMat(chip, '#d0601e'), krup: packMat(krup, '#5a3088') };
   // shelves: three sections (mi | keripik | kerupuk), three boards
   for (const y of [1.25, 1.95, 2.65]) add(tbox(6.6, 0.06, 0.5, 1), M.wood, 0, y, -1.7, W0);
   const sect = [['mie', -2.2], ['chip', 0], ['krup', 2.2]];
@@ -255,9 +273,15 @@ export function build(ctx) {
     const pk = add(box(w, h, k === 'mie' ? 0.06 : 0.14), PM[k], cx - 0.9 + i * 0.36, y + 0.03 + h / 2, -1.6 + (i % 2) * 0.05, W0); pk.rotation.z = (i % 3 - 1) * 0.03;
   }
   // packs on the counter + a jar
-  for (let i = 0; i < 4; i++) add(box(0.3, 0.42, 0.06), PM.mie, -2.6 + i * 0.34, 1.29, 0.85, W0).rotation.x = -0.25;
+  if (!KOPI) for (let i = 0; i < 4; i++) add(box(0.3, 0.42, 0.06), PM.mie, -2.6 + i * 0.34, 1.29, 0.85, W0).rotation.x = -0.25;
+  else { // gelas kopi bawa pulang berjajar + mesin kopi
+    for (let i = 0; i < 4; i++) { const cx = -2.6 + i * 0.34; add(new THREE.CylinderGeometry(0.11, 0.08, 0.32, 14), C('#f7f3ea'), cx, 1.24, 0.85, W0); add(new THREE.CylinderGeometry(0.106, 0.096, 0.12, 14), C('#a0703f'), cx, 1.22, 0.85, W0); add(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 14), C('#3a2a22'), cx, 1.42, 0.85, W0); }
+    const em = new THREE.Group(); em.position.set(1.6, 1.08, 0.7); W0.add(em);
+    add(tbox(1.3, 0.75, 0.6, 1), C('#b9bec6'), 0, 0.375, 0, em); add(box(1.3, 0.12, 0.62), C('#3a3a40'), 0, 0.8, 0, em);
+    for (const x of [-0.3, 0.3]) { add(box(0.18, 0.1, 0.18), C('#2b2b30'), x, 0.42, 0.33, em); add(new THREE.CylinderGeometry(0.08, 0.06, 0.16, 12), C('#f7f3ea'), x, 0.08, 0.35, em); }
+    add(new THREE.CylinderGeometry(0.05, 0.05, 0.25, 8), C('#d9dde2'), 0.56, 0.95, 0, em); }
     // hanging sachet strips (renteng)
-  const sach = canvasTex(64, 512); for (let i = 0; i < 8; i++) { sach.g.fillStyle = ['#f4c430', '#e2473d', '#3c9a4a', '#f07a28'][i % 4]; sach.g.fillRect(0, i * 64, 64, 60); sach.g.fillStyle = '#ffffff'; sach.g.fillRect(8, i * 64 + 22, 48, 14); } sach.t.needsUpdate = true;
+  const sach = canvasTex(64, 512); for (let i = 0; i < 8; i++) { sach.g.fillStyle = (KOPI ? ['#6b4226', '#c8a27a', '#2e2622', '#e9dcc4'] : ['#f4c430', '#e2473d', '#3c9a4a', '#f07a28'])[i % 4]; sach.g.fillRect(0, i * 64, 64, 60); sach.g.fillStyle = '#ffffff'; sach.g.fillRect(8, i * 64 + 22, 48, 14); } sach.t.needsUpdate = true;
   const sachM = new THREE.MeshToonMaterial({ gradientMap: ctx.grad, map: sach.t, side: THREE.DoubleSide });
   for (const x of [-3.1, -2.7, 2.7, 3.1]) add(new THREE.PlaneGeometry(0.26, 1.3), sachM, x, 2.0, 1.25, W0, { cast: false });
   // neighbours + dressing
