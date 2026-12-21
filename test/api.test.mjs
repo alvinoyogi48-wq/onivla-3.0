@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.34"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.35"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1529,6 +1529,17 @@ test("Audio narasi ElevenLabs: kunci rahasia tidak bocor, kuota bulanan, audio p
     await post(env, "/api/admin/kantor/tts", { monthly_limit: 500 });
     const lim = await post(env, "/api/admin/kantor/audio", { id: s1.id });
     assert.equal(lim.status, 429); assert.match((await j(lim)).error, /Batas bulanan/);
+    // suara sendiri diunggah admin (mp3): tanpa kuota API, waktu kata lama dihapus
+    await env.MEDIA.put(`_system/audio/${s1.id}.words.json`, "[]");
+    const up = (bytes, id = s1.id) => { const f = new FormData(); f.append("id", id); f.append("file", new File([bytes], "suara.mp3", { type: "audio/mpeg" })); return call(env, "/api/admin/kantor/audio", { method: "POST", body: f, headers: bearer }); };
+    const mp3 = new Uint8Array(4000); mp3.set([0x49, 0x44, 0x33]);
+    assert.equal((await call(env, "/api/admin/kantor/audio", { method: "POST", body: (() => { const f = new FormData(); f.append("id", s1.id); f.append("file", new File([mp3], "a.mp3")); return f; })() })).status, 401, "hanya admin");
+    assert.equal((await up(new Uint8Array(4000))).status, 415, "bukan mp3 ditolak");
+    assert.equal((await up(mp3, "n-tidakada")).status, 404);
+    const u = await j(await up(mp3));
+    assert.deepEqual([u.ok, u.data.voice_id, u.data.size, u.data.chars], [true, "unggahan", 4000, 0]);
+    assert.equal(await env.MEDIA.get(`_system/audio/${s1.id}.words.json`), null);
+    assert.equal((await (await call(env, `/api/admin/kantor/audio?id=${s1.id}`, { headers: bearer })).arrayBuffer()).byteLength, 4000);
 
     // otomatis setelah Bagong menulis naskah (tombol / Senin)
     await post(env, "/api/admin/kantor/tts", { monthly_limit: 9000 });

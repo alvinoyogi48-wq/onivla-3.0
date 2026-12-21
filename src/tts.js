@@ -100,6 +100,32 @@ export async function makeAudio(env, id, { trigger = "admin", now = Date.now() }
   return { id, ...info };
 }
 
+const MAX_UPLOAD = 15 * 1048576;
+const isMp3 = (h) => (h[0] === 0x49 && h[1] === 0x44 && h[2] === 0x33) || (h[0] === 0xff && (h[1] & 0xe0) === 0xe0);
+
+/** Admin mengunggah suara sendiri (mp3, mis. dibuat di situs ElevenLabs) untuk satu naskah: form {id, file}.
+ *  Tidak memakai kuota API. Waktu kata lama dihapus; pipa video memperkirakan waktu kata dari audio ini. */
+export async function uploadAudio(env, request, { now = Date.now() } = {}) {
+  let form; try { form = await request.formData(); } catch { throw Object.assign(new Error("Form unggahan tidak valid"), { status: 400 }); }
+  const id = cleanText(String(form.get("id") || ""), 40), file = form.get("file");
+  if (!/^n-[a-z0-9]+$/.test(id)) throw Object.assign(new Error("ID naskah tidak valid"), { status: 400 });
+  if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") throw Object.assign(new Error("Pilih berkas mp3"), { status: 400 });
+  if (file.size > MAX_UPLOAD) throw Object.assign(new Error("Berkas terlalu besar (maksimum 15 MB)"), { status: 413 });
+  const audio = new Uint8Array(await file.arrayBuffer());
+  if (audio.length < 1000 || !isMp3(audio)) throw Object.assign(new Error("Berkas harus mp3"), { status: 415 });
+  const all = await readJson(env, SCRIPTS_KEY, []), s = all.find((x) => x.id === id);
+  if (!s) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
+  const v = s.video || {};
+  if (v.state === "render") throw Object.assign(new Error("Naskah sedang dirender; tunggu selesai dulu"), { status: 409 });
+  if (v.state === "terunggah") throw Object.assign(new Error("Naskah ini sudah menjadi video; buat naskah baru."), { status: 409 });
+  await env.MEDIA.put(`${AUDIO_PREFIX}${id}.mp3`, audio, { httpMetadata: { contentType: "audio/mpeg" } });
+  await env.MEDIA.delete(`${AUDIO_PREFIX}${id}.words.json`).catch(() => {});
+  s.audio = { at: new Date(now).toISOString(), chars: 0, size: audio.length, voice_id: "unggahan" };
+  await writeJson(env, SCRIPTS_KEY, all);
+  await logActivity(env, "penulis", `Suara narasi diunggah admin untuk "${s.title}".`);
+  return { id, ...s.audio };
+}
+
 /** Setelah Bagong menulis naskah otomatis: buat audionya bila ElevenLabs aktif. */
 export async function autoAudio(env, ids, { now = Date.now() } = {}) {
   if (!ttsConfigured(env) || !ids.length) return [];
@@ -134,6 +160,7 @@ export async function ttsAdmin(request, env, path, url) {
     }
     if (path.endsWith("/audio")) {
       if (method === "POST") {
+        if (/multipart\/form-data/i.test(request.headers.get("content-type") || "")) return json({ ok: true, data: await uploadAudio(env, request) });
         let b; try { b = await request.json(); } catch { b = {}; }
         return json({ ok: true, data: await makeAudio(env, String(b && b.id || "")) });
       }
