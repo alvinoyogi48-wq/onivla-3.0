@@ -125,12 +125,14 @@
         h("small", { text: TYPES[t].label }), h("b", { text: String(cnt(t, "published")) }), h("span", { text: `terbit${cnt(t, "draft") ? ` · ${cnt(t, "draft")} draft` : ""}` })))),
       statsBox, ytBox,
       h("details", { class: "fold" }, h("summary", { text: "Pengaturan, cadangan & panduan" }),
+        h("div", { class: "panel vid-note" }, h("div", {}, h("h3", { text: "Pustaka media & gambar" }), h("p", { class: "muted small", text: "Semua gambar dan video yang pernah diunggah ke R2: lihat, unggah, atau hapus yang tidak dipakai. Untuk konten baru, unggah gambar langsung di formulirnya." })),
+          h("button", { class: "btn ghost sm", type: "button", text: "Buka pustaka", onclick: openMedia })),
         bakBox, gscBox,
         ...(state.schema >= 4 ? [companyGaps()] : []),
       h("div", { class: "panel" }, h("h3", { text: "Alur kerja konten" }),
         h("ul", {}, h("li", { text: "Simpan sebagai Draft → periksa fakta dan sumber → ubah ke Published." }),
           h("li", { text: "Perusahaan dan artikel tidak bisa terbit tanpa minimal satu sumber (https)." }),
-          h("li", { text: "Video tidak bisa terbit tanpa URL. Gambar: unggah di tab Gambar & media atau langsung pada formulir." }),
+          h("li", { text: "Video tidak bisa terbit tanpa URL. Gambar: unggah langsung pada formulir (pustaka media ada di atas)." }),
           h("li", { text: "Jangan menulis angka, pendiri, atau data keuangan yang belum diverifikasi." }))),
       h("div", { class: "panel" }, h("h3", { text: "Keamanan" }), h("p", { class: "muted small", text: "Sesi berlaku 8 jam lewat cookie HttpOnly. Percobaan token salah dibatasi. Disarankan menambah Cloudflare Access pada /admin dan /api/admin/*." })),
         h("p", { class: "muted small", text: health ? `Versi ${health.version} · database ${health.ok && health.db ? "OK" : "bermasalah"} · skema ${health.schema || "?"}` : "API tidak terjangkau" })));
@@ -142,6 +144,8 @@
   }
 
   // ---------- Perlu tindakan (ringkas, dari Kantor AI) ----------
+  // pustaka media tidak lagi di menu bawah (jarang dipakai); dibuka dari Ringkasan → Pengaturan
+  const openMedia = () => { state.view = "media"; state.viewSeq = (state.viewSeq || 0) + 1; document.querySelectorAll("#tabs button").forEach((x) => x.setAttribute("aria-selected", "false")); render(); window.scrollTo(0, 0); };
   const goView = (v) => { const b = document.querySelector(`#tabs button[data-view="${v}"]`); if (b) b.click(); };
   async function renderTodo(box) {
     const title = h("h3", { text: "Perlu tindakan" });
@@ -1165,7 +1169,7 @@
       catch (e) { toast(e.message); }
     });
     const seg = h("div", { class: "seg" }, ...[["images/", "Gambar"], ["videos/", "Video"]].map(([k, l]) => h("button", { type: "button", "aria-pressed": String(kind === k), text: l, onclick: () => { state.mediaKind = k; renderMedia(); } })));
-    view().replaceChildren(h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Cloudflare R2" }), h("h2", { text: "Gambar & media" }))),
+    view().replaceChildren(h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Cloudflare R2" }), h("h2", { text: "Gambar & media" })), h("button", { class: "btn ghost sm", type: "button", text: "← Ringkasan", onclick: () => goView("overview") })),
       h("div", { class: "toolbar" }, seg, file), h("p", { class: "muted small", text: "Gambar maks 8 MB (JPEG/PNG/WebP/AVIF). Video langsung maks 25 MB; untuk video panjang gunakan tautan YouTube." }), h("div", { class: "media-grid", id: "mg" }, "Memuat…"));
     try {
       const j = await api("/api/admin/media?prefix=" + encodeURIComponent(kind));
