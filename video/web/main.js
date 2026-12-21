@@ -215,6 +215,7 @@ function applyLight(L, f) {
   skyU.top.value.set(L.skyTop); skyU.hor.value.set(L.skyHor); skyU.sunCol.value.set(L.sunDisc || '#000'); skyU.sunSize.value = L.sunSize || 0;
   inkU.sat.value = L.sat; inkU.gain.value.set(L.gain || '#ffffff'); inkU.lift.value.set(L.lift || '#000000');
   if (L.waterDeep) { waterU.deep.value.set(L.waterDeep); waterU.shal.value.set(L.waterShal); waterU.glint.value.set(L.glint || '#ffffff'); }
+  for (const c of clouds) c.material.color.set(L.cloud || '#ffffff'); // awan gelap di adegan malam
   WORLD.light?.(L);
 }
 function placeSun(L, focus) {

@@ -1,9 +1,12 @@
 // Dunia template video perusahaan OnivLa (data dari job.json). Lima lokasi berjajar di sumbu x:
 // A jalan Jakarta 1990 (x=0), B warung (x=60), C pelabuhan (x=-70), D gedung bursa (x=130), E teras rumah (x=190),
-// F tambang terbuka (x=260, hanya untuk tema 'tambang'), G layanan (x=330: aula bank untuk tema 'bank', jalan kota digital untuk tema 'digital').
+// F tambang terbuka (x=260, hanya untuk tema 'tambang'), G layanan (x=330: aula bank untuk tema 'bank', jalan kota digital untuk tema 'digital'),
+// H kota (x=400), I ruang server (x=470), J lobi kantor (x=540), K atap gedung malam (x=720, lantai atap setinggi ROOF).
 // Semua produk generik: tanpa logo atau merek di kemasan.
 import { JOB } from './job.js';
 export const ZA = 0, ZB = 60, ZC = -70, ZD = 130, ZE = 190, ZF = 260, ZG = 330, ZH = 400;
+// lokasi tambahan: I ruang server, J lobi kantor (keduanya punya layar dinding di posisi SCREEN), K atap gedung malam (lantai atap di y = ROOF)
+export const ZI = 470, ZJ = 540, ZK = 720, ROOF = 30;
 export const SIGN = { y: 6.2, z: -3.6 };
 export const SCREEN = { y: 5.4, z: -3.45 };
 export const QUAY = 1.2, FLOOR = 0.3;
@@ -535,11 +538,85 @@ export function build(ctx) {
       const nw = g.measureText(num).width; g.fillStyle = '#ffffff'; let ws = 64; g.font = `800 ${ws}px Poppins, "DejaVu Sans", Arial, sans-serif`; while (g.measureText(row.where).width > 1020 - nw && ws > 30) { ws -= 4; g.font = `800 ${ws}px Poppins, "DejaVu Sans", Arial, sans-serif`; } g.fillText(row.where, 120 + nw, y + 6); g.textAlign = 'center'; });
     rankT.t.needsUpdate = true; };
 
+  // ======================= I/J: ruang server & lobi kantor (layar dinding memakai kanvas layar bursa) =======================
+  // Ruangan tertutup tanpa logo. Cangkang ruangan tidak membuat bayangan, jadi cahaya tetap masuk seperti lampu ruangan.
+  const NOSH = { cast: false };
+  const wallScreen = (x, frame) => { add(tbox(11.2, 6.6, 0.5, 1), C(frame), x, SCREEN.y, SCREEN.z - 0.3, world, NOSH);
+    add(new THREE.PlaneGeometry(10.4, 5.85), new THREE.MeshBasicMaterial({ map: scr.t, toneMapped: false }), x, SCREEN.y, SCREEN.z, world, NOSH); };
+  const glow = (col) => new THREE.MeshBasicMaterial({ color: col, toneMapped: false });
+  const room = (x, floorM, wallM, sideM, ceilCol, h = 11) => {
+    groundPlane(floorM, 28, 34, x, 11, 0.01);
+    add(box(28, h, 0.4), wallM, x, h / 2, -4.0, world, NOSH);
+    for (const sx of [-13, 13]) add(box(0.4, h, 34), sideM, x + sx, h / 2, 11, world, NOSH);
+    const ce = add(new THREE.PlaneGeometry(28, 34), C(ceilCol), x, h, 11, world, NOSH); ce.rotation.x = Math.PI / 2; };
+  // ---- I: ruang server: lantai panggung, deretan rak dengan lampu berkedip, lampu garis di langit-langit
+  const gridT = canvasTex(256, 256); gridT.g.fillStyle = '#2a3242'; gridT.g.fillRect(0, 0, 256, 256); gridT.g.strokeStyle = '#3d485c'; gridT.g.lineWidth = 6; gridT.g.strokeRect(3, 3, 250, 250);
+  gridT.g.fillStyle = '#323b4e'; for (let i = 0; i < 4; i++) gridT.g.fillRect(40 + i * 50, 120, 30, 16); gridT.t.wrapS = gridT.t.wrapT = THREE.RepeatWrapping; gridT.t.repeat.set(14, 17); gridT.t.needsUpdate = true;
+  room(ZI, flat(gridT.t), C('#141c2c'), C('#18202f'), '#0f1522');
+  wallScreen(ZI, '#0b111c');
+  for (const sx of [-1, 1]) add(box(11.6, 0.08, 0.08), glow('#38d6ff'), ZI, SCREEN.y + sx * 3.45, SCREEN.z - 0.02, world, NOSH); // garis cahaya di atas & bawah layar
+  const LED = [glow('#3dff9a'), glow('#38d6ff'), glow('#ffb347'), glow('#3dff9a')], ledOn = LED.map((m) => m.color.clone());
+  const rackM = C('#1b2332'), rackFace = C('#232d40');
+  for (let k = -5; k <= 5; k++) { const x = ZI + k * 1.12; add(tbox(1.08, 2.3, 1.1, 1), rackM, x, 1.15, -2.9, world); // deretan rak tepat di bawah layar (terlihat di belakang tokoh)
+    for (let r = 0; r < 6; r++) { const m = LED[(k + 5 + r * 2) % LED.length]; add(box(0.07, 0.05, 0.03), m, x - 0.36, 0.35 + r * 0.33, -2.33, world, NOSH); add(box(0.07, 0.05, 0.03), m, x - 0.22, 0.35 + r * 0.33, -2.33, world, NOSH);
+      add(box(0.5, 0.035, 0.025), C('#3a4660'), x + 0.18, 0.47 + r * 0.33, -2.34, world, NOSH); } }
+  add(box(12.4, 0.06, 0.06), glow('#38d6ff'), ZI, 2.33, -2.33, world, NOSH);
+  for (const sx of [-1, 1]) for (const rx2 of [4.6, 8.4]) for (let k = 0; k < 9; k++) {
+    const z = -1.6 + k * 1.25, x = ZI + sx * rx2; add(tbox(1.1, 2.9, 1.2, 1), rackM, x, 1.45, z, world);
+    const fx = x - sx * 0.56; add(box(0.02, 2.6, 1.0), rackFace, fx, 1.5, z, world, NOSH);
+    for (let r = 0; r < 7; r++) { const m = LED[(k * 3 + r + (sx > 0 ? 1 : 0) + (rx2 > 6 ? 2 : 0)) % LED.length];
+      add(box(0.03, 0.05, 0.08), m, fx - sx * 0.02, 0.5 + r * 0.33, z - 0.36, world, NOSH); add(box(0.03, 0.05, 0.08), m, fx - sx * 0.02, 0.5 + r * 0.33, z - 0.2, world, NOSH);
+      add(box(0.025, 0.035, 0.5), C('#3a4660'), fx - sx * 0.015, 0.62 + r * 0.33, z + 0.18, world, NOSH); } }
+  for (const sx of [-1, 1]) { add(box(0.08, 0.04, 12), glow('#38d6ff'), ZI + sx * 3.9, 0.03, 3.4, world, NOSH); // garis lantai di lorong
+    add(box(0.5, 0.06, 26), glow('#cfe8ff'), ZI + sx * 6.5, 10.9, 9, world, NOSH); add(box(1.6, 0.3, 26), C('#2a3448'), ZI + sx * 6.5, 8.6, 9, world, NOSH); } // lampu & rak kabel atas
+  // ---- J: lobi kantor: lantai marmer, dinding kayu di belakang layar LED, meja resepsionis, pilar, sofa, tanaman, dinding kaca
+  const marble = texM(P.stone(141, 40, 6, 90, 128, 128), 1, 1, '#f4f1ea'); marble.map.repeat.set(7, 8);
+  const woodWall = texM(P.planks(142, Math.PI / 2), 1, 1, '#b98a5c'); woodWall.map.repeat.set(5, 2);
+  room(ZJ, marble, woodWall, glassTex('#a9c6dc', '#557d9f', 3, 3), '#f2f0ea');
+  wallScreen(ZJ, '#1d2433');
+  add(box(11.8, 0.1, 0.1), glow('#ffd28a'), ZJ, SCREEN.y + 3.5, SCREEN.z - 0.1, world, NOSH);
+  add(tbox(7.4, 1.1, 1.0, 1), C('#f6f4ef'), ZJ, 0.55, -0.9, world); add(box(7.6, 0.08, 1.2), C('#2b2f38'), ZJ, 1.12, -0.9, world); // meja resepsionis
+  add(box(7.42, 0.12, 0.02), glow('#ffd28a'), ZJ, 0.18, -0.39, world, NOSH);
+  for (const sx of [-1, 1]) { for (const z of [3, 12]) add(new THREE.CylinderGeometry(0.55, 0.55, 11, 20), C('#e9e4d8'), ZJ + sx * 8.5, 5.5, z, world);
+    const so = new THREE.Group(); so.position.set(ZJ + sx * 10.6, 0, 7); so.rotation.y = -sx * Math.PI / 2; world.add(so); // sofa tamu
+    add(tbox(3.6, 0.5, 1.1, 1), C('#2f4a6b'), 0, 0.35, 0, so); add(box(3.6, 0.8, 0.3), C('#2f4a6b'), 0, 0.8, -0.45, so); add(tbox(1.4, 0.45, 0.8, 1), C('#8a6a4a'), 0, 0.22, 1.3, so);
+    for (const z of [-2.6, 16]) { add(new THREE.CylinderGeometry(0.45, 0.35, 0.8, 14), C('#d8d2c4'), ZJ + sx * 11.4, 0.4, z, world); for (let k = 0; k < 3; k++) add(new THREE.SphereGeometry(0.62, 10, 8), k % 2 ? leaf : leaf2, ZJ + sx * 11.4 + (k - 1) * 0.35, 1.3 + k * 0.35, z, world); } }
+  for (let i = 0; i < 5; i++) for (const sx of [-4, 0, 4]) { const d = add(new THREE.CircleGeometry(0.35, 16), glow('#fff6e0'), ZJ + sx, 10.95, 1 + i * 5, world, NOSH); d.rotation.x = Math.PI / 2; }
+  // ======================= K: atap gedung malam =======================
+  // lantai atap di y = ROOF di atas gedung kaca; papan nama bercahaya, lampu gantung, cerobong AC, tangki air; kota bercahaya di sekeliling.
+  add(tbox(34, ROOF, 36, 4), glassTex('#2a3550', '#f2c96a', 4, 8), ZK, ROOF / 2, 7, world, NOSH);
+  const roofT = texM(P.stone(151, 220, 6, 34, 128, 128), 1, 1, '#9aa3b4'); roofT.map.repeat.set(9, 9);
+  groundPlane(roofT, 34, 36, ZK, 7, ROOF + 0.01);
+  for (const [w, d, x, z] of [[34, 0.4, 0, -10.8], [34, 0.4, 0, 24.8], [0.4, 36, -16.8, 7], [0.4, 36, 16.8, 7]]) add(box(w, 1.2, d), C('#5d6678'), ZK + x, ROOF + 0.6, z, world);
+  add(box(6.6, 4.2, 0.3), C('#1d2433'), ZK, ROOF + SIGN.y, SIGN.z - 0.2, world); // rangka papan nama
+  for (const sx of [-2.4, 2.4]) add(box(0.25, SIGN.y - 1.6, 0.25), C('#3a4150'), ZK + sx, ROOF + (SIGN.y - 1.6) / 2, SIGN.z - 0.35, world);
+  const signK = makeSign(ZK); signK.g.position.y += ROOF; { const m = signK.g.children[0]; m.material = new THREE.MeshBasicMaterial({ map: m.material.map, toneMapped: false }); }
+  add(box(6.8, 0.1, 0.1), glow('#ffd28a'), ZK, ROOF + SIGN.y + 2.15, SIGN.z, world, NOSH);
+  const bulbM = glow('#ffe2a0'); // lampu gantung di antara dua tiang
+  for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.06, 0.08, 4.2, 8), C('#3a4150'), ZK + sx * 7, ROOF + 2.1, 1.0, world);
+  for (let i = 0; i <= 20; i++) { const u = i / 20, x = ZK - 7 + 14 * u, y = ROOF + 3.9 - Math.sin(Math.PI * u) * 0.8; add(new THREE.SphereGeometry(0.07, 8, 6), bulbM, x, y, 1.0, world, NOSH); }
+  for (const [x, z] of [[-11, -6], [-8.5, -6], [11, -5]]) { add(tbox(2.0, 1.4, 1.6, 1), C('#c9ccd2'), ZK + x, ROOF + 0.7, z, world); add(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 16), C('#3a4150'), ZK + x, ROOF + 1.43, z, world); }
+  add(new THREE.CylinderGeometry(1.4, 1.4, 2.6, 18), C('#8a93a6'), ZK + 12, ROOF + 2.9, 2, world); for (const a of [0, 1, 2, 3]) add(box(0.15, 1.6, 0.15), C('#3a4150'), ZK + 12 + Math.cos(a * 1.57 + 0.8), ROOF + 0.8, 2 + Math.sin(a * 1.57 + 0.8), world);
+  add(new THREE.CylinderGeometry(0.06, 0.1, 7, 8), C('#3a4150'), ZK - 13, ROOF + 3.5, -8, world); const beacon = glow('#ff3b3b'); add(new THREE.SphereGeometry(0.18, 10, 8), beacon, ZK - 13, ROOF + 7.1, -8, world, NOSH);
+  // kota malam: gedung dengan jendela menyala (tekstur sendiri, tidak terpengaruh cahaya), sebagian lebih rendah dari atap
+  const nightWin = (seed) => { const t = canvasTex(256, 512), r = P.rng(seed), g = t.g; g.fillStyle = '#121a2e'; g.fillRect(0, 0, 256, 512);
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 20; j++) { const v = r(); if (v < 0.42) continue; g.fillStyle = v > 0.93 ? '#bfe4ff' : v > 0.7 ? '#ffd98a' : '#f2b45a'; g.fillRect(8 + i * 31, 8 + j * 25, 20, 15); }
+    t.t.wrapS = t.t.wrapT = THREE.RepeatWrapping; t.t.needsUpdate = true; return t.t; };
+  const NW = [nightWin(161), nightWin(162), nightWin(163)];
+  { const r = P.rng(170); for (let i = 0; i < 46; i++) { const a = -Math.PI * 0.05 - r() * Math.PI * 1.1 + (i % 4 === 0 ? Math.PI : 0), d = 38 + r() * 120;
+      const x = ZK + Math.cos(a) * d, z = 7 + Math.sin(a) * d * 0.9, w = 7 + r() * 9, h = 12 + r() * (d > 80 ? 90 : 45);
+      if (x < ZJ + 60) continue; // jangan masuk ke ruang lobi / server
+      const tex = NW[i % 3].clone(); tex.repeat.set(w / 8, h / 10); tex.needsUpdate = true;
+      add(box(w, h, w * (0.8 + r() * 0.4)), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), x, h / 2, z, world, NOSH);
+      if (h > 60 && i % 3 === 0) add(new THREE.SphereGeometry(0.5, 8, 6), beacon, x, h + 0.6, z, world, NOSH); } }
+
   return {
     ground: 0, clouds: 12,
     update(W, f) {
       const s = W.sign || { v: 0, flip: 0, glow: 0 };
       signA.draw(s); signA.g.scale.y = Math.max(0.02, Math.abs(Math.cos(Math.PI * (s.flip || 0))));
+      signK.draw(W.signK || { glow: 0 });
+      LED.forEach((m, i) => m.color.copy(ledOn[i]).multiplyScalar(((f >> 2) + i * 3) % 7 === 0 ? 0.25 : 1)); beacon.color.setRGB((f % 40) < 20 ? 1 : 0.25, 0.23, 0.23);
       if (signH) { const h = W.sign2 || {}; signH.draw(h); signH.g.scale.y = Math.max(0.02, Math.abs(Math.cos(Math.PI * (h.flip || 0)))); }
       if (mapDraw) mapDraw(W.map || null); if (rankDraw) rankDraw(W.rank || null);
       drawScreen(W.screen || { mode: 'text', text: '', lit: 0, tick: 0 });

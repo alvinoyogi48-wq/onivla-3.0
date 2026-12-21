@@ -3,7 +3,7 @@
 // Jenis adegan: hook | sejarah | nama | peta | peringkat | usaha | produk | tambang | layanan | ekspor | bursa | info | penutup. Tidak ada angka atau logo karangan:
 // papan dan layar hanya menampilkan nama perusahaan, tahun berdiri, kode saham, dan teks layar dari naskah.
 import { M, clamp, lerp, ramp, camFromKeys, idle, blinkAt, walk, q } from './motion.js';
-import { ZA, ZB, ZC, ZD, ZE, ZF, ZG, ZH, SIGN, SCREEN, QUAY, FLOOR, MAPB, RANKB } from './world.js';
+import { ZA, ZB, ZC, ZD, ZE, ZF, ZG, ZH, ZI, ZJ, ZK, ROOF, SIGN, SCREEN, QUAY, FLOOR, MAPB, RANKB } from './world.js';
 import { JOB } from './job.js';
 export const FPS = 30, TOTAL = JOB.frames;
 // tema dari kategori perusahaan (video/tools/tema.mjs). Job lama tanpa tema = pangan (perilaku lama).
@@ -21,7 +21,17 @@ export const shotAt = (f) => SHOTS.find((s) => f >= s.a && f <= s.b) || SHOTS[f 
 // zona H (kota): papan nama kedua untuk pergantian nama, papan peta, panggung peringkat. Sejarah perusahaan tambang ikut di H
 // (kantor tambang di zona A tidak cocok untuk cerita pendirian di kota).
 const SEJ = TEMA === 'tambang' ? 'H' : 'A', SX = SEJ === 'H' ? ZH : ZA;
-const zoneOf = (k) => ({ hook: 'A', sejarah: SEJ, nama: 'H', peta: 'H', peringkat: 'H', usaha: 'D', produk: 'B', tambang: 'F', layanan: 'G', ekspor: 'C', bursa: 'D', info: 'D', penutup: MAKAN ? 'E' : 'A' }[k]);
+const zoneOfKind = (k) => ({ hook: 'A', sejarah: SEJ, nama: 'H', peta: 'H', peringkat: 'H', usaha: 'D', produk: 'B', tambang: 'F', layanan: 'G', ekspor: 'C', bursa: 'D', info: 'D', penutup: MAKAN ? 'E' : 'A' }[k]);
+// variasi lokasi per video (dari id naskah, atau job.lokasi { info: ['I','J'], penutup: 'K' } bila diatur):
+// adegan info bergiliran antara layar bursa (D), ruang server (I) dan lobi kantor (J); penutup kadang di atap gedung malam (K).
+const VAR = hashId(JOB.id), LOK = JOB.lokasi || {};
+const INFO_POOL = LOK.info ? [].concat(LOK.info) : ({ digital: ['I', 'J', 'D'], bank: ['J', 'I', 'D'], tambang: ['J', 'D'] }[TEMA] || ['J', 'D']);
+const PENUTUP_Z = LOK.penutup || (MAKAN ? (VAR % 3 === 0 ? 'K' : 'E') : (VAR % 2 ? 'A' : 'K'));
+SHOTS.forEach((S) => { const n = SHOTS.filter((x) => x.kind === S.kind && x.i < S.i).length;
+  S.zone = S.kind === 'info' ? INFO_POOL[(VAR + n) % INFO_POOL.length] : S.kind === 'penutup' ? PENUTUP_Z : zoneOfKind(S.kind);
+  if (S.zone === 'K') S.light = 'night'; else if (S.zone === 'I') S.light = 'server'; });
+const zoneOf = (S) => S.zone;
+const ZX = { A: ZA, B: ZB, C: ZC, D: ZD, E: ZE, F: ZF, G: ZG, H: ZH, I: ZI, J: ZJ, K: ZK };
 const nthOfKind = (S) => SHOTS.filter((x) => x.kind === S.kind && x.i < S.i).length;
 
 // ---------- lights ----------
@@ -33,6 +43,12 @@ export const LIGHTS = {
     skyTop: '#8fa8c0', skyHor: '#ecdcbc', sat: 0.78, gain: '#fff0d8', lift: '#1a1008', vig: 0.32, shadowExt: 22, ...SEA },
   golden: { az: 110, el: 14, sky: '#a294c8', ground: '#6a4c40', hemi: 1.0, sun: '#ffb168', sunI: 2.9, fog: '#f2bc8e', fogNear: 80, fogFar: 950,
     skyTop: '#6f70b4', skyHor: '#ffc480', sunDisc: '#fff0c8', sunSize: 0.004, sat: 1.14, gain: '#fff1e0', vig: 0.28, shadowExt: 16, waterDeep: '#3a5a7a', waterShal: '#d89a70', glint: '#fff0c8' },
+  // malam di atap gedung: bulan kebiruan, langit navy; jendela kota dan papan nama menyala sendiri
+  night: { az: 210, el: 38, sky: '#5a6aa8', ground: '#1c1c30', hemi: 0.95, sun: '#b4c2ff', sunI: 1.1, fog: '#121834', fogNear: 140, fogFar: 760,
+    skyTop: '#050a1f', skyHor: '#2b3170', sunDisc: '#f6f2dc', sunSize: 0.0012, sat: 1.12, gain: '#e4eaff', vig: 0.36, shadowExt: 18, cloud: '#272c52', ...SEA },
+  // ruang server: cahaya dingin, ujung ruangan memudar gelap
+  server: { az: 62, el: 60, sky: '#a9c2ff', ground: '#1a2232', hemi: 1.0, sun: '#d4e2ff', sunI: 1.4, fog: '#0c1322', fogNear: 26, fogFar: 140,
+    skyTop: '#0c1322', skyHor: '#0c1322', sat: 1.1, gain: '#eaf2ff', vig: 0.32, shadowExt: 22, ...SEA },
 };
 // palet per tema: tambang hangat berdebu, bank biru bersih, digital cerah. Adegan sejarah (retro) tetap sama untuk semua.
 const TINT = {
@@ -92,10 +108,12 @@ const camKeys = (S) => {
         K(S, 0.75, [ZG - 0.4, 2.4, 13.5], [ZG - 0.6, 1.5, 4.2], 44, 'smooth'), K(S, 1, [ZG + 1.6, 2.0, 10.5], [ZG + 1.6, 1.6, 4.6], 42, 'smooth')];
     case 'ekspor': return [K(S, 0, [ZC + 7, 3.6, 1], [ZC + 1, 4.0, -30], 46), K(S, 0.55, [ZC + 9, 13, -1], [ZC + 1, 4, -36], 46, 'smooth'), K(S, 1, [ZC + 5, 15, -2], [ZC, 13, -42], 44, 'smooth')];
     case 'bursa': return [K(S, 0, [ZD + 3, 2.4, 24], [ZD, 5, -4], 46), K(S, 0.6, [ZD + 1.2, 3.6, 15], [ZD, SCREEN.y, SCREEN.z], 42, 'smooth'), K(S, 1, [ZD + 0.6, 4.4, 11.5], [ZD, SCREEN.y, SCREEN.z], 40)];
-    case 'info': return n % 2 === 0
-      ? [K(S, 0, [ZD - 2.5, 3.2, 20], [ZD, 5.2, -3], 46), K(S, 1, [ZD - 0.6, 4.4, 12.5], [ZD, SCREEN.y, SCREEN.z], 41, 'smooth')]
-      : [K(S, 0, [ZD + 0.8, 4.6, 11.8], [ZD, SCREEN.y, SCREEN.z], 41), K(S, 1, [ZD + 3, 5.5, 21], [ZD, 7.0, -4], 48, 'easeOut', { roll: 1.5 })];
-    case 'penutup': if (!MAKAN) return [K(S, 0, [ZA + 0.6, 2.3, 15.5], [ZA + 0.2, 2.0, 5.2], 42), K(S, 0.6, [ZA + 0.4, 2.2, 13.2], [ZA + 0.2, 2.0, 5.2], 40),
+    case 'info': { const X = ZX[S.zone]; return n % 2 === 0
+      ? [K(S, 0, [X - 2.5, 3.2, 20], [X, 5.2, -3], 46), K(S, 1, [X - 0.6, 4.4, 12.5], [X, SCREEN.y, SCREEN.z], 41, 'smooth')]
+      : [K(S, 0, [X + 0.8, 4.6, 11.8], [X, SCREEN.y, SCREEN.z], 41), K(S, 1, [X + 3, 5.5, 21], [X, 7.0, -4], 48, 'easeOut', { roll: 1.5 })]; }
+    case 'penutup': if (S.zone === 'K') return [K(S, 0, [ZK + 0.6, ROOF + 2.3, 15.5], [ZK + 0.2, ROOF + 2.0, 5.2], 42), K(S, 0.6, [ZK + 0.4, ROOF + 2.2, 13.2], [ZK + 0.2, ROOF + 2.0, 5.2], 40),
+      K(S, 1, [ZK + 3.2, ROOF + 6.0, 24], [ZK, ROOF + 5.4, -3], 46, 'smooth', { roll: 2 })];
+      if (!MAKAN) return [K(S, 0, [ZA + 0.6, 2.3, 15.5], [ZA + 0.2, 2.0, 5.2], 42), K(S, 0.6, [ZA + 0.4, 2.2, 13.2], [ZA + 0.2, 2.0, 5.2], 40),
       K(S, 1, [ZA + 2.6, 6.5, 26], [ZA, 4.6, -3], 46, 'smooth', { roll: 2 })];
       return [K(S, 0, [ZE + 0.8, FLOOR + 1.8, 7.2], [ZE + 0.1, FLOOR + 1.3, -1.2], 42), K(S, 0.6, [ZE + 0.6, FLOOR + 1.6, 4.6], [ZE + 0.1, FLOOR + 1.3, -1.2], 40),
       K(S, 1, [ZE + 3, 5.5, 17], [ZE, 2.6, -2], 48, 'smooth', { roll: 2 })];
@@ -119,8 +137,8 @@ const litFrames = (S) => { const n = String(JOB.company.ticker || '').replace(/[
 const stampFrames = (S) => S.countries.slice(0, 3).map((_, i) => Math.round(S.a + (0.35 + i * 0.12) * (S.b - S.a)));
 const KICKS = SHOTS.flatMap((S) => beats(S).map((f) => ({ f, a: 0.025 })));
 // kamera tenang: tanpa zoom/potongan di tiap kata kunci (penekanan lewat tipografi kinetik di subs.py); hanya goyangan kamera tangan halus
-const FLASH = SHOTS.filter((S, i) => i > 0 && zoneOf(S.kind) !== zoneOf(SHOTS[i - 1].kind)).map((S) => S.a);
-const SHADOW = { H: [ZH, 2, 2], A: [ZA, 2, 2], B: [ZB, 1, 0.5], C: [ZC, 2, -10], D: [ZD, 3, 0], E: [ZE, 1, -0.5], F: [ZF, 3, -2], G: [ZG, 2, 0] };
+const FLASH = SHOTS.filter((S, i) => i > 0 && zoneOf(S) !== zoneOf(SHOTS[i - 1])).map((S) => S.a);
+const SHADOW = { H: [ZH, 2, 2], A: [ZA, 2, 2], B: [ZB, 1, 0.5], C: [ZC, 2, -10], D: [ZD, 3, 0], E: [ZE, 1, -0.5], F: [ZF, 3, -2], G: [ZG, 2, 0], I: [ZI, 3, 4], J: [ZJ, 3, 4], K: [ZK, ROOF + 2, 4] };
 const BOARD_SHADOW = { tambang: [ZF - 21, 2, -3], layanan: TEMA === 'bank' ? [ZG + 8, 2, -1] : [ZG - 14, 2, -3] };
 export const camAt = (f) => {
   // satu gerakan utuh per adegan, kecuali adegan yang kameranya mengikuti ketukan (produk, papan berketukan); pembuka mulai cepat
@@ -129,7 +147,7 @@ export const camAt = (f) => {
   const hs = (f - S.a) / 30, hand = [0.05 * Math.sin(hs * 1.7 + S.i), 0.035 * Math.sin(hs * 2.3 + 1 + S.i), 0]; // goyang tangan pelan, tanpa getar cepat
   c.look = [c.look[0] + hand[0], c.look[1] + hand[1], c.look[2]]; c.roll = (c.roll || 0) + 0.35 * Math.sin(hs * 1.3 + S.i);
   c.flash = 0; for (const a of FLASH) if (f >= a && f < a + 6) c.flash = (1 - (f - a) / 6) * 0.7;
-  c.shadowAt = S.board ? BOARD_SHADOW[S.kind] : S.kind === 'peta' ? [ZH - 16, 2, -3] : S.kind === 'peringkat' ? [ZH + 16, 2, -3] : SHADOW[zoneOf(S.kind)];
+  c.shadowAt = S.board ? BOARD_SHADOW[S.kind] : S.kind === 'peta' ? [ZH - 16, 2, -3] : S.kind === 'peringkat' ? [ZH + 16, 2, -3] : SHADOW[zoneOf(S)];
   return c;
 };
 
@@ -138,10 +156,11 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export const dofAt = (f) => {
   const S = shotAt(f), C = camAt(f), u = (f - S.a) / Math.max(1, S.b - S.a);
   if (S.kind === 'produk') return u > 0.3 && u < 0.8 ? { focus: dist(C.pos, C.look), cinf: 9 } : { focus: dist(C.pos, [ZB, 1.8, 2]), cinf: 5 };
+  if (S.kind === 'penutup' && S.zone === 'K') return { focus: dist(C.pos, [ZK + 0.2, ROOF + 1.7, 5.4]), cinf: lerp(8, 0, M.smooth(ramp(u, 0.6, 0.9))) };
   if (S.kind === 'penutup') return { focus: MAKAN ? dist(C.pos, [ZE, FLOOR + 1.4, -1.2]) : dist(C.pos, [ZA + 0.2, 1.7, 5.4]), cinf: lerp(8, 0, M.smooth(ramp(u, 0.6, 0.9))) };
   if (S.board) return u > 0.3 && u < 0.85 ? { focus: dist(C.pos, C.look), cinf: 3 } : { focus: 20, cinf: 0 };
   if (S.kind === 'peta' || S.kind === 'peringkat' || S.kind === 'nama') return u > 0.25 ? { focus: dist(C.pos, C.look), cinf: 3 } : { focus: 20, cinf: 0 };
-  if (S.kind === 'bursa' || S.kind === 'info' || S.kind === 'usaha') return { focus: dist(C.pos, [ZD, SCREEN.y, SCREEN.z]), cinf: 3 };
+  if (S.kind === 'bursa' || S.kind === 'info' || S.kind === 'usaha') return { focus: dist(C.pos, [ZX[S.zone], SCREEN.y, SCREEN.z]), cinf: 3 };
   return { focus: 20, cinf: 0 };
 };
 
@@ -164,6 +183,7 @@ export const worldAt = (f) => {
   return {
     sign: { v: 0, flip: 0, glow, ...(S.kind === 'sejarah' && SEJ === 'A' && S.sub ? { sub: S.sub } : {}) },
     sign2: sign2At(S, f, glow),
+    signK: { glow: 0 },
     map: S.kind === 'peta' && S.map ? { ...S.map, n: evN } : null,
     rank: S.kind === 'peringkat' && S.ranks ? { ...S.ranks, n: evN } : null,
     screen: S.kind === 'usaha' ? { mode: 'usaha', items: S.items, head: S.head, shown: evN } : { mode: S.kind === 'bursa' ? 'ticker' : 'text', text: S.kind === 'info' ? S.text : (SHOTS.find((x) => x.kind === 'info') || {}).text || '', lit, tick: Math.floor(f / 2) },
@@ -190,7 +210,7 @@ const SWAP = {
 };
 export const actorsAt = (f, T) => {
   const S = shotAt(f), out = [], u = (f - S.a) / Math.max(1, S.b - S.a);
-  const tint = S.light === 'golden' ? '#ffe0c4' : S.light === 'retro' ? '#f4e6cc' : '#ffffff';
+  const tint = S.light === 'golden' ? '#ffe0c4' : S.light === 'retro' ? '#f4e6cc' : S.light === 'night' ? '#b4c0e8' : S.light === 'server' ? '#dfe8ff' : '#ffffff';
   const A = (o, pos, ex = {}) => out.push(R(T, 'alvino', live(f, 31, o), pos, { tint, ...ex })); // Alvino, pemandu cerita OnivLa
   const P = (who0, seed, o, pos, ex = {}) => { // warga di jalan depan papan nama diganti tokoh sesuai tema (penambang, petugas bank, kurir)
     const who = who0 in ((SWAP[TEMA] || {})[S.kind] || {}) ? SWAP[TEMA][S.kind][who0] : who0; if (!who) return;
@@ -283,14 +303,22 @@ export const actorsAt = (f, T) => {
       P('workB', 22, { L: 'wave', wv: q(f * 0.3 + 1, 1), expr: 'smile', facing: -1 }, [ZC + 2.4, QUAY, -7.4]);
       break;
     case 'bursa': case 'info': case 'usaha': {
-      const hi = S.kind === 'bursa' ? f >= (litFrames(S).slice(-1)[0] || S.b) : S.kind === 'usaha' ? f >= (evFrames(S).slice(-1)[0] || S.b) : u > 0.5;
+      const ZD = ZX[S.zone], hi = S.kind === 'bursa' ? f >= (litFrames(S).slice(-1)[0] || S.b) : S.kind === 'usaha' ? f >= (evFrames(S).slice(-1)[0] || S.b) : u > 0.5;
       A(hi ? { R: 'thumb', L: 'hip', expr: 'grin', facing: 1 } : { R: 'point', L: 'hip', expr: 'yakin', facing: 1, look: 0.4 }, [ZD - 1.0, 0, 7.2]);
       P('pemuda', 9, hi ? { L: 'phone', R: 'thumb', expr: 'grin', facing: 1, look: 0.4 } : { L: 'phone', expr: 'squint', facing: 1, look: 0.6 }, [ZD - 2.0, 0, 4.0]);
       P('bapak', 4, hi ? { R: 'point', expr: 'yakin', facing: -1, look: -0.4 } : { L: 'hip', R: 'hip', expr: 'neutral', facing: -1, look: -0.6 }, [ZD + 2.3, 0, 4.6]);
       P('anakSMA', 14, S.grow && hi ? { L: 'up', R: 'up', expr: 'laugh', facing: 0, ...laughO(f, 5) } : { expr: 'smile', facing: 0 }, [ZD + 0.3, 0, 6.2]);
       break;
     }
-    case 'penutup': if (!MAKAN) { // warga berkumpul di depan papan nama, Alvino melambai
+    case 'penutup': if (S.zone === 'K') { // malam di atap gedung: warga berkumpul di depan papan nama bercahaya
+      const ex = { ground: ROOF };
+      A(u < 0.6 ? { R: 'thumb', expr: 'laugh', facing: -1, ...laughO(f, 2) } : { R: 'wave', wv: q(f * 0.45, 1), expr: 'grin', facing: 0 }, [ZK + 0.7, ROOF, 6.6], ex);
+      P('bapak', 4, { R: u > 0.4 ? 'thumb' : 'hang', expr: u > 0.3 ? 'laugh' : 'smile', facing: 1, ...(u > 0.3 && u < 0.7 ? laughO(f, 1) : {}) }, [ZK - 1.3, ROOF, 5.4], ex);
+      P('ibu', 13, { expr: 'smile', facing: -1, look: -0.3 }, [ZK + 2.1, ROOF, 5.3], ex);
+      P('pemuda', 9, { L: 'phone', R: 'thumb', expr: 'grin', facing: 1, look: 0.3 }, [ZK - 2.4, ROOF, 4.3], ex);
+      P('nenek', 15, { expr: 'smile', facing: -1 }, [ZK + 1.1, ROOF, 4.4], ex);
+      break;
+    } else if (!MAKAN) { // warga berkumpul di depan papan nama, Alvino melambai
       A(u < 0.6 ? { R: 'thumb', expr: 'laugh', facing: -1, ...laughO(f, 2) } : { R: 'wave', wv: q(f * 0.45, 1), expr: 'grin', facing: 0 }, [ZA + 0.7, 0, 6.6]);
       P('bapak', 4, { R: u > 0.4 ? 'thumb' : 'hang', expr: u > 0.3 ? 'laugh' : 'smile', facing: 1, ...(u > 0.3 && u < 0.7 ? laughO(f, 1) : {}) }, [ZA - 1.3, 0, 5.4]);
       P('ibu', 13, { expr: 'smile', facing: -1, look: -0.3 }, [ZA + 2.1, 0, 5.3]);
@@ -337,10 +365,10 @@ const grow = (p, t) => { // tiga gedung tumbuh + panah naik (ilustrasi, tanpa an
 
 export const fxAt = (f, T) => {
   const S = shotAt(f), out = [], u = (f - S.a) / Math.max(1, S.b - S.a);
-  const outdoor = S.kind === 'tambang' || (S.kind === 'layanan' && TEMA !== 'bank') || zoneOf(S.kind) === 'H';
-  if (S.kind === 'sejarah' || S.kind === 'hook' || S.kind === 'penutup' || S.kind === 'ekspor' || outdoor) {
+  const outdoor = S.kind === 'tambang' || (S.kind === 'layanan' && TEMA !== 'bank') || zoneOf(S) === 'H';
+  if (S.zone !== 'K' && (S.kind === 'sejarah' || S.kind === 'hook' || S.kind === 'penutup' || S.kind === 'ekspor' || outdoor)) {
     const t = q((f % 300) / 300, 3), base = S.kind === 'penutup' ? (MAKAN ? [ZE - 6, 7, -8] : [ZA - 8, 14, -6]) : S.kind === 'ekspor' ? [ZC - 6, 14, -30]
-      : zoneOf(S.kind) === 'H' ? [ZH - 8 + (S.kind === 'peringkat' ? 20 : S.kind === 'peta' ? -12 : 0), 14, -10] : S.kind === 'tambang' ? (S.board ? [ZF - 30, 13, -14] : [ZF - 8, 13, -10]) : S.kind === 'layanan' ? (S.board ? [ZG - 22, 14, -16] : [ZG - 8, 15, -10]) : [ZA - 8, 14, -6];
+      : zoneOf(S) === 'H' ? [ZH - 8 + (S.kind === 'peringkat' ? 20 : S.kind === 'peta' ? -12 : 0), 14, -10] : S.kind === 'tambang' ? (S.board ? [ZF - 30, 13, -14] : [ZF - 8, 13, -10]) : S.kind === 'layanan' ? (S.board ? [ZG - 22, 14, -16] : [ZG - 8, 15, -10]) : [ZA - 8, 14, -6];
     out.push(FX('birds' + t, (p) => birds(p, t), [base[0] + t * 14, base[1] + t * 2, base[2]], 3.2));
   }
   if (S.kind === 'hook') { const f0 = Math.round(S.a + 0.78 * (S.b - S.a)); if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('bh' + t, (p) => T.fxBurst(p, t, '#ffe27a'), [ZA, SY - 2.8, SZ + 0.4], 3.2, { burst: [t, '#ffe27a'] })); } }
@@ -374,8 +402,8 @@ export const fxAt = (f, T) => {
     evFrames(S).forEach((f0, k) => { if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('ev' + k + t, (p) => T.fxBurst(p, t, cols[k % cols.length]), pos[0], pos[1], { burst: [t, cols[k % cols.length]] })); } });
   }
   if (S.kind === 'bursa') { const f0 = litFrames(S).slice(-1)[0]; if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('bs' + t, (p) => T.fxBurst(p, t, '#ffe27a'), [ZD, SCREEN.y - 2.8, SCREEN.z + 0.5], 4, { burst: [t, '#ffe27a'] })); } }
-  if (S.kind === 'info' && S.grow) { const t = q(clamp((u - 0.2) / 0.6), 2); out.push(FX('gr' + t, (p) => grow(p, t), [ZD, 8.7, -3.2], 4.2)); }
-  if (S.kind === 'penutup' && MAKAN) for (let i = 0; i < 4; i++) { const t = ((f + i * 17) % 50) / 50, x = [-1.05, -0.35, 0.35, 1.05][i];
+  if (S.kind === 'info' && S.grow) { const t = q(clamp((u - 0.2) / 0.6), 2); out.push(FX('gr' + t, (p) => grow(p, t), [ZX[S.zone], 8.7, -3.2], 4.2)); }
+  if (S.kind === 'penutup' && S.zone === 'E') for (let i = 0; i < 4; i++) { const t = ((f + i * 17) % 50) / 50, x = [-1.05, -0.35, 0.35, 1.05][i];
     out.push(FX('stm' + i + q(t, 2), (p) => { p.g.globalAlpha = Math.sin(t * Math.PI) * 0.8; p.stroke([[300, 900], [270, 700], [330, 500], [290, 300]], 26, '#ffffff'); }, [ZE + x + Math.sin(t * 6 + i) * 0.03, FLOOR + 1.0 + t * 0.25, -0.45], 0.25)); }
   return out;
 };
