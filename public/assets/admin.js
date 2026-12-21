@@ -669,6 +669,12 @@
       h("div", { class: "toolbar" }, run)].filter(Boolean));
   }
 
+  // skor kelayakan FYP 1-100 (panduan dari hal yang bisa diukur sebelum diunggah, bukan jaminan)
+  const fypView = (f) => !f ? null : h("details", { class: "fyp" },
+    h("summary", {}, h("span", { class: "fyp-score " + (f.score >= 80 ? "hi" : f.score >= 60 ? "mid" : "lo"), text: `${f.score}` }), h("b", { text: ` Skor FYP · ${f.label}` }), f.estimate ? h("span", { class: "muted small", text: " (perkiraan, video belum jadi)" }) : null),
+    h("ul", { class: "fyp-parts" }, ...f.parts.map((p) => h("li", {}, h("span", { class: p.got >= p.max ? "ok-text" : "warn-text", text: `${p.got >= p.max ? "✓" : "⚠️"} ${p.name} ${p.max ? `${p.got}/${p.max}` : p.got}` }), p.tip ? h("span", { class: "muted", text: ` · ${p.tip}` }) : null))),
+    h("p", { class: "muted small", text: "Panduan dari hook, durasi, pancingan, ajakan komentar, judul, topik, dan mutu gambar. Masuk FYP tetap ditentukan penonton setelah video tayang (ditonton sampai habis, diulang, dikomentari, dibagikan)." }));
+
   // ---------- Naskah Shorts/TikTok (Penulis) ----------
   const scriptText = (x) => [x.title, "", `HOOK: ${x.hook}`, "", ...x.points.map((p, i) => `${i + 1}. ${p}`), "", `PENUTUP: ${x.closing}`,
     x.onscreen.length ? `\nTEKS LAYAR: ${x.onscreen.join(" | ")}` : "", x.caption ? `\nCAPTION: ${x.caption}` : ""].join("\n").replace(/\n{3,}/g, "\n\n").trim();
@@ -676,7 +682,8 @@
     return h("div", { class: "script-card" }, ...[
       h("div", { class: "agent-block-head" }, h("b", { text: x.title }), copyBtn(() => scriptText(x))),
       h("p", { class: "muted small", text: `${x.company} · ${x.words} kata (±${Math.round(x.words / 2.5)} detik) · ${ago(x.at)}` }),
-      x.words < 100 ? h("p", { class: "small warn-text", text: `⚠ Terlalu pendek (${x.words} kata, target 120–170). Tulis ulang sebelum dipakai.` }) : null,
+      x.words < 55 ? h("p", { class: "small warn-text", text: `⚠ Terlalu pendek (${x.words} kata, target 60–80). Tulis ulang sebelum dipakai.` }) : null,
+      fypView(x.fyp),
       x.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di profil): ${x.unverified.join(", ")}` }) : null,
       h("p", {}, h("b", { text: "Hook: " }), x.hook),
       h("ol", {}, ...x.points.map((p) => h("li", { text: p }))),
@@ -881,6 +888,7 @@
         x.state === "terunggah" ? h("p", { class: "small" }, h("a", { href: `https://youtu.be/${x.youtube_id}`, target: "_blank", rel: "noopener", text: `youtu.be/${x.youtube_id}` }),
           x.facebook ? (x.facebook.id ? [" · ", h("a", { href: `https://www.facebook.com/reel/${x.facebook.id}`, target: "_blank", rel: "noopener", text: x.facebook.state === "DRAFT" ? "Facebook (draf)" : "Facebook Reels" })]
             : h("span", { class: "muted", text: ` · Facebook gagal: ${x.facebook.error}` })) : null) : info(x) ? h("p", { class: "muted small", text: info(x) }) : null,
+        x.state !== "terunggah" ? fypView(x.fyp) : null,
         x.state === "pratinjau" && (x.checks || []).length ? h("ul", { class: "vid-checks" }, ...x.checks.map((c) => h("li", { class: c.ok ? "ok-text" : "warn-text", title: c.note || "" }, `${c.ok ? "✓" : "⚠️"} ${c.name}`, c.note ? h("span", { class: "muted", text: ` · ${c.note}` }) : null))) : null,
         x.state === "pratinjau" ? h("video", { class: "vid-preview", controls: true, playsinline: true, preload: "none", poster: pv(x, "jpg"), src: pv(x, "mp4") }) : null,
         x.state === "pratinjau" ? h("p", { class: "small" }, h("a", { href: pv(x, "mp4"), download: `onivla-${x.id}.mp4`, text: "Unduh MP4" }), " · ", h("a", { href: pv(x, "jpg"), target: "_blank", rel: "noopener", text: "Lihat thumbnail" })) : null,

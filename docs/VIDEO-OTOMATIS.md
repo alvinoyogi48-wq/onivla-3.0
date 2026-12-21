@@ -132,3 +132,11 @@ Pratinjau admin memakai `video/tools/cek/tenang.py` (patokan gaya OnivLa yang te
 Patokan Shorts cepat (`still_frame.py`, `smooth_camera.py`) tetap dijalankan dan dicatat di log GitHub sebagai info.
 Kamera: satu gerakan utuh per adegan mengikuti jarak lintasan, tanpa sentakan zoom di kata kunci, tanpa goyang tangan,
 plus ayunan melingkar halus mengelilingi subjek.
+
+## Skor FYP 1-100 (4.0.42)
+
+Tiap naskah (tab Kantor) dan video yang belum tayang (tab Video) punya skor kelayakan FYP (`src/fyp.js`):
+Hook 3 detik pertama 20 · Durasi 15 · Pancingan sampai akhir 10 · Penutup menyambung ke awal 5 · Ajakan komentar 10 ·
+Judul mudah dicari 10 · Topik dekat penonton 10 · Mutu gambar 20 (dari cek video; sebelum dirender skornya perkiraan dari 80).
+Angka belum terverifikasi −10. ≥80 Siap FYP, 60-79 Cukup, <60 Perlu diperbaiki; tiap bagian yang kurang diberi saran.
+Ini panduan, bukan jaminan: FYP ditentukan perilaku penonton setelah video tayang.

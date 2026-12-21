@@ -259,3 +259,7 @@ select{max-width:100%;min-width:0}
 .panel,.fold{min-width:0}
 html,body{overflow-x:hidden;overscroll-behavior-x:none}
 html{touch-action:pan-x pan-y} /* tanpa cubit-zoom dan ketuk-dua-kali-zoom; gulir tetap jalan */
+.fyp{margin:8px 0}.fyp summary{cursor:pointer;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fyp-score{display:inline-grid;place-items:center;min-width:2.4em;height:2.4em;border-radius:50%;font-weight:800;color:#111}
+.fyp-score.hi{background:#3ecf7a}.fyp-score.mid{background:#f2c13a}.fyp-score.lo{background:#ef5b4f;color:#fff}
+.fyp-parts{list-style:none;margin:6px 0;padding:0;font-size:.85rem;line-height:1.5}

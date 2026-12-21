@@ -5,6 +5,7 @@
 import { json, fail, cleanText } from "./util.js";
 import { readJson, writeJson, logActivity, SCRIPTS_KEY } from "./kantor.js";
 import { elevenNarration } from "./narration.js";
+import { fypFor } from "./fyp.js";
 import { waConfigured, sendWhatsApp } from "./notify.js";
 
 export const VIDEO_KEY = "_system/video-settings.json";
@@ -326,7 +327,8 @@ export async function videoAdmin(request, env, path, url) {
       }
     } else if (request.method !== "GET") return fail("Method not allowed", 405);
     const now = Date.now(), all = await readJson(env, SCRIPTS_KEY, []);
-    const items = all.slice().reverse().map((s) => ({ id: s.id, title: s.title, company: s.company, ...videoState(s, now) }));
+    const fyp = await fypFor(env, all); // skor kelayakan FYP 1-100 (panduan) per naskah/video
+    const items = all.slice().reverse().map((s) => ({ id: s.id, title: s.title, company: s.company, ...videoState(s, now), ...((s.video || {}).state === "terunggah" ? {} : { fyp: fyp.get(s.id) }) })); // yang sudah tayang dinilai penonton
     // video yang menunggu tinjauan: caption TikTok siap salin (TikTok diunggah manual)
     const st2 = await readVideoSettings(env), up = all.filter((x) => x.video && x.video.state === "terunggah").length, site = String(env.SITE_URL || "").replace(/\/+$/, "");
     for (const it of items) if (it.state === "pratinjau") { const s = all.find((x) => x.id === it.id), m = uploadMeta(s, await companyOf(env, s), site, seriesOf(st2, up)); it.tiktok = m.tiktok; it.comment = m.comment; }

@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.41"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.42"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -2530,4 +2530,27 @@ test("FYP: format seri, tagar topik, caption TikTok, pertanyaan pilihan di akhir
   d = (await j(await post(env, "/api/admin/kantor/video/next", { peek: true }))).data;
   assert.equal(d.job.series, null);
   assert.doesNotMatch(d.job.meta.description, /Seri /);
+});
+
+test("Skor FYP 1-100: naskah kuat tinggi, naskah lemah rendah dengan saran; mutu video ikut dihitung; tampil di API", async () => {
+  const { fypScore } = await import("../src/fyp.js");
+  const kuat = { title: "Allo Bank: Bank Digital yang Ternyata Lahir Sejak 1992", hook: "Bank digital ini ternyata sudah lahir sejak 1992.",
+    points: ["Allo Bank lahir dengan nama Bank Arta Griya.", "Kini induk usahanya adalah CT Corp.", "Produknya antara lain Allo Apps."],
+    closing: "Jadi, bank digital ini ternyata sudah lahir sejak 1992.", caption: "Kamu pakai Allo Bank atau bank digital lain?", words: 70, unverified: [] };
+  const co = { name: "PT Allo Bank Indonesia Tbk", category: "Perbankan" };
+  const a = fypScore(kuat, { company: co });
+  assert.ok(a.score >= 90 && a.estimate, `skor naskah kuat ${a.score}`);
+  const b = fypScore(kuat, { company: co, checks: [{ ok: true }, { ok: true }, { ok: false, name: "Kamera halus" }, { ok: true }] });
+  assert.equal(b.estimate, false); assert.ok(b.score < a.score); assert.match(b.parts.find((p) => p.name === "Mutu gambar").tip, /Kamera halus/);
+  const lemah = fypScore({ title: "Kisah Sebuah Perusahaan", hook: "PT X adalah salah satu perusahaan tambang terbesar yang beroperasi di wilayah timur Indonesia sejak lama sekali.",
+    points: ["a"], closing: "Terima kasih.", caption: "Cerita singkat.", words: 140, unverified: ["2.300"] }, { company: { name: "PT X", category: "Pertambangan" } });
+  assert.ok(lemah.score < 40, `skor naskah lemah ${lemah.score}`); assert.equal(lemah.label, "Perlu diperbaiki");
+  assert.ok(lemah.parts.filter((p) => p.tip).length >= 5, "tiap kekurangan punya saran");
+  // API video & kantor menyertakan skor
+  const env = createEnv();
+  await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "n-1", ...kuat, company: co.name, company_id: "" }]));
+  const v = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data;
+  assert.equal(v.items[0].fyp.score, a.score);
+  const k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+  assert.equal(k.scripts[0].fyp.label, a.label);
 });

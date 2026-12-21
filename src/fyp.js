@@ -1,0 +1,56 @@
+// Skor kelayakan FYP (1-100) untuk satu naskah/video OnivLa. Ini PANDUAN dari hal yang bisa diukur sebelum diunggah
+// (hook, durasi, pancingan, ajakan komentar, judul, topik, mutu gambar), bukan jaminan masuk FYP: algoritma TikTok/YouTube
+// menilai dari perilaku penonton (ditonton sampai habis, ditonton ulang, komentar, dibagikan) setelah video tayang.
+import { scriptIssues } from "./planner.js";
+
+const words = (t) => String(t || "").split(/\s+/).filter(Boolean);
+const STOP = new Set(["yang", "dan", "di", "ke", "dari", "ini", "itu", "ada", "dengan", "untuk", "pada", "sudah", "akan", "jadi", "kamu", "bisa", "juga", "tahu", "nggak", "adalah", "lebih", "para", "sebuah", "satu"]);
+const keyWords = (t) => new Set(words(String(t).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ")).filter((w) => w.length > 3 && !STOP.has(w)));
+// topik yang dekat dengan keseharian penonton lebih mudah dibagikan
+const DEKAT = /makan|minum|pangan|ritel|minimarket|supermarket|bank|keuangan|digital|teknologi|aplikasi|e-?commerce|transport|ojek|logistik|telekomunikasi|seluler|kosmetik|kecantikan|otomotif|motor|mobil|rokok|farmasi|kesehatan|properti|media|hiburan|fashion|pakaian|kopi|restoran/i;
+const ENGLISH = /\b(why|how|what|secret|secrets|facts?|story|the|success|journey)\b/i;
+
+/** s: naskah (title, hook, points, closing, caption, words, unverified). company: { name, category, ticker, brands }.
+ * checks: hasil cek video [{name, ok}] (kosong = belum dirender). seconds: durasi audio/video bila diketahui. */
+export function fypScore(s = {}, { company = {}, checks = null, seconds = 0 } = {}) {
+  const parts = [], add = (name, got, max, tip) => parts.push({ name, got: Math.max(0, Math.min(max, Math.round(got))), max, ...(got < max && tip ? { tip } : {}) });
+  const hook = String(s.hook || ""), hw = words(hook).length, title = String(s.title || "");
+  const isDef = scriptIssues({ hook, points: [], closing: "" }).length > 0;
+  const hookHook = /\d|\?|\bkamu\b|tahu nggak|ternyata|siapa sangka|rahasia|pernah|bukan\b/i.test(hook);
+  add("Hook 3 detik pertama", (hw && hw <= 14 ? 8 : hw <= 18 ? 4 : 0) + (isDef ? 0 : 4) + (hookHook ? 8 : 0), 20,
+    !hw ? "Belum ada hook." : hw > 14 ? `Hook ${hw} kata; buat ≤14 kata agar selesai dibaca dalam ±3 detik.` : !hookHook ? "Buka dengan angka/tahun, pertanyaan, \"ternyata\", atau sapaan \"kamu\" supaya penonton berhenti menggulir." : "Hook masih berupa definisi; buka dengan fakta paling mengejutkan.");
+  const sec = seconds > 0 ? seconds : (Number(s.words) || words([s.hook, ...(s.points || []), s.closing].join(" ")).length) / 2.3;
+  add("Durasi", sec >= 25 && sec <= 35 ? 15 : (sec >= 20 && sec < 25) || (sec > 35 && sec <= 40) ? 11 : sec > 40 && sec <= 45 ? 7 : 3, 15,
+    `Sekitar ${Math.round(sec)} detik; 25-35 detik paling banyak ditonton sampai habis${sec > 35 ? " (padatkan naskah)" : ""}.`);
+  const awal = [hook, (s.points || [])[0] || ""].join(" ");
+  add("Pancingan sampai akhir", /ternyata|tapi\b|namun|rahasia|bukan\b|siapa sangka|di akhir|paling mengejutkan|\?|…|\.\.\./i.test(awal) ? 10 : 0, 10,
+    "Tambahkan janji di awal yang baru dijawab di akhir, misalnya \"…dan pemiliknya ternyata bukan orang sembarangan.\"");
+  const hk = keyWords(hook), same = [...keyWords(s.closing)].filter((w) => hk.has(w)).length;
+  add("Penutup menyambung ke awal", same >= 2 ? 5 : same === 1 ? 3 : 0, 5, "Ulang kata kunci hook di penutup agar video terasa berputar dan ditonton ulang.");
+  const cap = String(s.caption || "").trim();
+  add("Ajakan komentar", (/\?\s*$/.test(cap) ? 5 : 0) + (/\?\s*$/.test(cap) && /\batau\b/i.test(cap) ? 5 : 0), 10,
+    !/\?\s*$/.test(cap) ? "Caption sebaiknya pertanyaan pilihan, misalnya \"Kamu pakai A atau B?\" (jadi kartu pertanyaan di akhir video)." : "Jadikan pertanyaan dua pilihan (\"… atau …?\") supaya gampang dijawab di komentar.");
+  const short = String(company.name || s.company || "").replace(/^(PT|Pt)\.?\s+/, "").replace(/\s+Tbk\.?$/i, "").trim();
+  const brands = String(company.brands || "").split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+  const first = title.toLowerCase(), brandFirst = [short, short.split(/\s+/).slice(0, 2).join(" "), ...brands].filter((x) => x && x.length >= 3).some((x) => first.startsWith(x.toLowerCase()));
+  add("Judul mudah dicari", (brandFirst ? 6 : 0) + (title && title.length <= 70 ? 2 : 0) + (title && !ENGLISH.test(title) ? 2 : 0), 10,
+    !brandFirst ? `Awali judul dengan merek/nama yang dicari orang, misalnya "${short || "Nama"}: …".` : "Judul maks. 70 huruf dan berbahasa Indonesia.");
+  add("Topik dekat penonton", DEKAT.test(`${company.category || ""} ${company.name || s.company || ""}`) ? 10 : 5, 10, "Topik kurang dekat dengan keseharian penonton; perusahaan yang produknya dipakai sehari-hari lebih mudah dibagikan.");
+  const vid = Array.isArray(checks) && checks.length ? checks : null;
+  if (vid) add("Mutu gambar", vid.filter((c) => c.ok).length / vid.length * 20, 20, `Perbaiki: ${vid.filter((c) => !c.ok).map((c) => c.name).join(", ")}.`);
+  let got = parts.reduce((a, p) => a + p.got, 0), max = parts.reduce((a, p) => a + p.max, 0);
+  const unv = (s.unverified || []).length;
+  if (unv) parts.push({ name: "Angka belum terverifikasi", got: -10, max: 0, tip: "Fakta keliru memancing komentar negatif dan laporan; cek angka sebelum diunggah." });
+  const score = Math.max(1, Math.min(100, Math.round(got / max * 100) - (unv ? 10 : 0)));
+  return { score, label: score >= 80 ? "Siap FYP" : score >= 60 ? "Cukup" : "Perlu diperbaiki", estimate: !vid, parts };
+}
+
+/** Skor FYP untuk beberapa naskah sekaligus (satu kueri D1 untuk data perusahaan). → Map id → hasil fypScore. */
+export async function fypFor(env, scripts = []) {
+  const ids = [...new Set(scripts.map((s) => s.company_id).filter(Boolean))].slice(0, 50), co = new Map();
+  if (ids.length && env.DB) {
+    try { const r = await env.DB.prepare(`SELECT id, name, category, ticker, brands FROM companies WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
+      for (const c of r.results || []) co.set(c.id, c); } catch { /* skor tetap dihitung tanpa data perusahaan */ }
+  }
+  return new Map(scripts.map((s) => [s.id, fypScore(s, { company: co.get(s.company_id) || { name: s.company }, checks: (s.video || {}).checks || null, seconds: Number((s.video || {}).seconds) || 0 })]));
+}
