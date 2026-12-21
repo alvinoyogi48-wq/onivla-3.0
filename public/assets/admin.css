@@ -251,3 +251,10 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 .vid-preview{display:block;width:100%;max-width:300px;aspect-ratio:9/16;background:#000;border-radius:12px;margin:8px 0}
 .vid-checks{list-style:none;margin:8px 0 0;padding:0;font-size:.85rem;line-height:1.5}.vid-checks li{margin:0}
 .vid-note{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.vid-note p{margin:0}.vid-note.hot{border-color:var(--warn);background:#f5b73a14}.vid-pending{margin-bottom:14px}.vid-pending h3{margin-top:0}
+/* HP: tidak ada yang boleh melebihi lebar layar (grid tanpa minmax melebar mengikuti teks/pilihan terpanjang) */
+.yt-pending,.top-pages,.cat-list{grid-template-columns:minmax(0,1fr)}
+.cat-row>div{min-width:0;overflow-wrap:anywhere}
+select{max-width:100%;min-width:0}
+.panel,.fold{min-width:0}
+html,body{overflow-x:hidden;overscroll-behavior-x:none}
+html{touch-action:pan-x pan-y} /* tanpa cubit-zoom dan ketuk-dua-kali-zoom; gulir tetap jalan */
