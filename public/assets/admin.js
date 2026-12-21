@@ -676,7 +676,7 @@
     h("p", { class: "muted small", text: "Panduan dari hook, durasi, pancingan, ajakan komentar, judul, topik, dan mutu gambar. Masuk FYP tetap ditentukan penonton setelah video tayang (ditonton sampai habis, diulang, dikomentari, dibagikan)." }));
 
   // ---------- Naskah Shorts/TikTok (Penulis) ----------
-  const scriptText = (x) => [x.title, "", `HOOK: ${x.hook}`, "", ...x.points.map((p, i) => `${i + 1}. ${p}`), "", `PENUTUP: ${x.closing}`,
+  const scriptText = (x) => [x.title, x.teaser ? `TEASER: ${x.teaser}` : "", "", `HOOK: ${x.hook}`, "", ...x.points.map((p, i) => `${i + 1}. ${p}`), "", `PENUTUP: ${x.closing}`,
     x.onscreen.length ? `\nTEKS LAYAR: ${x.onscreen.join(" | ")}` : "", x.caption ? `\nCAPTION: ${x.caption}` : ""].join("\n").replace(/\n{3,}/g, "\n\n").trim();
   function scriptCard(x) {
     return h("div", { class: "script-card" }, ...[
@@ -685,6 +685,7 @@
       x.words < 55 ? h("p", { class: "small warn-text", text: `⚠ Terlalu pendek (${x.words} kata, target 60–80). Tulis ulang sebelum dipakai.` }) : null,
       fypView(x.fyp),
       x.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di profil): ${x.unverified.join(", ")}` }) : null,
+      teaserBox(x),
       h("p", {}, h("b", { text: "Hook: " }), x.hook),
       h("ol", {}, ...x.points.map((p) => h("li", { text: p }))),
       h("p", {}, h("b", { text: "Penutup: " }), x.closing),
@@ -695,6 +696,17 @@
       x.onscreen.length ? h("div", { class: "team" }, ...x.onscreen.map((t) => h("span", { class: "chip", text: t }))) : null,
       x.caption ? h("p", { class: "muted small", text: "Caption: " + x.caption }) : null,
       audioView(x)].filter(Boolean));
+  }
+  // teaser: teks besar 2-5 kata di detik pertama video (penonton memutuskan menggeser atau tidak dalam ±1 detik)
+  function teaserBox(x) {
+    const done = x.video && x.video.state === "terunggah";
+    if (done) return x.teaser ? h("p", {}, h("b", { text: "Teaser: " }), x.teaser) : null;
+    const inp = h("input", { type: "text", maxlength: "32", placeholder: "mis. Lahir Sejak 1992?", autocomplete: "off", "aria-label": "Teaser detik pertama" });
+    inp.value = x.teaser || "";
+    const save = h("button", { class: "btn ghost sm", type: "button", text: "Simpan teaser", onclick: async (e) => {
+      e.target.disabled = true;
+      try { await api("/api/admin/kantor/script", "POST", { id: x.id, teaser: inp.value }); toast("Teaser disimpan. Render ulang videonya agar ikut berubah."); renderKantor(); } catch (er) { toast(er.message); e.target.disabled = false; } } });
+    return h("div", { class: "teaser-box" }, h("label", { class: "field" }, "Teaser detik pertama (2–5 kata, tampil besar di awal video; kosong = judul)", inp), h("div", { class: "toolbar" }, save));
   }
   function audioView(x) {
     const t = state.tts || {};

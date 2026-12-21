@@ -8,7 +8,7 @@ words, out = json.load(open(sys.argv[1], encoding='utf-8')), sys.argv[2]
 TOP_KINDS = {'sejarah', 'bursa', 'info', 'nama', 'peta', 'peringkat', 'usaha'}
 segs = json.load(open(sys.argv[3], encoding='utf-8')).get('segs', []) if len(sys.argv) > 3 else []
 # judul pembuka tampil 0-2,9 detik (lihat bawah): tidak ada tipografi kinetik di rentang itu
-HOOK_T = min(2.9, segs[0]['b'] / 30) + 0.2 if segs and len(sys.argv) > 3 and str(json.load(open(sys.argv[3], encoding='utf-8')).get('title') or '').strip() else 0
+HOOK_T = min(2.9, segs[0]['b'] / 30) + 0.2 if segs and len(sys.argv) > 3 and (str(json.load(open(sys.argv[3], encoding='utf-8')).get('teaser') or '').strip() or str(json.load(open(sys.argv[3], encoding='utf-8')).get('title') or '').strip()) else 0
 def top_at(t):
     f = t * 30
     return any(s['a'] <= f <= s['b'] and (s['kind'] in TOP_KINDS or s.get('board')) for s in segs)
@@ -105,16 +105,20 @@ for s in segs:
 # ---------- pembuka 3 detik pertama: judul pemancing rasa ingin tahu, besar, langsung tampil di frame 0 ----------
 job = json.load(open(sys.argv[3], encoding='utf-8')) if len(sys.argv) > 3 else {}
 title = re.sub(r'[{}\\]', '', str(job.get('title') or '')).strip()
+# teaser 2-5 kata (terbaca < 1 detik) lebih kuat dari judul panjang; tanpa teaser judul tetap dipakai
+teaser = re.sub(r'[{}\\]', '', str(job.get('teaser') or '')).strip()
+short = bool(teaser)
+if short: title = teaser
 HOOK_END = 2.9
 if title and segs:
     hook_end = min(HOOK_END, segs[0]['b'] / 30)
     words_t, lines, cur = title.split(), [], ''
     for w in words_t:
         t = (cur + ' ' + w).strip()
-        if len(t) <= 17 or not cur: cur = t
+        if len(t) <= (12 if short else 17) or not cur: cur = t
         else: lines.append(cur); cur = w
     lines.append(cur); lines = lines[:4]
-    fs = 112 if len(lines) <= 3 else 96
+    fs = (136 if len(lines) <= 2 else 116) if short else 112 if len(lines) <= 3 else 96
     txt = '\\N'.join(('{\\c' + AMBER + '}' if i == len(lines) - 1 else '') + l for i, l in enumerate(lines))
     # detik pertama langsung "nendang": judul sudah penuh di frame 0 (tanpa fade masuk), meletup besar lalu mantul ke ukuran normal
     ev.append(f'Dialogue: 4,{ts(0)},{ts(hook_end)},K,,0,0,0,,{{\\an5\\pos(540,420)\\fs{fs}\\c{IVORY}\\fscx122\\fscy122\\t(0,150,\\fscx95\\fscy95)\\t(150,280,\\fscx100\\fscy100)\\fad(0,220)}}{txt}')
@@ -122,7 +126,8 @@ if title and segs:
     ser = job.get('series') or {}
     if ser.get('name'):
         lab = esc(str(ser['name'])).upper() + (f"  #{int(ser['ep'])}" if str(ser.get('ep', '')).isdigit() else '')
-        ev.append(f'Dialogue: 4,{ts(0)},{ts(hook_end)},T,,0,0,0,,{{\\an5\\pos(540,{420 - len(lines) * fs // 2 - 70})\\fnPoppins SemiBold\\fs40\\fsp5\\c{TEAL}\\fad(0,220)}}{lab}')
+        # label seri baru muncul 1,2 detik: detik pertama hanya satu pesan besar (tidak ramai)
+        ev.append(f'Dialogue: 4,{ts(min(1.2, hook_end - 0.5))},{ts(hook_end)},T,,0,0,0,,{{\\an5\\pos(540,{420 - len(lines) * fs // 2 - 70})\\fnPoppins SemiBold\\fs40\\fsp5\\c{TEAL}\\fad(180,220)}}{lab}')
 
 # ---------- akhir video: pertanyaan pilihan (ajakan berkomentar) 3 detik terakhir ----------
 ask = re.sub(r'[{}\\]', '', str(job.get('ask') or '')).strip()

@@ -137,17 +137,20 @@ Tulis dalam Bahasa Indonesia yang santai tapi jelas, untuk dibacakan narator.
 ATURAN WAJIB:
 1. Gunakan HANYA fakta di SUMBER. Jangan mengarang angka, tahun, nama orang, atau klaim. Bukan saran investasi.
 2. Total narasi (hook + points + closing) 60-80 kata. Naskah di bawah 55 kata atau di atas 90 kata DITOLAK.
-3. hook: 1 kalimat pembuka (3 detik pertama) yang memancing rasa ingin tahu: fakta paling mengejutkan dari SUMBER atau pertanyaan. JANGAN membuka dengan definisi seperti "X adalah salah satu perusahaan ...", dan JANGAN memakai pola "Apa yang membuat X menjadi ...?". Pilih salah satu gaya dan ganti-ganti: merek yang dikenal penonton ("Kamu pasti pernah belanja di ..."), angka atau tahun mengejutkan, tokoh pendirinya, kejadian dramatis, atau "Tahu nggak, ...".
+3. hook: 1 kalimat pembuka MAKS. 12 kata (selesai diucapkan dalam ±3 detik) yang memancing rasa ingin tahu: fakta paling mengejutkan dari SUMBER atau pertanyaan. JANGAN membuka dengan definisi seperti "X adalah salah satu perusahaan ...", dan JANGAN memakai pola "Apa yang membuat X menjadi ...?". Pilih salah satu gaya dan ganti-ganti: merek yang dikenal penonton ("Kamu pasti pernah belanja di ..."), angka atau tahun mengejutkan, tokoh pendirinya, kejadian dramatis, atau "Tahu nggak, ...".
 4. points: 3 poin cerita. SETIAP poin berupa 1-2 kalimat lengkap untuk dibacakan (12-20 kata), bukan judul singkat atau potongan kata.
 4b. Pancingan (open loop): hook atau awal poin pertama menjanjikan SATU fakta yang baru dijawab di poin terakhir atau penutup, agar penonton bertahan sampai habis. Contoh gaya (jangan disalin persis, ganti-ganti): "...dan pemiliknya ternyata bukan orang sembarangan.", "Tapi bagian paling mengejutkannya ada di akhir." Jawabannya WAJIB fakta dari SUMBER.
 5. Tiap kalimat harus berisi fakta. Jangan menulis kalimat pengisi atau sebab-akibat karangan seperti "yang memungkinkan perusahaan mengembangkan bisnisnya" atau "sehingga dapat dinikmati masyarakat di seluruh dunia".
 6. Bedakan negara dan kawasan: Asia, Eropa, Afrika, Timur Tengah adalah kawasan, bukan negara.
 7. closing: 1-2 kalimat penutup yang MENYAMBUNG kembali ke hook (mengulang gambaran atau kata kunci hook dengan makna baru), agar video terasa berputar dan ditonton ulang; lalu DIAKHIRI satu pertanyaan pilihan singkat untuk penonton (dua pilihan, misalnya "Kamu tim A atau tim B?" atau "Kamu sudah pernah pakai X atau belum?") agar penonton berkomentar.
 8. onscreen: 3-5 teks layar pendek (maks. 5 kata), satu per poin. Jangan menyarankan logo atau tulisan OnivLa di dalam video.
+9a. teaser: 2-5 kata untuk teks BESAR di detik pertama video (penonton memutuskan menggeser atau tidak dalam 1 detik): inti paling mengejutkan dari hook, boleh diakhiri tanda tanya atau seru, misalnya "Lahir Sejak 1992?" atau "Tidak Boleh Mati!". Fakta dari SUMBER.
 9. title: judul video maks. 70 huruf, DIAWALI nama merek atau nama pendek perusahaan yang paling dikenal penonton (yang dicari orang), lalu kalimat yang memancing rasa ingin tahu, misalnya "Allo Bank: Bank Digital yang Lahir Sejak 1992". caption: 1 pertanyaan pilihan (dua pilihan) untuk kolom komentar TikTok (tanpa hashtag), berdasar fakta di SUMBER.
 10. Semua teks dalam Bahasa Indonesia, termasuk judul. Jangan memakai kata bahasa Inggris seperti "Why", "Secret", atau "Facts".
 11. Variasikan subjek kalimat: sebut nama perusahaan, nama pendek/mereknya, atau nama orangnya. Frasa "perusahaan ini" paling banyak SATU kali di seluruh naskah, dan jangan memulai dua poin dengan kata yang sama.
 Jawab HANYA JSON.`;
+// teks besar detik pertama: maks. 5 kata / 32 huruf (harus terbaca dalam 1 detik)
+export const teaserOf = (t) => cleanText(String(t || ""), 60).split(/\s+/).filter(Boolean).slice(0, 5).join(" ").slice(0, 32).trim();
 const ENGLISH = /\b(why|how|what|secret|secrets|facts?|story|the|success|journey)\b/i;
 export const MIN_SCRIPT_WORDS = 55; // ±25-35 detik narasi (naskah lama 80-105 kata tetap sah)
 export const MAX_SCRIPT_WORDS = 90; // batas di perintah penulis (tidak memicu tulis ulang)
@@ -167,7 +170,7 @@ export function scriptIssues(s) {
   if (reg) out.push(`${reg[1]} adalah kawasan, bukan negara; tulis "negara dan kawasan" atau sebut negaranya.`);
   return out;
 }
-const SCHEMA_SCRIPT = { type: "object", properties: { title: { type: "string" }, hook: { type: "string" }, points: { type: "array", items: { type: "string" } }, closing: { type: "string" }, onscreen: { type: "array", items: { type: "string" } }, caption: { type: "string" } }, required: ["title", "hook", "points", "closing"] };
+const SCHEMA_SCRIPT = { type: "object", properties: { title: { type: "string" }, hook: { type: "string" }, points: { type: "array", items: { type: "string" } }, closing: { type: "string" }, onscreen: { type: "array", items: { type: "string" } }, caption: { type: "string" }, teaser: { type: "string" } }, required: ["title", "hook", "points", "closing"] };
 
 const materialOf = (c) => [["Perusahaan", c.name], ["Kategori", c.category], ["Ringkasan", c.description], ["Tahun berdiri", c.year], ["Pendiri", c.founder], ["Kantor pusat", c.headquarters],
   ["Kode saham", c.ticker], ["Induk usaha", c.parent], ["Merek", c.brands], ["Produk", c.products], ["Model bisnis", c.business_model], ["Kisah", c.story], ["Fakta kunci", c.key_facts]]
@@ -188,6 +191,7 @@ export async function editScript(env, id, b) {
   if (typeof b.closing === "string") doc.closing = cleanText(b.closing, 300);
   if (b.onscreen !== undefined) doc.onscreen = list(b.onscreen, 5, 60);
   if (typeof b.caption === "string") doc.caption = cleanText(b.caption, 300);
+  if (typeof b.teaser === "string") doc.teaser = teaserOf(b.teaser); // teks besar detik pertama (2-5 kata); kosong = judul
   if (!doc.hook || (doc.points || []).length < 2) throw Object.assign(new Error("Naskah butuh hook dan minimal 2 poin"), { status: 400 });
   const narration = [doc.hook, ...doc.points, doc.closing].filter(Boolean).join("\n"), words = narration.split(/\s+/).filter(Boolean).length;
   const c = doc.company_id ? await env.DB.prepare("SELECT * FROM companies WHERE id=?").bind(doc.company_id).first() : null;
@@ -213,7 +217,7 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
   const ang = cleanText(angle, 300);
   const list = (v, n, max) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((x) => cleanText(String(x).replace(/^\s*[-•*]+\s*|^\s*\d+[.)]\s+/, ""), max)).filter(Boolean).slice(0, n);
   const shape = (j) => ({ title: cleanText(String(j.title || ""), 90) || `Kisah ${c.name}`, hook: cleanText(String(j.hook || ""), 300), points: list(j.points, 4, 500),
-    closing: cleanText(String(j.closing || ""), 300), onscreen: list(j.onscreen, 5, 60), caption: cleanText(String(j.caption || ""), 300) });
+    closing: cleanText(String(j.closing || ""), 300), onscreen: list(j.onscreen, 5, 60), caption: cleanText(String(j.caption || ""), 300), teaser: teaserOf(j.teaser) });
   const count = (x) => [x.hook, ...x.points, x.closing].join(" ").split(/\s+/).filter(Boolean).length;
   const recent = (await readJson(env, SCRIPTS_KEY, [])).slice(-5).map((x) => x.hook).filter(Boolean);
   const ask = `${ang ? `Sudut cerita yang diminta: ${ang}\n\n` : ""}${recent.length ? `Pembuka video sebelumnya (JANGAN mirip pola kalimatnya):\n${recent.map((h) => `- ${h}`).join("\n")}\n\n` : ""}SUMBER:\n${material}`;

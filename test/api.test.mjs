@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.43"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.44"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -2553,4 +2553,23 @@ test("Skor FYP 1-100: naskah kuat tinggi, naskah lemah rendah dengan saran; mutu
   assert.equal(v.items[0].fyp.score, a.score);
   const k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
   assert.equal(k.scripts[0].fyp.label, a.label);
+});
+
+test("Teaser detik pertama: dipotong 5 kata, bisa disunting admin, ikut ke job video, menambah skor hook", async () => {
+  const { teaserOf } = await import("../src/planner.js");
+  const { fypScore } = await import("../src/fyp.js");
+  assert.equal(teaserOf("  Lahir   Sejak 1992?  "), "Lahir Sejak 1992?");
+  assert.equal(teaserOf("satu dua tiga empat lima enam tujuh").split(" ").length, 5);
+  const base = { title: "Allo Bank: Lahir 1992", hook: "Bank digital ini ternyata sudah lahir sejak 1992.", points: ["a.", "b."], closing: "c.", words: 70, unverified: [] };
+  const hk = (s) => fypScore(s, {}).parts.find((p) => p.name.startsWith("Hook"));
+  assert.ok(hk({ ...base, teaser: "Lahir Sejak 1992?" }).got > hk(base).got);
+  assert.match(hk(base).tip, /teaser/i);
+  const env = createEnv();
+  await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "n-t", ...base, company: "Allo", company_id: "" }]));
+  const r = await call(env, "/api/admin/kantor/script", { method: "POST", headers: { ...bearer, "content-type": "application/json" }, body: JSON.stringify({ id: "n-t", teaser: "Lahir Sejak 1992?" }) });
+  assert.equal(r.status, 200);
+  const saved = JSON.parse(await new Response((await env.MEDIA.get("_system/kantor-scripts.json")).body).text());
+  assert.equal(saved[0].teaser, "Lahir Sejak 1992?");
+  const { jobFor } = await import("../src/video.js");
+  if (typeof jobFor === "function") { const jb = await jobFor(env, saved[0], {}); assert.equal(jb.teaser, "Lahir Sejak 1992?"); }
 });

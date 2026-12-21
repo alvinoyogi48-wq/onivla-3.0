@@ -95,6 +95,7 @@ export async function jobFor(env, s, settings) {
     ...(s.audio && s.audio.words ? { timing: `/api/admin/kantor/audio?id=${encodeURIComponent(s.id)}&words=1` } : {}),
     review: settings.review !== false, meta: uploadMeta(s, c, site, series), series,
     // ask: pertanyaan pilihan di akhir video (ajakan berkomentar), dari caption yang berupa pertanyaan
+    teaser: cleanText(s.teaser || "", 60), // teks besar detik pertama (subs.py); kosong = judul
     ask: /\?\s*$/.test(String(s.caption || "")) ? cleanText(s.caption, 160) : "", privacy: ["private", "unlisted", "public"].includes(settings.privacy) ? settings.privacy : "private", facebook: settings.facebook !== false,
   };
 }

@@ -80,10 +80,11 @@ const SY = SIGN.y, SZ = SIGN.z;
 const K = (S, u, pos, look, fov, ease, extra = {}) => ({ f: Math.round(S.a + u * (S.b - S.a)), pos, look, fov, ...(ease ? { ease } : {}), ...extra });
 const camKeys = (S) => {
   const n = nthOfKind(S);
-  if (S.open && S.zone === 'K') return [K(S, 0, [ZK + 6, ROOF + 10, 38], [ZK, ROOF + 3, -2], 48), // drone turun dari langit kota malam ke papan nama di atap
-    K(S, 0.55, [ZK + 3, ROOF + 6, 26], [ZK, ROOF + 4.5, -2], 46, 'smooth', { path: [[ZK + 4.5, ROOF + 7.5, 30]] }), K(S, 1, [ZK + 0.6, ROOF + 3.4, 15], [ZK, ROOF + 4.6, SZ], 44, 'smooth')];
-  if (S.open) { const X = ZX[S.zone]; return [K(S, 0, [X - 3.4, 2.0, 23], [X - 0.5, 3.6, -3], 46), // berjalan masuk ruangan menuju layar besar
-    K(S, 0.6, [X - 1.2, 3.2, 18], [X, 4.6, SCREEN.z], 44, 'smooth'), K(S, 1, [X - 0.7, 3.4, 16.6], [X, 4.6, SCREEN.z], 44, 'smooth')]; }
+  // pembuka: frame pertama dekat wajah Alvino (jelas di layar HP), lalu satu tarikan mundur yang tenang membuka papan nama / layar besar
+  if (S.open && S.zone === 'K') return [K(S, 0, [ZK - 0.4, ROOF + 1.95, 7.9], [ZK - 0.35, ROOF + 1.8, 4.2], 42),
+    K(S, 1, [ZK + 0.6, ROOF + 3.4, 15], [ZK, ROOF + 4.6, SZ], 44, 'smooth')];
+  if (S.open) { const X = ZX[S.zone]; return [K(S, 0, [X - 1.0, 1.95, 10.9], [X - 0.95, 1.8, 7.2], 42),
+    K(S, 1, [X - 0.7, 3.4, 16.6], [X, 4.6, SCREEN.z], 44, 'smooth')]; }
   switch (S.kind) {
     case 'hook':
       if (POLA === 1) return [K(S, 0, [ZA + 6, 30, 46], [ZA, 3, -6], 50), K(S, 0.55, [ZA + 3, 9, 26], [ZA, 4.5, -2], 46, 'smooth', { path: [[ZA + 5, 18, 36]] }),
@@ -181,6 +182,7 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export const dofAt = (f) => {
   const S = shotAt(f), C = camAt(f), u = (f - S.a) / Math.max(1, S.b - S.a);
   if (S.kind === 'produk') return u > 0.3 && u < 0.8 ? { focus: dist(C.pos, C.look), cinf: 9 } : { focus: dist(C.pos, [ZB, 1.8, 2]), cinf: 5 };
+  if (S.open && u < 0.35) return { focus: dist(C.pos, S.zone === 'K' ? [ZK - 0.4, ROOF + 1.7, 4.2] : [ZX[S.zone] - 1.0, 1.7, 7.2]), cinf: 3 }; // wajah Alvino tajam
   if (S.open) return S.zone === 'K' ? { focus: dist(C.pos, [ZK, ROOF + SY, SZ]), cinf: lerp(0, 3, M.smooth(ramp(u, 0.5, 0.9))) } : { focus: dist(C.pos, [ZX[S.zone], SCREEN.y, SCREEN.z]), cinf: 3 };
   if (S.kind === 'penutup' && S.zone === 'K') return { focus: dist(C.pos, [ZK + 0.2, ROOF + 1.7, 5.4]), cinf: lerp(8, 0, M.smooth(ramp(u, 0.6, 0.9))) };
   if (S.kind === 'penutup') return { focus: MAKAN ? dist(C.pos, [ZE, FLOOR + 1.4, -1.2]) : dist(C.pos, [ZA + 0.2, 1.7, 5.4]), cinf: lerp(8, 0, M.smooth(ramp(u, 0.6, 0.9))) };
@@ -244,14 +246,14 @@ export const actorsAt = (f, T) => {
     out.push(R(T, who, live(f, seed, o), pos, { tint, ...ex })); };
   if (S.open && S.zone === 'K') { // pembuka di atap gedung malam: warga menatap papan nama bercahaya, Alvino menunjuk
     const ex = { ground: ROOF };
-    A(u < 0.5 ? { R: 'head', expr: 'smile', facing: 1, look: 0.3 } : { R: 'point', L: 'hip', expr: 'grin', facing: 1, look: 0.6 }, [ZK - 0.4, ROOF, 4.2], ex);
+    A(u < 0.3 ? { R: 'wave', wv: q(f * 0.35, 1), expr: 'grin', facing: 0 } : u < 0.5 ? { R: 'head', expr: 'smile', facing: 1, look: 0.3 } : { R: 'point', L: 'hip', expr: 'grin', facing: 1, look: 0.6 }, [ZK - 0.4, ROOF, 4.2], ex);
     P('pemuda', 9, { L: 'phone', expr: u > 0.78 ? 'grin' : 'squint', facing: 1, look: 0.4 }, [ZK + 2.2, ROOF, 2.6], ex);
     P('ibu', 13, { expr: u > 0.78 ? 'grin' : 'smile', facing: -1, look: -0.3 }, [ZK - 2.6, ROOF, 2.2], ex);
     return out;
   }
   if (S.open) { // pembuka di ruang server / lobi: warga di depan layar besar
     const X = ZX[S.zone], hi = u > 0.78;
-    A(hi ? { R: 'point', L: 'hip', expr: 'grin', facing: 1, look: 0.5 } : { R: 'head', expr: 'smile', facing: 1, look: 0.3 }, [X - 1.0, 0, 7.2]);
+    A(hi ? { R: 'point', L: 'hip', expr: 'grin', facing: 1, look: 0.5 } : u < 0.3 ? { R: 'wave', wv: q(f * 0.35, 1), expr: 'grin', facing: 0 } : { R: 'head', expr: 'smile', facing: 1, look: 0.3 }, [X - 1.0, 0, 7.2]);
     P('pemuda', 9, hi ? { L: 'phone', R: 'thumb', expr: 'grin', facing: 1, look: 0.4 } : { L: 'phone', expr: 'squint', facing: 1, look: 0.6 }, [X - 2.0, 0, 4.0]);
     P('bapak', 4, hi ? { R: 'point', expr: 'shock', facing: -1, look: -0.4 } : { L: 'hip', R: 'hip', expr: 'neutral', facing: -1, look: -0.6 }, [X + 2.3, 0, 4.6]);
     return out;
