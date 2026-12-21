@@ -31,6 +31,7 @@ def acara(job):
         a, b = int(s["a"]), int(s["b"]); E.update(range(a - 2, a + 11))
         us = list(s.get("ev") or []) + (list(s.get("reveal") or []) if s.get("board") else []) + (list(s.get("keys") or []) if s.get("kind") in ("tambang", "layanan") else [])
         if s.get("kind") == "produk": us += [0.33, 0.5, 0.67]
+        if s.get("kind") == "ekspor": us += [0.55, 0.62, 0.68, 0.74, 0.8, 0.86, 0.92]  # bola dunia muncul (u 0,55) lalu titik negara satu per satu (story.js)
         for u in us: f = int(round(a + float(u) * (b - a))); E.update(range(f - 4, f + 21))
     return E
 

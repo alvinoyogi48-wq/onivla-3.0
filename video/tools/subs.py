@@ -19,7 +19,8 @@ def ts(t):
 
 # ---------- tipografi kinetik: angka dan nama penting muncul besar dan meletup saat diucapkan ----------
 # Hanya di adegan tanpa papan/layar teks (subtitle di bawah), maks. 2 per adegan, jarak minimal 2,5 detik.
-UNIT = re.compile(r'^(ribu|juta|miliar|triliun|ton|persen|%|km|hektare|negara|cabang|karyawan|pengguna|nasabah)[.,!?;:]?$', re.I)
+UNIT = re.compile(r'^(ribu|juta|miliar|triliun|ton|persen|%|km|hektare|negara|cabang|gerai|outlet|toko|karyawan|pengguna|nasabah)[.,!?;:]?$', re.I)
+BULAN = re.compile(r'^(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)[.,!?;:]?$', re.I)
 SKIP = {'BANK', 'GRUP', 'GROUP', 'PERUSAHAAN', 'PT', 'TBK', 'PADA', 'DI', 'DAN', 'YANG', 'INI', 'ITU', 'KINI', 'DULU', 'SEJAK', 'NAMANYA', 'ITULAH'}
 # adegan yang punya papan/tanda di dalam dunia setinggi kata kinetik (aula bank, rak toko, papan tambang): tanpa kata kinetik
 SIGNED = {'layanan', 'produk', 'tambang', 'penutup'}  # penutup: papan nama sudah menampilkan nama & tahun (tidak dobel)
@@ -30,14 +31,22 @@ kin, last, per, used = [], -9.0, {}, set()
 for i, w in enumerate(words):
     s = seg_at(w['s'])
     if not s or s['kind'] in TOP_KINDS or s['kind'] in SIGNED or s.get('board') or w['s'] - last < 2.5 or per.get(id(s), 0) >= 2 or w['s'] < HOOK_T: continue
+    if s['kind'] == 'ekspor' and w['s'] * 30 > s['a'] + 0.5 * (s['b'] - s['a']): continue  # paruh akhir: bola dunia + cap negara di tengah layar
     raw = re.sub(r'[{}\\]', '', w['w']); core = raw.strip('.,!?;:"()')
     prev = words[i - 1]['w'] if i else '.'
     if re.search(r'\d', core):
+        nxw = words[i + 1]['w'] if i + 1 < len(words) else ''
+        if BULAN.match(nxw): continue  # tanggal ("18 Agustus") tidak dibuat besar; tahunnya sesudah ini boleh
         ph = [core]; e = w['e']; idx = [i]
         if re.match(r'^(peringkat|nomor|urutan|tahun|sejak)$', prev.strip('.,!?;:'), re.I): ph.insert(0, prev.strip('.,!?;:')); idx.insert(0, i - 1)
         for x in words[i + 1:i + 3]:
             if UNIT.match(x['w']): ph.append(x['w'].strip('.,!?;:')); e = x['e']; idx.append(words.index(x))
             else: break
+        # "lebih dari 300" → "300+"; adegan gerai: satuan "GERAI" dari kalimatnya bila tidak diucapkan sesudah angka
+        if i >= 2 and re.match(r'^lebih$', words[i - 2]['w'], re.I) and re.match(r'^dari$', prev, re.I): ph[ph.index(core)] = core + '+'
+        if s['kind'] == 'gerai' and len(ph) == 1 and not re.match(r'^(18|19|20)\d\d$', core):
+            m = re.search(r'\b(gerai|outlet|toko|kedai)', s.get('line', ''), re.I)
+            if m: ph.append(m.group(1))
         txt, score = ' '.join(ph), 2
     elif s['kind'] != 'penutup' and re.match(r'^[A-Z][A-Za-z]{3,}$', core) and core.upper() not in SKIP and not re.search(r'[.!?]$', prev):
         nx = words[i + 1] if i + 1 < len(words) else None  # nama + angka sesudahnya ("Forbes 2023")
@@ -91,7 +100,7 @@ for gi, g in enumerate(groups):
 
 # ---------- motion graphic: penanda bab di awal tiap adegan (garis teal tergambar + nomor + label) ----------
 LABEL = {'sejarah': 'AWAL MULA', 'info': 'FAKTA', 'layanan': 'LAYANAN', 'usaha': 'BIDANG USAHA', 'nama': 'ANAK USAHA', 'produk': 'PRODUK',
-         'ekspor': 'GLOBAL', 'bursa': 'BURSA SAHAM', 'peta': 'JANGKAUAN', 'peringkat': 'PERINGKAT', 'produksi': 'PRODUKSI'}  # penutup tanpa penanda (papan nama ada di kiri atas)
+         'ekspor': 'GLOBAL', 'gerai': 'JUMLAH GERAI', 'bursa': 'BURSA SAHAM', 'peta': 'JANGKAUAN', 'peringkat': 'PERINGKAT', 'produksi': 'PRODUKSI'}  # penutup tanpa penanda (papan nama ada di kiri atas)
 n = 0
 for s in segs:
     lab = (s.get('head') if s['kind'] == 'usaha' and s.get('head') else LABEL.get(s['kind']))
@@ -149,10 +158,25 @@ if ask and segs:
 # ---------- tipografi kinetik: angka/nama besar Playfair Display + garis amber yang tergambar ----------
 print(len(kin), 'kata tipografi kinetik')
 # waktu animasi teks besar (judul pembuka + kata kinetik) untuk cek kamera: gerak teks bukan gerak kamera (tools/cek/tenang.py --teks)
-json.dump([[0.0, 0.45]] * bool(title and segs) + [[a, a + 0.45] for a, b, txt, score in kin], open(out + '.teks.json', 'w'))
+# jumlah (bukan tahun/urutan) dihitung naik dari 0 dalam ±0,5 detik: "300+ GERAI" → 0 … 300+ GERAI
+FADE_IN = '\\fad(60,0)'
+def count_of(txt):
+    m = re.match(r'^(\d{2,4})(\+?)( .*)?$', txt)
+    if not m or re.match(r'^(18|19|20)\d\d$', m.group(1)) and not m.group(2) and not m.group(3): return None
+    return int(m.group(1)), m.group(2) + (m.group(3) or '')
+json.dump([[0.0, 0.45]] * bool(title and segs) + [[a, a + (0.6 if count_of(txt) else 0.45)] for a, b, txt, score in kin], open(out + '.teks.json', 'w'))
 for a, b, txt, score in kin:
     fs = int(min(176, 1500 / max(4, len(txt) * 0.6)))
-    ev.append(f'Dialogue: 1,{ts(a)},{ts(b)},K,,0,0,0,,{{\\an5\\move(540,700,540,664,0,260)\\fs{fs}\\blur10\\t(0,220,\\blur0)\\fscx92\\fscy92\\t(0,260,\\fscx100\\fscy100)\\fad(60,200)}}{esc(txt)}')
+    cnt = count_of(txt)
+    if cnt:
+        N, rest = cnt; steps = 12
+        for k in range(steps):
+            v = round(N * (1 - (1 - k / steps) ** 2)); fi = '' if k else FADE_IN
+            ev.append(f'Dialogue: 1,{ts(a + k * 0.045)},{ts(a + (k + 1) * 0.045)},K,,0,0,0,,{{\\an5\\pos(540,664)\\fs{fs}{fi}}}{v}{esc(rest.lstrip('+'))}')
+        a = a + steps * 0.045; b = max(b, a + 1.6)  # angka akhir tetap terbaca
+        ev.append(f'Dialogue: 1,{ts(a)},{ts(b)},K,,0,0,0,,{{\\an5\\pos(540,664)\\fs{fs}\\fscx112\\fscy112\\t(0,160,\\fscx100\\fscy100)\\fad(0,200)}}{esc(txt)}')
+    else:
+        ev.append(f'Dialogue: 1,{ts(a)},{ts(b)},K,,0,0,0,,{{\\an5\\move(540,700,540,664,0,260)\\fs{fs}\\blur10\\t(0,220,\\blur0)\\fscx92\\fscy92\\t(0,260,\\fscx100\\fscy100)\\fad(60,200)}}{esc(txt)}')
     ev.append(f'Dialogue: 2,{ts(a + 0.12)},{ts(b)},T,,0,0,0,,{{\\an5\\pos(540,{664 + fs // 2 + 26})\\c{AMBER}\\bord0\\shad0\\p1\\fscx0\\t(0,300,\\fscx100)\\fad(0,200)}}m -160 0 l 160 0 160 6 -160 6{{\\p0}}')
 
 # ---------- bilah kemajuan tipis di atas (motion graphic) ----------

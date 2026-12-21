@@ -624,6 +624,7 @@ export function build(ctx) {
       ship.position.z = -30 - (W.ship || 0); ship.rotation.x = 0.008 * Math.sin(f * 0.05);
       // mobil pertama datang lalu parkir di jalan (tidak menembus gerbang/gedung), mobil kedua menjauh; tanpa lompatan posisi
       cars[0].position.z = 14 + Math.max(0, 30 - f * 0.08); cars[1].position.z = 26 + f * 0.064;
+      cars[0].visible = !W.carOff;
       if (exUpper) exUpper.rotation.y = W.dig || 0;
       if (hauler) hauler.position.x = ZF + 12 - (W.haul || 0);
       if (queueDraw) queueDraw(W.queue || 12);

@@ -10,6 +10,7 @@
 //   peringkat daftar peringkat (mis. Forbes): papan peringkat + podium, baris muncul saat diucapkan
 //   usaha     bidang usaha: ikon + label tiap bidang yang disebut, muncul satu per satu
 //   bursa     kode saham di layar bursa
+//   gerai     jumlah gerai/toko: jalan dengan deretan gerai, angka jumlahnya naik di layar
 //   tambang / produk / layanan / ekspor   adegan khas tema (produksi, rak produk, layanan, pelabuhan)
 //   info      kalimat lain: teks layar naskah di layar besar
 //   penutup   paragraf terakhir
@@ -87,7 +88,9 @@ const has = {
   usaha: (t) => itemsIn(t).length >= 2,
   produksi: (t) => /\b(memproduksi|produksi|menghasilkan|kapasitas)\b|\b(juta|ribu)\s+ton\b/i.test(t),
   ekspor: (t) => /ekspor|mancanegara|internasional|seluruh dunia|luar negeri/i.test(t.replace(/\bForbes\s+Global\s+2000\b|\bGlobal\s+2000\b/gi, ''))
-    || (/\b(proyek|pabrik|kantor|cabang|beroperasi|pasar|anak usaha|perkebunan)\b/i.test(t) && COUNTRIES.some((x) => x !== 'Asia' && new RegExp(`\\b${x}\\b`).test(t))), // usaha di negara lain
+    || (/\b(proyek|pabrik|kantor|cabang|beroperasi|pasar|anak usaha|perkebunan)\b|\bmembuka (gerai|toko|cabang|kedai)\b/i.test(t) && COUNTRIES.some((x) => x !== 'Asia' && new RegExp(`\\b${x}\\b`).test(t))), // usaha di negara lain
+  // jumlah gerai/toko ("lebih dari 300 gerai"): jalan penuh deretan gerai + angka yang naik (bukan untuk cabang bank)
+  gerai: (t) => /\b(gerai|gerainya|outlet|toko|tokonya|kedai)\b/i.test(t) && /\b\d[\d.]*\b(?!\s*(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember))/i.test(t.replace(/\b(18|19|20)\d\d\b/g, '')),
   sejarah: (t) => /didirikan|berdiri|sejarah|awal mula|bermula|berawal|\b(18|19|20)\d\d(-an)?\b/i.test(t),
   tambang: (t) => /\b(tambang|tambangnya|pertambangan|menambang|batu ?bara|nikel|emas|bijih|mineral|energi|pembangkit|listrik|alat berat|cadangan)\b/i.test(t),
   bank: (t) => /\b(bank|perbankan|nasabah|tabungan|kredit|pinjaman|transaksi|ATM|cabang|rekening|layanan|simpanan|dana)\b/i.test(t),
@@ -105,6 +108,7 @@ export function kindOf(t, tema, c = {}, first = false) {
   if (has.bursa(t, c)) return 'bursa';
   if (has.usaha(t)) return 'usaha';
   if (has.ekspor(t)) return 'ekspor';
+  if (has.gerai(t) && tema !== 'bank' && tema !== 'tambang') return 'gerai';
   if (has.sejarah(t)) return 'sejarah';
   if (first) return 'hook'; // kalimat pembuka yang hanya menyebut bidang usaha tetap dibuka dengan papan nama
   // induk usaha / pemilik / akuisisi: nama pemiliknya ditampilkan di layar besar (bukan loket atau rak)
@@ -147,10 +151,15 @@ export function planSegments(job, words, frames) {
   // teks layar: dicocokkan ke paragraf yang menyebutkannya (naskah kadang memberi teks layar untuk pembuka juga);
   // bila tidak ada yang cocok sama sekali, urutan lama dipakai (teks ke-1 untuk poin pertama).
   const scrOf = (() => { const ons = (job.onscreen || []).map(String), toks = (x) => x.split(/\s+/).map(norm).filter((w) => w.length >= 3 || /^\d+$/.test(w));
-    const pw = paras.map((p, i) => new Set(toks(String(lines[i] || p)))), score = (o, i) => toks(o).filter((w) => pw[i].has(w)).length;
+    // kata cocok juga bila awalannya sama ("gerai" ↔ "gerainya"); angka harus persis
+    const pw = paras.map((p, i) => toks(String(lines[i] || p))), hit = (w, x) => w === x || (!/^\d+$/.test(w) && w.length >= 4 && x.startsWith(w));
+    const score = (o, i) => toks(o).filter((w) => pw[i].some((x) => hit(w, x))).length;
     if (!ons.some((o) => paras.some((_, i) => score(o, i) > 0))) return (pi) => ons[pi - 1];
     const map = {}, used = new Set();
-    paras.forEach((_, i) => { let best = -1, bs = 0; ons.forEach((o, j) => { const sc = score(o, i); if (!used.has(j) && sc > bs) { bs = sc; best = j; } }); if (best >= 0) { map[i] = ons[best]; used.add(best); } });
+    // pasangan paling cocok dipasang lebih dulu (bukan urut paragraf), seri → urutan lama (teks ke-j untuk paragraf j+1)
+    const pairs = []; paras.forEach((_, i) => ons.forEach((o, j) => { const sc = score(o, i); if (sc > 0) pairs.push([sc, j === i - 1 ? 1 : 0, i, j]); }));
+    pairs.sort((x, y) => y[0] - x[0] || y[1] - x[1] || x[2] - y[2]);
+    for (const [, , i, j] of pairs) if (!(i in map) && !used.has(j)) { map[i] = ons[j]; used.add(j); }
     return (pi) => map[pi]; })();
   const shown = new Set();
   const planned = segs.filter((s) => s.b > s.a).map((s) => {

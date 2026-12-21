@@ -1,6 +1,6 @@
 // Template cerita video perusahaan OnivLa. Semua adegan dibangun dari job.json:
 // segs = [{kind, a, b, text, line}] (frame 30 fps), dipilih video/run.mjs dari isi tiap kalimat naskah.
-// Jenis adegan: hook | sejarah | nama | peta | peringkat | usaha | produk | tambang | layanan | ekspor | bursa | info | penutup. Tidak ada angka atau logo karangan:
+// Jenis adegan: hook | sejarah | nama | peta | peringkat | usaha | produk | tambang | layanan | ekspor | gerai | bursa | info | penutup. Tidak ada angka atau logo karangan:
 // papan dan layar hanya menampilkan nama perusahaan, tahun berdiri, kode saham, dan teks layar dari naskah.
 import { M, clamp, lerp, ramp, camFromKeys, idle, blinkAt, walk, q } from './motion.js';
 import { ZA, ZB, ZC, ZD, ZE, ZF, ZG, ZH, ZI, ZJ, ZK, ROOF, SIGN, SCREEN, QUAY, FLOOR, MAPB, RANKB } from './world.js';
@@ -23,7 +23,7 @@ export const shotAt = (f) => SHOTS.find((s) => f >= s.a && f <= s.b) || SHOTS[f 
 // kedai kopi / kafe / restoran: bukan pabrik → pembuka, cerita gerai, dan penutup di kios kecil berkanopi (B)
 const KEDAI = /kopi|kedai|kafe|cafe|coffee|restoran|rumah makan|bakery|roti|donat/i.test(String((JOB.company || {}).category || ''));
 const SEJ = TEMA === 'tambang' ? 'H' : 'A', SX = SEJ === 'H' ? ZH : ZA;
-const zoneOfKind = (k) => ({ hook: 'A', sejarah: SEJ, nama: 'H', peta: 'H', peringkat: 'H', usaha: 'D', produk: 'B', tambang: 'F', layanan: 'G', ekspor: 'C', bursa: 'D', info: 'D', penutup: MAKAN ? 'E' : 'A' }[k]);
+const zoneOfKind = (k) => ({ hook: 'A', sejarah: SEJ, nama: 'H', peta: 'H', peringkat: 'H', usaha: 'D', produk: 'B', tambang: 'F', layanan: 'G', ekspor: 'C', gerai: 'A', bursa: 'D', info: 'D', penutup: MAKAN ? 'E' : 'A' }[k]);
 // variasi lokasi per video (dari id naskah, atau job.lokasi { info: ['I','J'], penutup: 'K' } bila diatur):
 // adegan info bergiliran antara layar bursa (D), ruang server (I) dan lobi kantor (J); penutup kadang di atap gedung malam (K).
 const VAR = hashId(JOB.id), LOK = JOB.lokasi || {};
@@ -141,6 +141,9 @@ const camKeys = (S) => {
         K(S, 0.72, [ZG + 3.6, 2.3, 6.4], [ZG + 4.2, 1.9, -3], 42), K(S, 1, [ZG + 2.0, 2.0, 8.8], [ZG + 1.8, 1.8, 2.8], 42, 'smooth')]
       : [K(S, 0, [ZG + 2, 3.0, 22], [ZG, 6.5, -6], 48), K(S, 0.5, [ZG + 0.5, 3.0, 15], [ZG, 6.8, -7], 44, 'smooth'),
         K(S, 0.75, [ZG - 0.4, 2.4, 13.5], [ZG - 0.6, 1.5, 4.2], 44, 'smooth'), K(S, 1, [ZG + 1.6, 2.0, 10.5], [ZG + 1.6, 1.6, 4.6], 42, 'smooth')];
+    // jumlah gerai: maju pelan di trotoar kanan memandang deretan gerai di kiri, membelakangi pabrik (cerobong tak tampak);
+    // kamera di trotoar, bukan di aspal, supaya tidak menembus mobil yang parkir
+    case 'gerai': return [K(S, 0, [ZA + 1.2, 1.7, 1], [ZA - 5.5, 2.3, 28], 50), K(S, 1, [ZA + 1.0, 1.8, 7], [ZA - 5.5, 2.3, 34], 48, 'smooth')];
     case 'ekspor': return [K(S, 0, [ZC + 7, 3.6, 1], [ZC + 1, 4.0, -30], 46), K(S, 0.55, [ZC + 9, 13, -1], [ZC + 1, 4, -36], 46, 'smooth'), K(S, 1, [ZC + 5, 15, -2], [ZC, 13, -42], 44, 'smooth')];
     case 'bursa': return [K(S, 0, [ZD + 3, 2.4, 24], [ZD, 5, -4], 46), K(S, 0.6, [ZD + 1.2, 3.6, 15], [ZD, SCREEN.y, SCREEN.z], 42, 'smooth'), K(S, 1, [ZD + 0.6, 4.4, 11.5], [ZD, SCREEN.y, SCREEN.z], 40)];
     case 'info': { const X = ZX[S.zone]; return n % 2 === 0
@@ -207,6 +210,7 @@ export const dofAt = (f) => {
   if (S.kind === 'penutup') return { focus: MAKAN ? dist(C.pos, [ZE, FLOOR + 1.4, -1.2]) : dist(C.pos, [ZA + 0.2, 1.7, 5.4]), cinf: lerp(8, 0, M.smooth(ramp(u, 0.6, 0.9))) };
   if (S.board) return u > 0.3 && u < 0.85 ? { focus: dist(C.pos, C.look), cinf: 3 } : { focus: 20, cinf: 0 };
   if (S.kind === 'peta' || S.kind === 'peringkat' || S.kind === 'nama') return u > 0.25 ? { focus: dist(C.pos, C.look), cinf: 3 } : { focus: 20, cinf: 0 };
+  if (S.kind === 'gerai') return { focus: dist(C.pos, [ZA - 1.0, 1.6, 16]), cinf: 3 };
   if (S.kind === 'bursa' || S.kind === 'info' || S.kind === 'usaha') return { focus: dist(C.pos, [ZX[S.zone], SCREEN.y, SCREEN.z]), cinf: 3 };
   return { focus: 20, cinf: 0 };
 };
@@ -236,6 +240,7 @@ export const worldAt = (f) => {
     screen: S.kind === 'usaha' ? { mode: 'usaha', items: S.items, head: S.head, shown: evN } : { mode: S.kind === 'bursa' ? 'ticker' : 'text', text: S.open && f < S.a + 88 ? '' /* layar kosong selama teaser tampil */ : S.kind === 'info' || S.open ? S.text : (SHOTS.find((x) => x.kind === 'info') || {}).text || '', lit, tick: Math.floor(f / 2) },
     board: S.board ? { text: S.text, n: khasBeats(S).filter((x) => f >= x).length >= revealU(S).length ? 1e9 : khasBeats(S).filter((x) => f >= x).length }
       : { text: (SHOTS.find((x) => x.board) || {}).text || '' }, // papan teks di lokasi khas, kata muncul satu per satu
+    carOff: S.kind === 'gerai', // adegan deretan gerai: mobil yang datang/parkir tidak menutupi gerai
     ship: ek && f > ek.a ? q(Math.max(0, f - ek.a - 20) * 0.045, 2) : 0,
     dig: S.kind === 'tambang' ? q(1.35 * Math.cos((f - S.a) * 0.045), 3) : 1.35, // ekskavator berayun: tumpukan batu bara <-> bak truk
     haul: S.kind === 'tambang' && !S.board ? q(Math.min(45, (f - S.a) * 0.22), 2) : 0, // truk angkut melintas di gambar lebar lalu keluar
@@ -363,6 +368,14 @@ export const actorsAt = (f, T) => {
         P('ibu', 13, cheer(8, { L: 'phone', expr: 'smile', facing: 1 }), [ZG + 4.4, 0, 2.8]);
         A(AL, [ZG + 1.4, 0, 5.6]);
       }
+      break;
+    }
+    case 'gerai': { // warga berjalan di trotoar depan deretan gerai, Alvino di jalan menunjuk ke deretan gerai
+      A(u < 0.35 ? { R: 'head', expr: 'smile', facing: 0 } : u < 0.7 ? { R: 'point', expr: 'yakin', facing: -1, look: -0.6 } : { R: 'thumb', L: 'hip', expr: 'grin', facing: 0 }, [ZA - 1.0, 0, 16]);
+      P('pemuda', 9, { L: 'phone', expr: 'smile', facing: 0, ...stepO(f, S.a, 1) }, [ZA - 4.4, 0, q(34 - walk(f, S.a, 0.8).dist, 2)]);
+      P('ibu', 13, { expr: 'smile', facing: 0, ...stepO(f, S.a, 2) }, [ZA - 4.8, 0, q(21 + walk(f, S.a, 0.6).dist, 2)]);
+      P('bapak', 4, { expr: 'smile', facing: -1, look: -0.5 }, [ZA - 4.2, 0, 28]);
+      P('anakSMA', 14, { L: 'phone', expr: 'grin', facing: 0, ...stepO(f, S.a, 3) }, [ZA - 3.4, 0, q(40 - walk(f, S.a, 0.7).dist, 2)]);
       break;
     }
     case 'ekspor':

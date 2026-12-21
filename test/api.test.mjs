@@ -2418,6 +2418,11 @@ test("Adegan konglomerat: daftar 'termasuk/seperti' jadi layar usaha berjudul te
   assert.equal(segs.find((s) => /San Miguel/.test(s.line)).kind, "sejarah", "rencana jual saham bukan adegan ekspor");
   assert.ok(segs.every((s) => (s.b - s.a) / 30 < 12), "tidak ada adegan yang menumpuk lebih dari 12 detik");
   assert.equal(kindOf("Merek terkenalnya antara lain Indomie dan Chitato.", "pangan"), "usaha");
+  // jumlah gerai → jalan deretan gerai; buka gerai di luar negeri → pelabuhan; tanggal bukan jumlah gerai; cabang bank tidak
+  assert.equal(kindOf("Didirikan pada 18 Agustus 2018, kini gerainya sudah lebih dari 300 di Indonesia dan Singapura.", "pangan"), "gerai");
+  assert.equal(kindOf("Pada 9 November 2023, Fore membuka gerai di Bugis Junction, Singapura.", "pangan"), "ekspor");
+  assert.equal(kindOf("Fore Coffee berawal dari bilik di lantai dua gerai Otten Coffee, di Jalan Senopati, Jakarta.", "pangan"), "sejarah");
+  assert.notEqual(kindOf("Kini bank ini punya 1.200 cabang di seluruh Indonesia.", "bank"), "gerai");
   assert.ok(scriptIssues({ hook: "Apa yang membuat Salim besar?", points: [], closing: "" }).some((x) => /Apa yang membuat/.test(x)), "pola pembuka yang sudah terlalu sering ditolak");
   // naskah monoton ditolak
   const iss = scriptIssues({ hook: "Tahu nggak?", points: ["Perusahaan ini berdiri 1972.", "Perusahaan ini punya Indofood.", "Perusahaan ini punya Indomaret."], closing: "x" });
