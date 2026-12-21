@@ -20,14 +20,16 @@ def ts(t):
 # ---------- tipografi kinetik: angka dan nama penting muncul besar dan meletup saat diucapkan ----------
 # Hanya di adegan tanpa papan/layar teks (subtitle di bawah), maks. 2 per adegan, jarak minimal 2,5 detik.
 UNIT = re.compile(r'^(ribu|juta|miliar|triliun|ton|persen|%|km|hektare|negara|cabang|karyawan|pengguna|nasabah)[.,!?;:]?$', re.I)
-SKIP = {'PT', 'TBK', 'PADA', 'DI', 'DAN', 'YANG', 'INI', 'ITU', 'KINI', 'DULU', 'SEJAK', 'NAMANYA', 'ITULAH'}
+SKIP = {'BANK', 'GRUP', 'GROUP', 'PERUSAHAAN', 'PT', 'TBK', 'PADA', 'DI', 'DAN', 'YANG', 'INI', 'ITU', 'KINI', 'DULU', 'SEJAK', 'NAMANYA', 'ITULAH'}
+# adegan yang punya papan/tanda di dalam dunia setinggi kata kinetik (aula bank, rak toko, papan tambang): tanpa kata kinetik
+SIGNED = {'layanan', 'produk', 'tambang'}
 def seg_at(t):
     f = t * 30
     return next((s for s in segs if s['a'] <= f <= s['b']), None)
 kin, last, per, used = [], -9.0, {}, set()
 for i, w in enumerate(words):
     s = seg_at(w['s'])
-    if not s or s['kind'] in TOP_KINDS or s.get('board') or w['s'] - last < 2.5 or per.get(id(s), 0) >= 2 or w['s'] < HOOK_T: continue
+    if not s or s['kind'] in TOP_KINDS or s['kind'] in SIGNED or s.get('board') or w['s'] - last < 2.5 or per.get(id(s), 0) >= 2 or w['s'] < HOOK_T: continue
     raw = re.sub(r'[{}\\]', '', w['w']); core = raw.strip('.,!?;:"()')
     prev = words[i - 1]['w'] if i else '.'
     if re.search(r'\d', core):
@@ -82,6 +84,7 @@ for gi, g in enumerate(groups):
         # kelompok baru muncul: naik 18 px + lepas blur; kata berikutnya hanya berganti warna
         anim = '{\\fad(70,0)\\blur6\\t(0,140,\\blur0)}' if k == 0 else ''
         sg = seg_at(g[0]['s'])
+        top = top and g[0]['s'] >= HOOK_T  # selama judul pembuka tampil, subtitle tidak naik ke atas (bertabrakan dengan judul)
         y = 470 if top else 1400 if sg and sg['kind'] == 'penutup' else 1330  # penutup: kerumunan warga, subtitle lebih rendah agar wajah tidak tertutup
         ev.append(f'Dialogue: 0,{ts(a)},{ts(b)},S,,0,0,0,,{{\\an5\\move(540,{y + (18 if k == 0 else 0)},540,{y},0,140)}}{anim}' + ' '.join(parts))
 
@@ -92,7 +95,9 @@ n = 0
 for s in segs:
     lab = (s.get('head') if s['kind'] == 'usaha' and s.get('head') else LABEL.get(s['kind']))
     if not lab or (s['b'] - s['a']) < 75: continue
-    n += 1; a = s['a'] / 30 + 0.15; b = min(s['b'] / 30, a + 2.6)
+    a = max(s['a'] / 30 + 0.15, HOOK_T); b = min(s['b'] / 30, a + 2.6)
+    if b - a < 1.2: continue  # adegan tertutup judul pembuka: tanpa penanda
+    n += 1
     ev.append(f'Dialogue: 2,{ts(a)},{ts(b)},T,,0,0,0,,{{\\an7\\pos(84,262)\\c{TEAL}\\bord0\\shad0\\p1\\fscx0\\t(0,260,\\fscx100)\\fad(0,220)}}m 0 0 l 170 0 170 7 0 7{{\\p0}}')
     ev.append(f'Dialogue: 2,{ts(a)},{ts(b)},T,,0,0,0,,{{\\an1\\move(84,252,84,246,0,260)\\fnPlayfair Display Black\\i1\\fs96\\c{AMBER}\\fad(160,220)}}{n:02d}')
     ev.append(f'Dialogue: 2,{ts(a + 0.08)},{ts(b)},T,,0,0,0,,{{\\an7\\move(60,292,84,292,0,300)\\fnPoppins SemiBold\\fs44\\fsp6\\c{IVORY}\\fad(200,220)}}{esc(lab)}')
