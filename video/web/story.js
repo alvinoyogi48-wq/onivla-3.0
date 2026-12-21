@@ -214,7 +214,7 @@ export const worldAt = (f) => {
     signK: { glow: S.open && S.zone === 'K' ? glow : 0, ...(S.open && S.zone === 'K' && S.sub ? { sub: S.sub } : {}) },
     map: S.kind === 'peta' && S.map ? { ...S.map, n: evN } : null,
     rank: S.kind === 'peringkat' && S.ranks ? { ...S.ranks, n: evN } : null,
-    screen: S.kind === 'usaha' ? { mode: 'usaha', items: S.items, head: S.head, shown: evN } : { mode: S.kind === 'bursa' ? 'ticker' : 'text', text: S.kind === 'info' || S.open ? S.text : (SHOTS.find((x) => x.kind === 'info') || {}).text || '', lit, tick: Math.floor(f / 2) },
+    screen: S.kind === 'usaha' ? { mode: 'usaha', items: S.items, head: S.head, shown: evN } : { mode: S.kind === 'bursa' ? 'ticker' : 'text', text: S.open && f < S.a + 88 ? '' /* layar kosong selama teaser tampil */ : S.kind === 'info' || S.open ? S.text : (SHOTS.find((x) => x.kind === 'info') || {}).text || '', lit, tick: Math.floor(f / 2) },
     board: S.board ? { text: S.text, n: khasBeats(S).filter((x) => f >= x).length >= revealU(S).length ? 1e9 : khasBeats(S).filter((x) => f >= x).length }
       : { text: (SHOTS.find((x) => x.board) || {}).text || '' }, // papan teks di lokasi khas, kata muncul satu per satu
     ship: ek && f > ek.a ? q(Math.max(0, f - ek.a - 20) * 0.045, 2) : 0,
