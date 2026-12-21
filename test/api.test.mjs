@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.48"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.49"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -2470,9 +2470,17 @@ test("video: pratinjau dulu, tonton di admin, setujui → GitHub mengunggah file
   await post(env, "/api/admin/kantor/video/done", { id: job.id, ok: false, publish: true, error: "kuota YouTube habis" });
   it = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items.find((x) => x.id === job.id);
   assert.equal(it.state, "pratinjau"); assert.match(it.error, /kuota YouTube habis/);
-  // unggah berhasil: terunggah, file pratinjau dihapus
+  // unggah berhasil: terunggah, MP4 disimpan 7 hari (bisa diunduh), lalu dihapus otomatis
   await post(env, "/api/admin/kantor/video/done", { id: job.id, ok: true, youtube_id: "abcDEF12345" });
-  assert.equal((await call(env, `/api/admin/kantor/video/preview?id=${job.id}&kind=mp4`, { headers: bearer })).status, 404);
+  assert.equal((await call(env, `/api/admin/kantor/video/preview?id=${job.id}&kind=mp4`, { headers: bearer })).status, 200);
+  it = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items.find((x) => x.id === job.id);
+  assert.equal(it.state, "terunggah"); assert.ok(Date.parse(it.mp4_until) - Date.now() > 6.9 * 86400e3);
+  const sc = JSON.parse(await new Response((await env.MEDIA.get("_system/kantor-scripts.json")).body).text());
+  sc.find((x) => x.id === job.id).video.mp4_until = new Date(Date.now() - 1000).toISOString();
+  await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify(sc));
+  it = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items.find((x) => x.id === job.id);
+  assert.equal(it.mp4_until, undefined);
+  assert.equal((await call(env, `/api/admin/kantor/video/preview?id=${job.id}&kind=mp4`, { headers: bearer })).status, 404, "lewat 7 hari: MP4 dihapus");
   // tolak: file dihapus, naskah ditahan
   await put("n-q", "mp4", mp4); await post(env, "/api/admin/kantor/video/done", { id: "n-q", ok: true, preview: true, size: 64 });
   await post(env, "/api/admin/kantor/video", { id: "n-q", action: "tolak" });

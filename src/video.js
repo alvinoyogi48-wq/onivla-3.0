@@ -22,7 +22,8 @@ export const readVideoSettings = async (env) => ({ ...DEFAULTS, ...(await readJs
  * pratinjau: video sudah jadi dan tersimpan di R2 (_system/preview/), menunggu "Setujui & unggah" di admin. */
 export function videoState(s, now = Date.now()) {
   const v = s.video || {};
-  if (v.state === "terunggah") return { state: "terunggah", youtube_id: v.youtube_id, at: v.at, ...(v.facebook ? { facebook: v.facebook } : {}) };
+  if (v.state === "terunggah") return { state: "terunggah", youtube_id: v.youtube_id, at: v.at, ...(v.facebook ? { facebook: v.facebook } : {}),
+    ...(v.mp4_until && Date.parse(v.mp4_until) > now ? { mp4_until: v.mp4_until } : {}) }; // MP4 masih bisa diunduh di admin
   if (v.state === "ditahan") return { state: "ditahan" };
   if (v.state === "mengunggah" && now - Date.parse(v.at || 0) < STALE_MS) return { state: "mengunggah", at: v.at };
   if (v.state === "pratinjau" || v.state === "mengunggah") return { state: "pratinjau", at: v.preview_at || v.at, size: v.size || 0, checks: v.checks || [],
@@ -146,6 +147,17 @@ async function dispatch(env, inputs) {
 // ---------- pratinjau: MP4 + thumbnail hasil render disimpan privat di R2 sampai disetujui ----------
 const PREVIEW_MAX = 95 * 1048576;
 const previewKey = (id, kind) => `_system/preview/${id}.${kind === "jpg" ? "jpg" : "mp4"}`;
+const KEEP_MP4_MS = 7 * 86400e3;
+/** Hapus MP4 video terunggah yang masa simpannya (7 hari) sudah lewat; thumbnail (kecil) tetap. */
+async function pruneKept(env, now = Date.now()) {
+  const all = await readJson(env, SCRIPTS_KEY, []); let changed = false;
+  for (const s of all) {
+    const v = s.video || {};
+    if (v.state !== "terunggah" || !v.mp4_until || Date.parse(v.mp4_until) > now) continue;
+    await dropPreview(env, s.id, ["mp4"]); delete v.mp4_until; changed = true;
+  }
+  if (changed) await writeJson(env, SCRIPTS_KEY, all);
+}
 const dropPreview = async (env, id, kinds = ["mp4", "jpg"]) => { if (env.MEDIA && env.MEDIA.delete) for (const k of kinds) await env.MEDIA.delete(previewKey(id, k)).catch(() => {}); };
 
 /** PUT (runner, isi mentah) atau GET/HEAD (admin, mendukung Range agar video bisa diputar dan digeser) ?id=&kind=mp4|jpg */
@@ -255,13 +267,15 @@ export async function finishJob(env, b, { now = Date.now() } = {}) {
   const fbId = /^\d{5,25}$/.test(String(b.facebook_id || "")) ? String(b.facebook_id) : "";
   const fb = fbId ? { id: fbId, state: b.facebook_state === "PUBLISHED" ? "PUBLISHED" : "DRAFT" } : b.facebook_error ? { error: cleanText(String(b.facebook_error), 280) } : null;
   if (ok && !/^[A-Za-z0-9_-]{6,20}$/.test(yt)) throw Object.assign(new Error("youtube_id tidak valid"), { status: 400 });
+  // MP4 pratinjau disimpan 7 hari setelah tayang agar masih bisa diunduh (mis. untuk TikTok), lalu dihapus otomatis
+  const kept = ok && env.MEDIA && env.MEDIA.head ? !!(await env.MEDIA.head(previewKey(id, "mp4")).catch(() => null)) : false;
   const s = await update(env, id, (s) => {
     const v = s.video || {};
-    s.video = ok ? { ...v, state: "terunggah", at: new Date(now).toISOString(), youtube_id: yt, thumbnail: b.thumbnail === true, error: "", ...(fb ? { facebook: fb } : {}) }
+    s.video = ok ? { ...v, state: "terunggah", at: new Date(now).toISOString(), youtube_id: yt, thumbnail: b.thumbnail === true, error: "", ...(fb ? { facebook: fb } : {}), ...(kept ? { mp4_until: new Date(now + KEEP_MP4_MS).toISOString() } : {}) }
       : { ...v, state: "gagal", at: new Date(now).toISOString(), error: cleanText(String(b.error || "gagal tanpa keterangan"), 300) };
   });
   if (!s) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
-  if (ok) { await dropPreview(env, id, ["mp4"]); // sudah di YouTube: MP4 pratinjau dihapus; thumbnail (kecil) disimpan agar bisa diunduh lagi
+  if (ok) { await pruneKept(env, now);
     const st = await readVideoSettings(env), up = (await readJson(env, SCRIPTS_KEY, [])).filter((x) => x.video && x.video.state === "terunggah").length;
     st.episodes = Math.max((Number(st.episodes) || 0) + 1, up); await writeJson(env, VIDEO_KEY, st); } // nomor episode seri tetap naik walau daftar naskah dipangkas
   await logActivity(env, "sosmed", ok ? `Video "${s.title}" terunggah ke YouTube (${yt})${b.privacy === "private" ? ", masih privat" : ""}${fb ? (fb.id ? `; Facebook Reels ${fb.state === "DRAFT" ? "sebagai draf" : "terbit"}` : `; Facebook gagal: ${fb.error}`) : ""}.` : `Video "${s.title}" gagal: ${s.video.error}`);
@@ -327,6 +341,7 @@ export async function videoAdmin(request, env, path, url) {
         await writeJson(env, VIDEO_KEY, st);
       }
     } else if (request.method !== "GET") return fail("Method not allowed", 405);
+    await pruneKept(env).catch(() => {}); // MP4 lebih dari 7 hari setelah tayang dibuang
     const now = Date.now(), all = await readJson(env, SCRIPTS_KEY, []);
     const fyp = await fypFor(env, all); // skor kelayakan FYP 1-100 (panduan) per naskah/video
     const items = all.slice().reverse().map((s) => ({ id: s.id, title: s.title, company: s.company, ...videoState(s, now), ...((s.video || {}).state === "terunggah" ? {} : { fyp: fyp.get(s.id) }) })); // yang sudah tayang dinilai penonton

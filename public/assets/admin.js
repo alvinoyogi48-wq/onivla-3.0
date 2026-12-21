@@ -939,6 +939,8 @@
         x.state === "pratinjau" && (x.checks || []).length ? h("ul", { class: "vid-checks" }, ...x.checks.map((c) => h("li", { class: c.ok ? "ok-text" : "warn-text", title: c.note || "" }, `${c.ok ? "✓" : "⚠️"} ${c.name}`, c.note ? h("span", { class: "muted", text: ` · ${c.note}` }) : null))) : null,
         x.state === "pratinjau" ? h("video", { class: "vid-preview", controls: true, playsinline: true, preload: "none", poster: pv(x, "jpg"), src: pv(x, "mp4") }) : null,
         x.state === "pratinjau" ? h("p", { class: "small" }, h("a", { href: pv(x, "mp4"), download: `onivla-${x.id}.mp4`, text: "Unduh MP4" }), " · ", h("a", { href: pv(x, "jpg"), target: "_blank", rel: "noopener", text: "Lihat thumbnail" })) : null,
+        x.state === "terunggah" && x.mp4_until ? h("p", { class: "small" }, h("a", { href: pv(x, "mp4"), download: `onivla-${x.id}.mp4`, text: "Unduh MP4" }),
+          h("span", { class: "muted", text: ` · tersimpan sampai ${new Date(x.mp4_until).toLocaleDateString("id-ID", { day: "numeric", month: "long" })}, lalu dihapus otomatis` })) : null,
         x.description ? h("details", { class: "vid-tiktok vid-meta" }, h("summary", { text: "Deskripsi & thumbnail" }),
           (() => { // thumbnail: salinan OnivLa (pratinjau / unggahan baru); video lama memakai gambar dari YouTube
             const yt = x.youtube_id ? `https://i.ytimg.com/vi/${encodeURIComponent(x.youtube_id)}/hqdefault.jpg` : "";
