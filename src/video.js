@@ -146,7 +146,7 @@ async function dispatch(env, inputs) {
 // ---------- pratinjau: MP4 + thumbnail hasil render disimpan privat di R2 sampai disetujui ----------
 const PREVIEW_MAX = 95 * 1048576;
 const previewKey = (id, kind) => `_system/preview/${id}.${kind === "jpg" ? "jpg" : "mp4"}`;
-const dropPreview = async (env, id) => { if (env.MEDIA && env.MEDIA.delete) for (const k of ["mp4", "jpg"]) await env.MEDIA.delete(previewKey(id, k)).catch(() => {}); };
+const dropPreview = async (env, id, kinds = ["mp4", "jpg"]) => { if (env.MEDIA && env.MEDIA.delete) for (const k of kinds) await env.MEDIA.delete(previewKey(id, k)).catch(() => {}); };
 
 /** PUT (runner, isi mentah) atau GET/HEAD (admin, mendukung Range agar video bisa diputar dan digeser) ?id=&kind=mp4|jpg */
 async function previewFile(request, env, url) {
@@ -261,7 +261,7 @@ export async function finishJob(env, b, { now = Date.now() } = {}) {
       : { ...v, state: "gagal", at: new Date(now).toISOString(), error: cleanText(String(b.error || "gagal tanpa keterangan"), 300) };
   });
   if (!s) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
-  if (ok) { await dropPreview(env, id); // sudah di YouTube: salinan pratinjau tidak diperlukan lagi
+  if (ok) { await dropPreview(env, id, ["mp4"]); // sudah di YouTube: MP4 pratinjau dihapus; thumbnail (kecil) disimpan agar bisa diunduh lagi
     const st = await readVideoSettings(env), up = (await readJson(env, SCRIPTS_KEY, [])).filter((x) => x.video && x.video.state === "terunggah").length;
     st.episodes = Math.max((Number(st.episodes) || 0) + 1, up); await writeJson(env, VIDEO_KEY, st); } // nomor episode seri tetap naik walau daftar naskah dipangkas
   await logActivity(env, "sosmed", ok ? `Video "${s.title}" terunggah ke YouTube (${yt})${b.privacy === "private" ? ", masih privat" : ""}${fb ? (fb.id ? `; Facebook Reels ${fb.state === "DRAFT" ? "sebagai draf" : "terbit"}` : `; Facebook gagal: ${fb.error}`) : ""}.` : `Video "${s.title}" gagal: ${s.video.error}`);
@@ -332,7 +332,13 @@ export async function videoAdmin(request, env, path, url) {
     const items = all.slice().reverse().map((s) => ({ id: s.id, title: s.title, company: s.company, ...videoState(s, now), ...((s.video || {}).state === "terunggah" ? {} : { fyp: fyp.get(s.id) }) })); // yang sudah tayang dinilai penonton
     // video yang menunggu tinjauan: caption TikTok siap salin (TikTok diunggah manual)
     const st2 = await readVideoSettings(env), up = all.filter((x) => x.video && x.video.state === "terunggah").length, site = String(env.SITE_URL || "").replace(/\/+$/, "");
-    for (const it of items) if (it.state === "pratinjau") { const s = all.find((x) => x.id === it.id), m = uploadMeta(s, await companyOf(env, s), site, seriesOf(st2, up)); it.tiktok = m.tiktok; it.comment = m.comment; }
+    // + judul, deskripsi, tag YouTube siap salin (juga untuk 6 video terakhir yang sudah terunggah; nomor episode tidak diketahui lagi)
+    let nUp = 0;
+    for (const it of items) {
+      if (it.state !== "pratinjau" && !(it.state === "terunggah" && nUp++ < 6)) continue;
+      const s = all.find((x) => x.id === it.id), m = uploadMeta(s, await companyOf(env, s), site, it.state === "pratinjau" ? seriesOf(st2, up) : (st2.series === "" ? null : { name: st2.series || DEFAULT_SERIES }));
+      Object.assign(it, { tiktok: m.tiktok, comment: m.comment, yt_title: m.title, description: m.description, tags: m.tags.join(", ") });
+    }
     return json({ ok: true, data: { settings: await readVideoSettings(env), items, coverage: await coverage(env, all, now), trigger: { configured: !!env.GITHUB_TOKEN, repo: String(env.GITHUB_REPO || GITHUB_REPO) } } });
   } catch (e) { return json({ ok: false, error: String(e && e.message || e).slice(0, 300) }, (e && e.status) || 502); }
 }

@@ -263,3 +263,12 @@ html{touch-action:pan-x pan-y} /* tanpa cubit-zoom dan ketuk-dua-kali-zoom; guli
 .fyp-score{display:inline-grid;place-items:center;min-width:2.4em;height:2.4em;border-radius:50%;font-weight:800;color:#111}
 .fyp-score.hi{background:#3ecf7a}.fyp-score.mid{background:#f2c13a}.fyp-score.lo{background:#ef5b4f;color:#fff}
 .fyp-parts{list-style:none;margin:6px 0;padding:0;font-size:.85rem;line-height:1.5}
+
+/* baris menu Kantor (Persetujuan / Naskah / Ide & Riset / Karyawan / Otomatis) */
+.ktabs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px;padding:2px 0 6px;position:sticky;top:0;z-index:5;background:var(--bg,#111)}
+.ktabs::-webkit-scrollbar{display:none}
+.ktabs button{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:2px solid #ffffff22;background:transparent;color:#d0d0d0;font-weight:800;white-space:nowrap;cursor:pointer}
+.ktabs button[aria-selected=true]{background:var(--card);border-color:var(--red);color:#fff}
+.ktabs .kn{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 5px;border-radius:999px;background:var(--red);color:#fff;font-size:.75rem}
+.vid-thumb-box{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:8px 0}
+.vid-thumb{width:150px;max-width:45%;border-radius:10px;border:1px solid var(--line);aspect-ratio:9/16;object-fit:cover;background:#000}

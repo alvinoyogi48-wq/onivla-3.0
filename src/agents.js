@@ -191,7 +191,8 @@ export async function readQueue(env) {
   try { const o = await env.MEDIA.get(QUEUE_KEY); return o ? JSON.parse(await new Response(o.body).text()) : { items: [] }; } catch { return { items: [] }; }
 }
 const writeQueue = (env, q) => env.MEDIA.put(QUEUE_KEY, JSON.stringify(q), { httpMetadata: { contentType: "application/json" } });
-const keyOf = (n) => cleanText(n, 120).toLowerCase().replace(/\s+/g, " ");
+// nama disamakan tanpa PT/Tbk/Persero dan tanda baca: "PT Allo Bank Indonesia Tbk" = "Allo Bank Indonesia" (cegah riset dobel)
+const keyOf = (n) => tokens(cleanText(n, 120)).join(" ") || cleanText(n, 120).toLowerCase().replace(/\s+/g, " ");
 
 export async function queueEdit(env, { name, remove = false }) {
   const n = cleanText(name, 120);
@@ -202,6 +203,8 @@ export async function queueEdit(env, { name, remove = false }) {
   if (remove) { if (i >= 0) q.items.splice(i, 1); }
   else {
     if (await env.DB.prepare("SELECT 1 FROM companies WHERE lower(name)=lower(?) OR id=?").bind(n, slug(n)).first()) throw Object.assign(new Error("Profil perusahaan ini sudah ada"), { status: 409 });
+    const same = ((await env.DB.prepare("SELECT name FROM companies").all()).results || []).find((c) => keyOf(c.name) === keyOf(n));
+    if (same) throw Object.assign(new Error(`Profil perusahaan ini sudah ada (${same.name})`), { status: 409 });
     if (i >= 0 && q.items[i].status === "antre") throw Object.assign(new Error("Sudah ada di antrean"), { status: 409 });
     if (i >= 0) q.items.splice(i, 1);
     if (q.items.filter((x) => x.status === "antre").length >= 30) throw Object.assign(new Error("Antrean penuh (maks. 30)"), { status: 400 });

@@ -7,7 +7,7 @@
 // Status disimpan di R2 (_system/youtube-sync.json; tidak dapat diakses publik), jadi tidak perlu migrasi D1.
 import { json, fail, cleanText, slug } from "./util.js";
 import { draftArticle } from "./article.js";
-import { logActivity } from "./kantor.js";
+import { logActivity, readJson, SCRIPTS_KEY } from "./kantor.js";
 
 const STATE_KEY = "_system/youtube-sync.json";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -154,6 +154,10 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
     if (feed.some((v) => Number.isFinite(v.views))) { state.feed = feed.map((v) => ({ yt: v.id, title: v.title, published: v.published, views: v.views })); state.feedAt = result.at; }
     const seen = new Set(state.seen || []);
     const companies = (await env.DB.prepare("SELECT id, name, category, brands FROM companies").all()).results || [];
+    // video buatan OnivLa sendiri: perusahaannya sudah pasti dari naskah (judul seperti "Gedung di Cibitung..." tidak menyebut nama perusahaan)
+    const ytCo = new Map((await readJson(env, SCRIPTS_KEY, [])).filter((x) => x.video && x.video.youtube_id && x.company_id)
+      .map((x) => [x.video.youtube_id, companies.find((c) => c.id === x.company_id)]).filter(([, c]) => c));
+    const ytOf = (url) => (/(?:shorts\/|v=|youtu\.be\/)([A-Za-z0-9_-]{6,20})/.exec(String(url || "")) || [])[1] || "";
     const publish = String(env.YT_AUTO_PUBLISH ?? "1") !== "0";
 
     for (const v of feed.slice().reverse()) {
@@ -164,7 +168,7 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
       seen.add(v.id);
       const shorts = await isShortsVideo(v);
       v.title = siteTitle(v.title); // "#Shorts" dan tagar lain tidak ikut ke judul di situs
-      const co = matchCompany(v.title, companies);
+      const co = ytCo.get(v.id) || matchCompany(v.title, companies);
       let id = videoSlug(v.title);
       if (RESERVED.has(id)) id += "-video";
       for (let n = 2; await env.DB.prepare("SELECT 1 FROM videos WHERE id=?").bind(id).first(); n++) id = `${videoSlug(v.title)}-${n}`;
@@ -188,9 +192,9 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
     // Video impor yang belum bertaut: coba tautkan lagi (mis. profil perusahaannya baru dibuat).
     const auto = new Set([...(state.importedIds || []), ...result.imported.map((x) => x.id)]);
     for (const id of auto) {
-      const row = await env.DB.prepare("SELECT id, title, company FROM videos WHERE id=?").bind(id).first();
+      const row = await env.DB.prepare("SELECT id, title, company, url FROM videos WHERE id=?").bind(id).first();
       if (!row || row.company) continue;
-      const co = matchCompany(row.title, companies);
+      const co = ytCo.get(ytOf(row.url)) || matchCompany(row.title, companies);
       if (!co) continue;
       await env.DB.prepare("UPDATE videos SET company=?, category=CASE WHEN COALESCE(category,'')='' THEN ? ELSE category END, updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(co.name, cleanText(co.category, 80), id).run();
       result.linked.push({ id, company: co.name });

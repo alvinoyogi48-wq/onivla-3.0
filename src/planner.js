@@ -17,6 +17,9 @@ const WIKI_UA = "OnivLa-Perencana/1.0 (https://onivla-3-0.alvinoyogi99.workers.d
 const MAX_IDEAS = 5;
 const fmt = (n) => Number(n || 0).toLocaleString("id-ID");
 const low = (s) => String(s || "").trim().toLowerCase();
+// Merek yang dipakai orang sehari-hari paling banyak ditonton (data kanal: Gojek, Alfamart, Indofood teratas) → diprioritaskan.
+export const CONSUMER = /makan|minum|\bmi\b|mie|kopi|teh\b|susu|snack|biskuit|rokok|ritel|retail|mart\b|minimarket|supermarket|swalayan|toko|bioskop|cineplex|\bxxi\b|seluler|telekomunikasi|telkom|indosat|\bxl\b|smartfren|ojek|gojek|\bgoto\b|grab|tokopedia|bukalapak|blibli|traveloka|e-?commerce|aplikasi|bank rakyat|\bbri\b|\bbca\b|mandiri|\bbni\b|bank digital|kosmetik|sampo|sabun|farmasi|obat|jamu|sido muncul|kalbe|unilever|indofood|mayora|wings|garudafood|ultrajaya|sari roti|nippon indosari|matahari|ramayana|erajaya|ace hardware|maskapai|garuda indonesia|kereta|motor|honda|yamaha|astra/i;
+export const brandBoost = (...t) => (CONSUMER.test(t.filter(Boolean).join(" ")) ? 2 : 1);
 
 /** Judul artikel Wikipedia bahasa Indonesia dari daftar sumber profil. */
 export function wikiTitle(sourcesJson) {
@@ -73,25 +76,29 @@ export async function ideaCandidates(env, now = Date.now(), info = {}) {
     const surge = trend === "melonjak";
     const reason = surge
       ? `Pembaca Wikipedia-nya melonjak: ${fmt(x.d7)} kali dalam 7 hari, ${x.ratio.toFixed(1).replace(".", ",")}× rata-rata mingguan 4 minggu sebelumnya`
-      : `Termasuk perusahaan BEI paling ramai dibaca di Wikipedia: ${fmt(x.d30)} kali dalam 30 hari`;
+      : `Termasuk perusahaan BEI paling ramai dibaca di Wikipedia: ${fmt(x.d30)} kali dalam 30 hari${brandBoost(x.name, x.co && x.co.description) > 1 ? "; mereknya dipakai sehari-hari (paling banyak ditonton di kanal)" : ""}`;
     return { kind: x.co ? "video" : "profil", trend, company: x.co ? x.co.name : x.name, company_id: x.co ? x.co.id : "", video: null,
       reason: `${reason}. ${x.co ? "Profil sudah terbit, belum ada videonya." : "Belum ada profil di OnivLa."}`,
       signals: { wiki_7d: x.d7, wiki_30d: x.d30, ...(surge ? { ratio: Math.round(x.ratio * 10) / 10 } : {}) },
       material: x.co ? [x.co.description, x.co.story, x.co.key_facts].map((m) => cleanText(m, 1500)).filter(Boolean).join("\n") : "" };
   };
   const surging = pool.filter((x) => x.d7 >= 300 && x.base >= 30 && x.ratio >= 2).sort((a, b) => b.ratio - a.ratio).slice(0, 2);
-  const busy = pool.filter((x) => !surging.includes(x)).sort((a, b) => b.d30 - a.d30).slice(0, MAX_IDEAS - surging.length);
+  const score = (x) => x.d30 * brandBoost(x.name, x.co && x.co.description); // merek sehari-hari dihitung 2× lebih ramai
+  const busy = pool.filter((x) => !surging.includes(x)).sort((a, b) => score(b) - score(a)).slice(0, MAX_IDEAS - surging.length);
   return [...surging.map((x) => pick(x, "melonjak")), ...busy.map((x) => pick(x, "ramai"))];
 }
 
-const DEFAULT_TITLE = { video: (c) => `Kisah ${c}`, artikel: (c) => `Artikel: kisah ${c}`, profil: (c) => `Kisah ${c}` };
+// judul bawaan (tanpa fakta, karena belum ada bahan): pertanyaan pemancing yang bergiliran, bukan "Kisah X" seragam
+const shortName = (c) => String(c || "").replace(/^PT\s+|\s+Tbk\.?$|\s*\(Persero\)/gi, "").trim();
+const ASK_TITLES = [(c) => `Siapa Sebenarnya di Balik ${c}?`, (c) => `${c}: Awalnya Bukan Seperti Sekarang`, (c) => `Rahasia ${c} yang Jarang Orang Tahu`, (c) => `${c}: Dari Mana Semuanya Dimulai?`];
+const DEFAULT_TITLE = { video: (c, i = 0) => ASK_TITLES[i % ASK_TITLES.length](shortName(c)), artikel: (c) => `Artikel: kisah ${shortName(c)}`, profil: (c, i = 0) => ASK_TITLES[i % ASK_TITLES.length](shortName(c)) };
 
 /** Perencana: susun ide konten minggu ini. Ide lama yang dipakai/diabaikan tetap tersimpan. */
 export async function buildIdeas(env, { trigger = "admin", now = Date.now() } = {}) {
   const info = {};
   const cands = (await ideaCandidates(env, now, info)).slice(0, MAX_IDEAS);
   const ideas = cands.map((c, i) => ({ id: `${ymd(now)}-${i + 1}`, kind: c.kind, trend: c.trend, company: c.company, company_id: c.company_id, video: c.video,
-    title: DEFAULT_TITLE[c.kind](c.company), angle: "", reason: c.reason, signals: c.signals, status: "baru" }));
+    title: DEFAULT_TITLE[c.kind](c.company, i), angle: "", reason: c.reason, signals: c.signals, status: "baru" }));
   let by = "aturan";
   const forAi = cands.map((c, i) => ({ c, i })).filter((x) => x.c.kind === "video" && x.c.material);
   if (env.AI && forAi.length) {
@@ -208,6 +215,31 @@ export async function editScript(env, id, b) {
   return doc;
 }
 
+/** Penulis memadatkan naskah lama yang terlalu panjang menjadi 55-65 kata (fakta sama) dan melengkapi teaser.
+ * Lewat editScript: audio lama dilepas bila kata yang diucapkan berubah, angka dicek ulang. */
+export async function shortenScript(env, id) {
+  if (!env.AI || typeof env.AI.run !== "function") throw Object.assign(new Error("Workers AI belum aktif (binding AI di wrangler.toml)"), { status: 503 });
+  const doc = (await readJson(env, SCRIPTS_KEY, [])).find((x) => x.id === cleanText(id, 40));
+  if (!doc) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
+  const c = doc.company_id ? await env.DB.prepare("SELECT * FROM companies WHERE id=?").bind(doc.company_id).first() : null;
+  const old = { title: doc.title, teaser: doc.teaser || "", hook: doc.hook, points: doc.points, closing: doc.closing, onscreen: doc.onscreen || [], caption: doc.caption || "" };
+  const count = (x) => [x.hook, ...(x.points || []), x.closing].join(" ").split(/\s+/).filter(Boolean).length;
+  let best = null;
+  for (let tries = 0; tries < 2; tries++) {
+    const j = await askJson(env, SCRIPT_SYSTEM, `PADATKAN naskah berikut menjadi 55-65 kata total (hook maks. 12 kata, 3 poin singkat, penutup menyambung ke hook dan diakhiri pertanyaan pilihan). Pertahankan fakta yang sama; JANGAN menambah fakta di luar SUMBER. Lengkapi teaser 2-5 kata. Judul diawali nama merek.\nNaskah lama: ${JSON.stringify(old)}${c ? `\n\nSUMBER:\n${materialOf(c)}` : ""}`, { max: 1200, temperature: 0.4, schema: SCHEMA_SCRIPT });
+    const x = { title: cleanText(String(j.title || ""), 90) || doc.title, hook: cleanText(String(j.hook || ""), 300), points: (Array.isArray(j.points) ? j.points : []).map((p) => cleanText(String(p), 500)).filter(Boolean).slice(0, 4),
+      closing: cleanText(String(j.closing || ""), 300), onscreen: (Array.isArray(j.onscreen) ? j.onscreen : old.onscreen).map((t) => cleanText(String(t), 60)).filter(Boolean).slice(0, 5), caption: cleanText(String(j.caption || ""), 300) || old.caption, teaser: teaserOf(j.teaser) || old.teaser };
+    if (!x.hook || x.points.length < 2) continue;
+    if (!best || Math.abs(count(x) - 60) < Math.abs(count(best) - 60)) best = x;
+    if (count(best) >= MIN_SCRIPT_WORDS && count(best) <= MAX_SCRIPT_WORDS) break;
+  }
+  if (!best) throw Object.assign(new Error("AI belum berhasil memadatkan naskah; coba lagi."), { status: 502 });
+  if (ENGLISH.test(best.title)) best.title = doc.title;
+  const out = await editScript(env, doc.id, best);
+  await logActivity(env, "penulis", `Naskah "${out.title}" dipadatkan: ${count(old)} → ${out.words} kata.`).catch(() => {});
+  return out;
+}
+
 /** Penulis: naskah Shorts/TikTok ±30 detik dari profil perusahaan bersumber. */
 export async function writeScript(env, { company, angle = "", idea = "" }) {
   if (!env.AI || typeof env.AI.run !== "function") throw Object.assign(new Error("Workers AI belum aktif (binding AI di wrangler.toml)"), { status: 503 });
@@ -222,12 +254,14 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
   const recent = (await readJson(env, SCRIPTS_KEY, [])).slice(-5).map((x) => x.hook).filter(Boolean);
   const ask = `${ang ? `Sudut cerita yang diminta: ${ang}\n\n` : ""}${recent.length ? `Pembuka video sebelumnya (JANGAN mirip pola kalimatnya):\n${recent.map((h) => `- ${h}`).join("\n")}\n\n` : ""}SUMBER:\n${material}`;
   let s = shape(await askJson(env, SCRIPT_SYSTEM, ask, { max: 1400, temperature: 0.5, schema: SCHEMA_SCRIPT }));
-  const bad = (x) => (count(x) < MIN_SCRIPT_WORDS ? 10 : 0) + (ENGLISH.test(x.title) ? 5 : 0) + scriptIssues(x).length;
+  // terlalu panjang (> MAX) juga ditulis ulang: video > 32 detik jarang ditonton sampai habis
+  const bad = (x) => (count(x) < MIN_SCRIPT_WORDS ? 10 : 0) + (count(x) > MAX_SCRIPT_WORDS ? 3 : 0) + (ENGLISH.test(x.title) ? 5 : 0) + scriptIssues(x).length;
+  const off = (x) => Math.abs(count(x) - 60); // makin dekat 60 kata makin baik
   for (let tries = 0; tries < 2 && bad(s) > 0; tries++) {
-    // terlalu pendek / judul berbahasa Inggris / hook definisi, kalimat pengisi → minta ditulis ulang
-    const why = [count(s) < MIN_SCRIPT_WORDS ? `hanya ${count(s)} kata` : "", ENGLISH.test(s.title) ? "judulnya memakai bahasa Inggris" : "", ...scriptIssues(s)].filter(Boolean).join("; ");
+    // terlalu pendek / terlalu panjang / judul berbahasa Inggris / hook definisi, kalimat pengisi → minta ditulis ulang
+    const why = [count(s) < MIN_SCRIPT_WORDS ? `hanya ${count(s)} kata` : "", count(s) > MAX_SCRIPT_WORDS ? `terlalu panjang (${count(s)} kata)` : "", ENGLISH.test(s.title) ? "judulnya memakai bahasa Inggris" : "", ...scriptIssues(s)].filter(Boolean).join("; ");
     const again = shape(await askJson(env, SCRIPT_SYSTEM, `${ask}\n\nNASKAH SEBELUMNYA DITOLAK: ${why}. Tulis ulang lengkap 55-65 kata: 3 poin, tiap poin 1-2 kalimat utuh (12-20 kata) yang enak dibacakan, judul berbahasa Indonesia. Tetap hanya memakai fakta di SUMBER.\nNaskah sebelumnya: ${JSON.stringify(s)}`, { max: 1400, temperature: 0.6, schema: SCHEMA_SCRIPT }));
-    if (again.hook && again.points.length >= 2 && (bad(again) < bad(s) || (bad(again) === bad(s) && count(again) > count(s)))) s = again;
+    if (again.hook && again.points.length >= 2 && (bad(again) < bad(s) || (bad(again) === bad(s) && off(again) < off(s)))) s = again;
   }
   if (!s.hook || s.points.length < 2) throw Object.assign(new Error("Naskah dari AI tidak lengkap; coba lagi."), { status: 502 });
   if (ENGLISH.test(s.title)) s.title = `Kisah ${c.name}`;
@@ -401,12 +435,12 @@ export async function autoScripts(env, { max, now = Date.now(), force = false } 
     if (it.status === "baru" && it.kind === "video" && it.company_id && !done.has(it.company_id)) { picks.push({ company: it.company_id, name: it.company, angle: it.angle || "", idea: it.id, why: `ide ${it.trend || "minggu ini"}` }); done.add(it.company_id); }
   }
   if (picks.length < limit) {
-    const cos = (await env.DB.prepare("SELECT id, name, sources FROM companies WHERE status='published'").all()).results || [];
+    const cos = (await env.DB.prepare("SELECT id, name, sources, category, description FROM companies WHERE status='published'").all()).results || [];
     const vids = (await env.DB.prepare("SELECT title, company, published_at FROM videos").all()).results || [];
     const snap = (await readJson(env, SNAP_KEY, { items: {} })).items || {};
     const reads = (c) => { const t = wikiTitle(c.sources).replace(/_/g, " "); const v = snap[t] || Object.entries(snap).find(([k]) => { const kt = tokens(k.replace(/\s*\([^)]*\)\s*$/, "")); const ct = tokens(c.name); return kt.length && kt.every((w) => ct.includes(w)); })?.[1]; return v ? v.d30 : 0; };
     const free = cos.filter((c) => !done.has(c.id) && !vids.some((v) => low(v.company) === low(c.name) || (tokens(c.name).length && tokens(c.name).every((w) => tokens(v.title).includes(w)))))
-      .map((c) => ({ c, r: reads(c) })).sort((a, b) => b.r - a.r);
+      .map((c) => ({ c, r: reads(c), b: brandBoost(c.name, c.category, c.description) })).sort((a, b) => b.r * b.b - a.r * a.b || b.b - a.b); // merek sehari-hari didahulukan
     for (const { c, r } of free) {
       if (picks.length >= limit) break;
       picks.push({ company: c.id, name: c.name, angle: "", idea: "", why: r ? `profil tanpa video, dibaca ${fmt(r)} kali di Wikipedia dalam 30 hari` : "profil tanpa video" });
@@ -452,6 +486,7 @@ export async function plannerAdmin(request, env, path) {
   try {
     if (path.endsWith("/ideas")) return json({ ok: true, data: await buildIdeas(env, { trigger: "admin" }) });
     if (path.endsWith("/idea")) return json({ ok: true, data: await ideaAction(env, { id: String(b.id || ""), action: String(b.action || "") }) });
+    if (path.endsWith("/script") && b.id && b.action === "padatkan") return json({ ok: true, data: await shortenScript(env, b.id) });
     if (path.endsWith("/script") && b.id) return json({ ok: true, data: await editScript(env, b.id, b) });
     if (path.endsWith("/script")) return json({ ok: true, data: await writeScript(env, { company: b.company, angle: b.angle, idea: b.idea }) }, 201);
     if (path.endsWith("/auto-scripts")) return json({ ok: true, data: await autoScripts(env, { force: true }) });

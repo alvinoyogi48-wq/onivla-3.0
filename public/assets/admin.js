@@ -157,15 +157,15 @@
     let d;
     try { d = (await api("/api/admin/kantor")).data; } catch (e) { box.replaceChildren(title, h("p", { class: "err", text: e.message })); return; }
     const rows = [];
-    const row = (n, text, label, view) => rows.push(h("div", { class: "todo-row" }, h("b", { class: "todo-n", text: String(n) }), h("span", { text }), h("button", { class: "btn ghost sm", type: "button", text: label, onclick: () => goView(view) })));
-    if (d.inbox.length) row(d.inbox.length, "draft menunggu persetujuan", "Periksa", "agents");
+    const row = (n, text, label, view, ktab) => rows.push(h("div", { class: "todo-row" }, h("b", { class: "todo-n", text: String(n) }), h("span", { text }), h("button", { class: "btn ghost sm", type: "button", text: label, onclick: () => { if (ktab) localStorage.setItem("onivla-ktab", ktab); goView(view); } })));
+    if (d.inbox.length) row(d.inbox.length, "draft menunggu persetujuan", "Periksa", "agents", "setuju");
     const ideas = ((d.ideas && d.ideas.ideas) || []).filter((x) => x.status === "baru").length;
-    if (ideas) row(ideas, "ide konten baru", "Lihat", "agents");
+    if (ideas) row(ideas, "ide konten baru", "Lihat", "agents", "ide");
     const archived = new Set(state.data.companies.filter((c) => c.status === "archived").map((c) => c.id));
-    const scripts = d.scripts.filter((x) => x.words >= 100 && !archived.has(x.company_id)).length;
-    if (scripts) row(scripts, "naskah siap direkam", "Buka", "agents");
+    const scripts = d.scripts.filter((x) => x.words >= 48 && !x.audio && !(x.video && x.video.state) && !archived.has(x.company_id)).length;
+    if (scripts) row(scripts, "naskah siap direkam", "Buka", "agents", "naskah");
     const failed = (d.queue || []).filter((x) => x.status === "gagal").length;
-    if (failed) row(failed, "riset Pragos gagal", "Lihat", "agents");
+    if (failed) row(failed, "riset Pragos gagal", "Lihat", "agents", "ide");
     box.replaceChildren(title, rows.length ? h("div", { class: "todo-list" }, ...rows) : h("p", { class: "ok-text small", text: "✓ Semua beres. Karyawan AI bekerja otomatis sesuai jadwal." }));
   }
 
@@ -494,6 +494,7 @@
   const ago = (iso) => { const t = Date.parse(String(iso).replace(" ", "T") + (String(iso).includes("Z") || String(iso).includes("+") ? "" : "Z")); if (!t) return ""; const m = Math.round((Date.now() - t) / 60000);
     return m < 1 ? "baru saja" : m < 60 ? `${m} menit lalu` : m < 1440 ? `${Math.round(m / 60)} jam lalu` : `${Math.round(m / 1440)} hari lalu`; };
 
+  let jumpK = (id) => { const el = $(id); if (el) el.scrollIntoView({ behavior: "smooth" }); }; // diganti renderKantor: pindah baris lalu gulir
   async function renderKantor() {
     const head = h("div", { class: "head" }, h("div", {}, h("p", { class: "eyebrow", text: "Karyawan AI" }), h("h2", { text: "Kantor AI" })));
     const roomBox = h("div", { class: "panel kantor-room" }, h("p", { class: "muted small", text: "Memuat ruang kantor…" }));
@@ -510,13 +511,26 @@
     const vidNote = h("div", { class: "panel vid-note" }, h("p", { class: "small", text: "▶ Video otomatis (pratinjau, setujui & unggah, pengaturan) sekarang ada di tab Video." }),
       h("button", { class: "btn ghost sm", type: "button", text: "Buka tab Video", onclick: () => goView("videos") }));
     const fbBox = h("details", { class: "fold fb-fold" }, h("summary", { text: "Kartu berita Facebook" }));
-    view().replaceChildren(head, vidNote, inBox, growBox, fbBox, ideaBox, scriptBox, qBox, roomFold, tools);
+    // baris menu Kantor: satu kelompok tampil sekaligus agar tidak perlu menggulir jauh (pilihan terakhir diingat)
+    const KTABS = [["setuju", "✅ Persetujuan", [vidNote, inBox]], ["naskah", "🎬 Naskah", [scriptBox]], ["ide", "💡 Ide & Riset", [ideaBox, qBox]],
+      ["tim", "👥 Karyawan", [roomFold, tools]], ["otomatis", "⚙️ Otomatis", [growBox, fbBox]]];
+    const kbar = h("div", { class: "ktabs", role: "tablist", "aria-label": "Bagian Kantor" });
+    const showK = (key) => { if (!KTABS.some((t) => t[0] === key)) key = "setuju"; localStorage.setItem("onivla-ktab", key);
+      for (const [k, , els] of KTABS) els.forEach((el) => { el.hidden = k !== key; });
+      kbar.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.k === key))); };
+    kbar.append(...KTABS.map(([k, label]) => h("button", { type: "button", role: "tab", "data-k": k, text: label, onclick: () => { showK(k); kbar.scrollIntoView({ block: "nearest" }); } })));
+    jumpK = (id) => { const el = $(id); const t = KTABS.find(([, , els]) => els.some((x) => x === el || x.contains(el))); if (t) showK(t[0]); if (el) el.scrollIntoView({ behavior: "smooth" }); };
+    view().replaceChildren(head, kbar, vidNote, inBox, growBox, fbBox, ideaBox, scriptBox, qBox, roomFold, tools);
+    showK(localStorage.getItem("onivla-ktab") || "setuju");
     api("/api/admin/kantor/video").then((r) => { const n = (r.data.items || []).filter((x) => x.state === "pratinjau").length; if (!n) return;
       vidNote.classList.add("hot"); vidNote.querySelector("p").textContent = `▶ ${n} video menunggu tinjauan Anda. Tonton lalu setujui atau tolak di tab Video.`;
       vidNote.querySelector("button").className = "btn sm"; }).catch(() => {});
     kartuView(fbBox);
     let d;
     try { d = (await api("/api/admin/kantor")).data; } catch (e) { inBox.replaceChildren(h("h3", { text: "Kotak Persetujuan" }), h("p", { class: "err", text: e.message })); return; }
+    // angka kecil di baris menu: yang menunggu Anda
+    const kn = (k, n) => { const b = kbar.querySelector(`[data-k="${k}"]`); if (b && n) b.append(h("span", { class: "kn", text: String(n) })); };
+    kn("setuju", d.inbox.length); kn("ide", ((d.ideas && d.ideas.ideas) || []).filter((x) => x.status === "baru").length + (d.queue || []).filter((x) => x.status === "gagal").length);
 
     // Peringatan jatah ElevenLabs (hampir/habis bulan ini)
     const al = d.tts && d.tts.alert;
@@ -599,7 +613,7 @@
 
   // Ruang kantor (SVG isometrik) ada di /assets/office.js — dipakai bersama halaman publik /kantor.
   const officeSvg = (d, sel, pick) => window.OnivLaOffice.svg({ desks: d.desks, bubbles: d.bubbles, fresh: ((d.ideas && d.ideas.ideas) || []).filter((x) => x.status === "baru").length, pending: d.inbox.length },
-    { sel, pick, onBoard: () => $("kantor-ideas").scrollIntoView({ behavior: "smooth" }), onBoss: () => $("kantor-inbox").scrollIntoView({ behavior: "smooth" }) });
+    { sel, pick, onBoard: () => jumpK("kantor-ideas"), onBoss: () => jumpK("kantor-inbox") });
 
   const DESK_ACTIONS = {
     perencana: (d) => [["Susun ide sekarang", "/api/admin/kantor/ideas", "Ide konten disusun."], ["Susun laporan", "/api/admin/kantor/report", "Laporan disusun."]],
@@ -617,7 +631,7 @@
       const acts = DESK_ACTIONS[desk.key](desk).map(([label, path, ok]) => h("button", { class: "btn sm", type: "button", text: label, onclick: async (e) => {
         busy(e.target, true);
         try { await api(path, "POST", {}); await loadAll(); toast(ok); renderKantor(); } catch (er) { toast(er.message); busy(e.target, false, label); } } }));
-      const jump = DESK_JUMP[desk.key] ? h("button", { class: "btn ghost sm", type: "button", text: DESK_JUMP[desk.key][0], onclick: () => $(DESK_JUMP[desk.key][1]).scrollIntoView({ behavior: "smooth" }) }) : null;
+      const jump = DESK_JUMP[desk.key] ? h("button", { class: "btn ghost sm", type: "button", text: DESK_JUMP[desk.key][0], onclick: () => jumpK(DESK_JUMP[desk.key][1]) }) : null;
       detail.replaceChildren(...[
         h("div", { class: "desk-head" }, h("span", { class: `dot d-${desk.key}` }), h("b", { text: `${desk.name} · ${desk.role}` }),
           h("span", { class: "badge " + (desk.status === "kerja" ? "published" : "archived"), text: desk.label })),
@@ -681,8 +695,11 @@
   function scriptCard(x) {
     return h("div", { class: "script-card" }, ...[
       h("div", { class: "agent-block-head" }, h("b", { text: x.title }), copyBtn(() => scriptText(x))),
-      h("p", { class: "muted small", text: `${x.company} · ${x.words} kata (±${Math.round(x.words / 2.5)} detik) · ${ago(x.at)}` }),
-      x.words < 48 ? h("p", { class: "small warn-text", text: `⚠ Terlalu pendek (${x.words} kata, target 55–65). Tulis ulang sebelum dipakai.` }) : x.words > 75 ? h("p", { class: "small warn-text", text: `⚠ Terlalu panjang (${x.words} kata, ±${Math.round(x.words / 2.3)} detik). Target 55–65 kata (25–30 detik) agar ditonton sampai habis.` }) : null,
+      h("p", { class: "muted small", text: `${x.company} · ${x.words} kata (±${Math.round(x.words / 2.3)} detik) · ${ago(x.at)}` }),
+      x.words < 48 ? h("p", { class: "small warn-text", text: `⚠ Terlalu pendek (${x.words} kata, target 55–65). Tulis ulang sebelum dipakai.` }) : x.words > 75 ? h("div", { class: "toolbar" }, h("p", { class: "small warn-text", text: `⚠ Terlalu panjang (${x.words} kata, ±${Math.round(x.words / 2.3)} detik). Target 55–65 kata (25–30 detik) agar ditonton sampai habis.` }),
+        !(x.video && x.video.state === "terunggah") ? h("button", { class: "btn sm", type: "button", text: "Padatkan jadi ±60 kata", onclick: async (e) => {
+          if (x.audio && !confirm("Narasi berubah, jadi audio lama dilepas dan perlu direkam ulang. Lanjut?")) return;
+          busy(e.target, true); try { const r = (await api("/api/admin/kantor/script", "POST", { id: x.id, action: "padatkan" })).data; toast(`Dipadatkan: ${r.words} kata.`); renderKantor(); } catch (er) { toast(er.message); busy(e.target, false, "Padatkan jadi ±60 kata"); } } }) : null) : null,
       fypView(x.fyp),
       x.unverified.length ? h("p", { class: "small warn-text", text: `Periksa angka ini (tidak ada di profil): ${x.unverified.join(", ")}` }) : null,
       teaserBox(x),
@@ -768,9 +785,9 @@
       catch (er) { toast(er.message); busy(e.target, false, "Tulis 2 naskah otomatis sekarang"); } } });
     const lastAuto = st.last_scripts ? h("p", { class: "muted small", text: `Terakhir ${ago(st.last_scripts.at)}: ${st.last_scripts.items.length ? st.last_scripts.items.map((x) => x.error ? `${x.company} gagal` : `${x.company} (${x.why})`).join("; ") : "tidak ada yang perlu ditulis"}.` }) : null;
     const archived = new Set(state.data.companies.filter((c) => c.status === "archived").map((c) => c.id));
-    const usable = d.scripts.filter((x) => x.words >= 100 && !archived.has(x.company_id)), short = d.scripts.filter((x) => x.words < 100 || archived.has(x.company_id));
+    const usable = d.scripts.filter((x) => x.words >= 48 && !archived.has(x.company_id)), short = d.scripts.filter((x) => x.words < 48 || archived.has(x.company_id)); // target 55-65 kata
     const item = (x) => h("details", { class: "script-item" },
-      h("summary", {}, h("b", { text: x.title }), h("span", { class: "muted small", text: ` · ${x.company.replace(/^PT\s+|\s+Tbk\.?$/g, "")} · ±${Math.round(x.words / 2.5)} dtk${x.audio ? " · 🔊" : ""}` })),
+      h("summary", {}, h("b", { text: x.title }), h("span", { class: "muted small", text: ` · ${x.company.replace(/^PT\s+|\s+Tbk\.?$/g, "")} · ±${Math.round(x.words / 2.3)} dtk${x.audio ? " · 🔊" : ""}` })),
       scriptCard(x));
     box.replaceChildren(...[h("h3", { text: "Naskah Shorts / TikTok" }),
       h("p", { class: "small " + (autoOn ? "ok-text" : "muted"), text: autoOn ? `✓ Otomatis tiap hari 08.17 WIB: Bagong menulis ${Number(st.scripts_daily) || 1} naskah + audio dari profil terbit tanpa video. Setelah 24 jam masa tinjau, naskah jadi video otomatis.` : "Naskah otomatis mati." }),
@@ -910,7 +927,17 @@
         x.state === "pratinjau" && (x.checks || []).length ? h("ul", { class: "vid-checks" }, ...x.checks.map((c) => h("li", { class: c.ok ? "ok-text" : "warn-text", title: c.note || "" }, `${c.ok ? "✓" : "⚠️"} ${c.name}`, c.note ? h("span", { class: "muted", text: ` · ${c.note}` }) : null))) : null,
         x.state === "pratinjau" ? h("video", { class: "vid-preview", controls: true, playsinline: true, preload: "none", poster: pv(x, "jpg"), src: pv(x, "mp4") }) : null,
         x.state === "pratinjau" ? h("p", { class: "small" }, h("a", { href: pv(x, "mp4"), download: `onivla-${x.id}.mp4`, text: "Unduh MP4" }), " · ", h("a", { href: pv(x, "jpg"), target: "_blank", rel: "noopener", text: "Lihat thumbnail" })) : null,
-        x.state === "pratinjau" && x.tiktok ? h("details", { class: "vid-tiktok" }, h("summary", { text: "Caption TikTok & komentar sematan" }),
+        x.description ? h("details", { class: "vid-tiktok vid-meta" }, h("summary", { text: "Deskripsi & thumbnail" }),
+          (() => { // thumbnail: salinan OnivLa (pratinjau / unggahan baru); video lama memakai gambar dari YouTube
+            const yt = x.youtube_id ? `https://i.ytimg.com/vi/${encodeURIComponent(x.youtube_id)}/hqdefault.jpg` : "";
+            const img = h("img", { class: "vid-thumb", src: pv(x, "jpg"), alt: `Thumbnail ${x.title}`, loading: "lazy" });
+            const dl = h("a", { class: "btn ghost sm", href: pv(x, "jpg"), download: `thumbnail-${x.id}.jpg`, text: "Unduh thumbnail" });
+            img.onerror = () => { if (yt && img.src !== yt) { img.src = yt; dl.href = yt; dl.removeAttribute("download"); dl.target = "_blank"; dl.textContent = "Buka thumbnail YouTube"; } else img.remove(); };
+            return h("div", { class: "vid-thumb-box" }, img, dl); })(),
+          h("p", { class: "muted small", text: "Judul YouTube" }), h("pre", { class: "small", text: x.yt_title }), copyBtn(() => x.yt_title),
+          h("p", { class: "muted small", text: "Deskripsi" }), h("pre", { class: "small", text: x.description }), copyBtn(() => x.description),
+          x.tags ? [h("p", { class: "muted small", text: "Tag (kolom Tag di YouTube Studio)" }), h("pre", { class: "small", text: x.tags }), copyBtn(() => x.tags)] : null) : null,
+        (x.state === "pratinjau" || x.state === "terunggah") && x.tiktok ? h("details", { class: "vid-tiktok" }, h("summary", { text: "Caption TikTok & komentar sematan" }),
           h("pre", { class: "small", text: x.tiktok }), copyBtn(() => x.tiktok),
           x.comment ? [h("p", { class: "muted small", text: "Tulis ini sebagai komentar pertama lalu sematkan (pin):" }), h("pre", { class: "small", text: x.comment }), copyBtn(() => x.comment)] : null,
           h("p", { class: "muted small", text: "Saat unggah di TikTok: tambahkan musik yang sedang tren dengan volume 5-10% agar narasi tetap jelas." })) : null),
