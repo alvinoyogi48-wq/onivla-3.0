@@ -140,14 +140,18 @@ async function finish(job) {
   // hasil pemeriksaan otomatis ikut dikirim ke pratinjau admin (✓ / ⚠️), supaya bug yang terdeteksi mesin langsung terlihat
   const nb = (qa.match(/black_start/g) || []).length, nf = (qa.match(/freeze_start/g) || []).length;
   const checks = [{ name: 'Frame hitam', ok: !nb, note: nb ? `${nb} bagian hitam` : 'tidak ada' }, { name: 'Gambar macet', ok: !nf, note: nf ? `${nf} bagian diam ≥0,4 dtk` : 'tidak ada' }];
-  // pemeriksaan gerak (alat ukur dari skill ricksclips-style-shorts, MIT): hanya laporan di log, tidak membatalkan unggahan
-  for (const cek of ['still_frame.py', 'smooth_camera.py']) {
-    const r = spawnSync('python3', [path.join(TOOLS, 'cek', cek), mp4], { encoding: 'utf8' });
+  // pemeriksaan gerak untuk gaya OnivLa yang tenang (tools/cek/tenang.py): tampil di pratinjau admin, tidak membatalkan unggahan.
+  // Patokan Shorts cepat (still_frame.py / smooth_camera.py, ricksclips-style-shorts, MIT) tetap dicatat di log sebagai info.
+  for (const [mode, name] of [['gerak', 'Gerak gambar'], ['kamera', 'Kamera halus']]) {
+    const r = spawnSync('python3', [path.join(TOOLS, 'cek', 'tenang.py'), mode, mp4], { encoding: 'utf8' });
     const out = String(r.stdout || r.stderr || '').trim().split('\n'), last = out[out.length - 1] || '';
-    log(`cek ${cek}: ${r.status === 0 ? 'LOLOS' : 'PERLU PERBAIKAN'} | ${out.length > 1 ? out[out.length - 2].slice(0, 220) + ' | ' : ''}${last.slice(0, 220)}`);
-    const all = out.join('\n'), sh2 = /shakes: (\d+)/.exec(all), zm = /sudden zooms: (\d+)/.exec(all);
-    checks.push(cek === 'still_frame.py' ? { name: 'Gerak gambar', ok: r.status === 0, note: r.status === 0 ? 'cukup bergerak' : 'ada bagian yang kurang bergerak' }
-      : { name: 'Kamera halus', ok: r.status === 0, note: sh2 ? `${sh2[1]} goyangan, ${zm ? zm[1] : 0} zoom mendadak` : last.slice(0, 120) });
+    log(`cek ${name}: ${out.slice(-2).join(' | ').slice(0, 400)}`);
+    checks.push({ name, ok: r.status === 0, note: r.status === 0 ? (mode === 'gerak' ? 'cukup bergerak' : 'halus, tanpa goyangan') : last.replace(/^PERLU PERBAIKAN:\s*/, '').slice(0, 140) });
+  }
+  for (const cek of ['still_frame.py', 'smooth_camera.py']) { // info saja (patokan gaya cepat)
+    const r = spawnSync('python3', [path.join(TOOLS, 'cek', cek), mp4], { encoding: 'utf8' });
+    const out = String(r.stdout || r.stderr || '').trim().split('\n');
+    log(`info ${cek} (patokan Shorts cepat): ${out[out.length - 1].slice(0, 220)}`);
   }
   // thumbnail: akhir adegan pembuka (papan nama + Alvino) + judul besar dari judul naskah (tools/thumb.py)
   const h = segs[0], tf = Math.round(h.a + 0.95 * (h.b - h.a)), thumb = path.join(WORK, 'thumbnail.jpg');

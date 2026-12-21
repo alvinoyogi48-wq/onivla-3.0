@@ -121,3 +121,14 @@ Teks lisensinya ada di `video/LICENSES/`.
   admin → Video → Pengaturan → Format seri (kosongkan untuk mematikan).
 - **Judul diawali merek**, tagar topik (nama, kode saham, kategori, merek).
 - **Caption TikTok siap salin** + komentar untuk disematkan di panel "Menunggu tinjauan".
+
+## Cek gerak gaya tenang (4.0.41)
+
+Pratinjau admin memakai `video/tools/cek/tenang.py` (patokan gaya OnivLa yang tenang):
+- **Kamera halus**: tanpa goyangan bolak-balik, tanpa zoom mendadak (> 0,9 %/frame), kamera tidak diam total > 20 frame,
+  dan tiap adegan satu gerakan utuh (puncak kedua dihitung bila lembahnya turun ≥ 15 %, kecepatan dihaluskan 0,5 detik).
+- **Gerak gambar**: tidak ada 2 detik berturut-turut dengan gambar hampir mati (< 1,6), 3 detik pertama rata-rata ≥ 2,0.
+
+Patokan Shorts cepat (`still_frame.py`, `smooth_camera.py`) tetap dijalankan dan dicatat di log GitHub sebagai info.
+Kamera: satu gerakan utuh per adegan mengikuti jarak lintasan, tanpa sentakan zoom di kata kunci, tanpa goyang tangan,
+plus ayunan melingkar halus mengelilingi subjek.

@@ -103,8 +103,8 @@ const camKeys = (S) => {
     case 'peringkat': { const tx = ZH + RANKB.x - 0.8, tz = RANKB.z + 2;
       return [K(S, 0, [ZH + 10, 6.5, 16], [tx, 5.2, tz], 46), K(S, 0.3, [ZH + 11.93, 4.8, 11.7], [tx, 5.6, tz], 42, 'smooth'), K(S, 1, [ZH + 12.22, 4.6, 10.75], [tx, 5.6, tz], 41, 'smooth')]; }
     case 'usaha': { const X = ZX[S.zone]; return S.v % 2 === 1 // layar usaha berturut-turut: sudut kamera bergantian supaya tidak monoton
-      ? [K(S, 0, [X + 4.2, 4.9, 12.5], [X, SCREEN.y, SCREEN.z], 38), K(S, 0.3, [X + 0.8, 4.7, 14.6], [X, SCREEN.y, SCREEN.z], 40, 'smooth'), K(S, 1, [X + 0.4, 4.8, 15.4], [X, SCREEN.y, SCREEN.z], 41)]
-      : [K(S, 0, [X - 2.5, 3.2, 22], [X, 5.2, -3], 46), K(S, 0.25, [X - 0.4, 4.6, 15.5], [X, SCREEN.y, SCREEN.z], 41, 'smooth'), K(S, 1, [X - 0.3, 4.7, 15], [X, SCREEN.y, SCREEN.z], 41)]; }
+      ? [K(S, 0, [X + 4.2, 4.9, 12.5], [X, SCREEN.y, SCREEN.z], 38), K(S, 0.3, [X + 0.8, 4.7, 14.6], [X, SCREEN.y, SCREEN.z], 40, 'smooth'), K(S, 1, [X + 0.4, 4.4, 16.8], [X, 4.4, SCREEN.z], 42)]
+      : [K(S, 0, [X - 2.5, 3.2, 22], [X, 5.2, -3], 46), K(S, 0.25, [X - 0.4, 4.6, 18.6], [X, SCREEN.y, SCREEN.z], 41, 'smooth'), K(S, 1, [X - 0.3, 4.4, 17], [X, 4.4, SCREEN.z], 42)]; }
     case 'produk': return [K(S, 0, [ZB + 0.6, 2.0, 11], [ZB, 1.9, 0], 44), K(S, 0.25, [ZB + 0.2, 2.0, 7.5], [ZB, 2.0, -1.6], 40),
       K(S, 0.33, [ZB - 2.2, 2.0, 2.2], [ZB - 2.2, 1.95, -1.6], 38, 'smooth', { path: [[ZB - 1.4, 2.5, 4.8]] }), K(S, 0.43, [ZB - 2.0, 2.0, 2.15], [ZB - 2.0, 1.95, -1.6], 37.5),
       K(S, 0.5, [ZB, 2.0, 2.2], [ZB, 1.95, -1.6], 38, 'easeOut'), K(S, 0.6, [ZB + 0.15, 2.0, 2.15], [ZB + 0.15, 1.95, -1.6], 37.5),
@@ -127,8 +127,8 @@ const camKeys = (S) => {
     case 'ekspor': return [K(S, 0, [ZC + 7, 3.6, 1], [ZC + 1, 4.0, -30], 46), K(S, 0.55, [ZC + 9, 13, -1], [ZC + 1, 4, -36], 46, 'smooth'), K(S, 1, [ZC + 5, 15, -2], [ZC, 13, -42], 44, 'smooth')];
     case 'bursa': return [K(S, 0, [ZD + 3, 2.4, 24], [ZD, 5, -4], 46), K(S, 0.6, [ZD + 1.2, 3.6, 15], [ZD, SCREEN.y, SCREEN.z], 42, 'smooth'), K(S, 1, [ZD + 0.6, 4.4, 11.5], [ZD, SCREEN.y, SCREEN.z], 40)];
     case 'info': { const X = ZX[S.zone]; return n % 2 === 0
-      ? [K(S, 0, [X - 2.5, 3.2, 20], [X, 5.2, -3], 46), K(S, 1, [X - 0.6, 4.4, 12.5], [X, SCREEN.y, SCREEN.z], 41, 'smooth')]
-      : [K(S, 0, [X + 0.8, 4.6, 11.8], [X, SCREEN.y, SCREEN.z], 41), K(S, 1, [X + 3, 5.5, 21], [X, 7.0, -4], 48, 'easeOut', { roll: 1.5 })]; }
+      ? [K(S, 0, [X - 2.5, 3.2, 21], [X, 5.2, -3], 46), K(S, 1, [X - 0.6, 4.0, 15.6], [X, 4.3, SCREEN.z], 42, 'smooth')] // akhir cukup lebar: layar + warga
+      : [K(S, 0, [X + 0.8, 4.2, 15], [X, 4.8, SCREEN.z], 42), K(S, 1, [X + 3, 5.5, 21], [X, 7.0, -4], 48, 'easeOut', { roll: 1.5 })]; }
     // penutup: satu gerakan mundur utuh dari wajah warga ke papan nama (tanpa maju dulu lalu berbalik = dua gerakan)
     case 'penutup': if (S.zone === 'K') return [K(S, 0, [ZK + 0.4, ROOF + 2.2, 13.2], [ZK + 0.2, ROOF + 2.0, 5.2], 40), K(S, 1, [ZK + 3.2, ROOF + 6.0, 24], [ZK, ROOF + 5.4, -3], 46, 'smooth', { roll: 1 })];
       if (!MAKAN) return [K(S, 0, [ZA + 0.4, 2.2, 13.2], [ZA + 0.2, 2.0, 5.2], 40), K(S, 1, [ZA + 2.6, 6.5, 26], [ZA, 4.6, -3], 46, 'smooth', { roll: 1 })];
