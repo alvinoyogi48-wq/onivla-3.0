@@ -124,12 +124,14 @@ async function finish(job) {
   if (have < frames) throw new Error(`render tidak lengkap: ${have}/${frames} frame`);
   sh('python3', [path.join(TOOLS, 'audio.py'), path.join(WORK, 'job.json'), WORK]);
   sh('python3', [path.join(TOOLS, 'mix.py'), voice, path.join(WORK, 'music.wav'), path.join(WORK, 'sfx.wav'), '--sfx-db', '-10', '--out', path.join(WORK, 'mix_raw.wav')]);
-  // subtitle gaya Shorts dari waktu kata (font Anton di video/fonts)
+  // subtitle gaya Shorts dari waktu kata (Poppins + Playfair Display di video/fonts)
   // subtitle ditulis seperti naskah (1990, INDF, PT), bukan seperti ucapan; posisi atas di adegan papan
   const shown = displayWords(job.lines || [], JSON.parse(fs.readFileSync(path.join(WORK, 'words.json'), 'utf8')));
   fs.writeFileSync(path.join(WORK, 'words_tampil.json'), JSON.stringify(shown));
   sh('python3', [path.join(TOOLS, 'subs.py'), path.join(WORK, 'words_tampil.json'), path.join(WORK, 'subs.ass'), path.join(WORK, 'job.json')]);
-  const vf = [...(SCALE < 1 ? ['scale=1080:1920:flags=lanczos'] : []), `ass=${path.join(WORK, 'subs.ass')}:fontsdir=${path.join(HERE, 'fonts')}`].join(',');
+  // warna sinematik modern: kontras sedikit naik, bayangan sedikit teal, sorotan hangat, vinyet halus (sebelum subtitle)
+  const GRADE = 'eq=contrast=1.07:saturation=1.1:gamma=0.98,colorbalance=rs=-0.05:gs=-0.01:bs=0.07:rh=0.06:gh=0.01:bh=-0.05,vignette=angle=PI/6';
+  const vf = [...(SCALE < 1 ? ['scale=1080:1920:flags=lanczos'] : []), GRADE, `ass=${path.join(WORK, 'subs.ass')}:fontsdir=${path.join(HERE, 'fonts')}`].join(',');
   const mp4 = path.join(WORK, `onivla-${job.id}.mp4`);
   sh('ffmpeg', ['-v', 'error', '-y', '-framerate', '30', '-i', path.join(FR, 'f%04d.jpg'), '-i', path.join(WORK, 'mix_raw.wav'), '-af', 'loudnorm=I=-14:TP=-1.5:LRA=7', '-ar', '48000', '-ac', '2',
     '-map', '0:v:0', '-map', '1:a:0', '-vf', vf, '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4]);

@@ -91,7 +91,7 @@ export function build(ctx) {
   // teks layar dari naskah (maks. 5 kata) dibungkus sampai 3 baris, kuning di atas biru gelap
   function bigText(g, text, cy = 470, shown = 1e9) {
     const words = String(text || '').toUpperCase().split(/\s+/).filter(Boolean), rows = []; let fs = 150;
-    const wrap = () => { rows.length = 0; let cur = ''; g.font = `900 ${fs}px "DejaVu Sans", Arial, sans-serif`; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > 860 && cur) { rows.push(cur); cur = w; } else cur = t; } if (cur) rows.push(cur); }; // kamera potret hanya melihat ±900 px tengah layar
+    const wrap = () => { rows.length = 0; let cur = ''; g.font = `900 ${fs}px Poppins, "DejaVu Sans", Arial, sans-serif`; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > 860 && cur) { rows.push(cur); cur = w; } else cur = t; } if (cur) rows.push(cur); }; // kamera potret hanya melihat ±900 px tengah layar
     wrap(); while ((rows.length > 4 || rows.some((r) => g.measureText(r).width > 880)) && fs > 52) { fs -= 8; wrap(); }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const y0 = cy - (rows.length - 1) * fs * 0.6;
@@ -110,7 +110,7 @@ export function build(ctx) {
     let key = null; boardDraw = (b) => { const text = b.text || '', k0 = text + ':' + b.n; if (k0 === key) return; key = k0; const c = t.g;
       c.fillStyle = '#0d1b2e'; c.fillRect(0, 0, 1600, 900); c.fillStyle = '#16304f'; c.fillRect(0, 0, 1600, 150);
       c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle'; const head = String(JOB.company.name || '').toUpperCase(); let hs = 72;
-      c.font = `700 ${hs}px "DejaVu Sans", Arial, sans-serif`; while (c.measureText(head).width > 1500 && hs > 34) { hs -= 4; c.font = `700 ${hs}px "DejaVu Sans", Arial, sans-serif`; } c.fillText(head, 800, 78);
+      c.font = `700 ${hs}px Poppins, "DejaVu Sans", Arial, sans-serif`; while (c.measureText(head).width > 1500 && hs > 34) { hs -= 4; c.font = `700 ${hs}px Poppins, "DejaVu Sans", Arial, sans-serif`; } c.fillText(head, 800, 78);
       bigText(c, text, 520, b.n ?? 1e9); t.t.needsUpdate = true; };
     return g; };
 
@@ -189,11 +189,11 @@ export function build(ctx) {
       g.fillStyle = '#fbf6e9'; g.fillRect(0, 0, 1600, 960); g.strokeStyle = '#2e4d6b'; g.lineWidth = 28; g.strokeRect(14, 14, 1572, 932);
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1f2a44';
       const lines = splitName(name);
-      let fs = 190; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; while (Math.max(...lines.map((l) => g.measureText(l).width)) > 1440) { fs -= 6; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; }
+      let fs = 190; g.font = `800 ${fs}px Poppins, "DejaVu Sans", Arial, sans-serif`; while (Math.max(...lines.map((l) => g.measureText(l).width)) > 1440) { fs -= 6; g.font = `800 ${fs}px Poppins, "DejaVu Sans", Arial, sans-serif`; }
       if (lines[1]) { g.fillText(lines[0], 800, 200); g.fillText(lines[1], 800, 420); } else g.fillText(lines[0], 800, 310);
       g.fillStyle = '#c0272d'; g.fillRect(200, 540, 1200, 10);
       if (s.glow > 0) { g.fillStyle = `rgba(255,214,64,${0.9 * s.glow})`; g.beginPath(); g.ellipse(800, 730, 560, 140, 0, 0, 7); g.fill(); }
-      if (year) { g.fillStyle = '#c0272d'; let ys = 150; g.font = `800 ${ys}px "DejaVu Sans", Arial, sans-serif`; while (g.measureText(year).width > 1400 && ys > 60) { ys -= 6; g.font = `800 ${ys}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(year, 800, 730); }
+      if (year) { g.fillStyle = '#c0272d'; let ys = 150; g.font = `800 ${ys}px Poppins, "DejaVu Sans", Arial, sans-serif`; while (g.measureText(year).width > 1400 && ys > 60) { ys -= 6; g.font = `800 ${ys}px Poppins, "DejaVu Sans", Arial, sans-serif`; } g.fillText(year, 800, 730); }
       sign.t.needsUpdate = true;
     };
     return { draw, g: signG };
@@ -303,13 +303,13 @@ export function build(ctx) {
     const key = JSON.stringify(s); if (key === scrKey) return; scrKey = key; const g = scr.g;
     g.fillStyle = '#0d1b2e'; g.fillRect(0, 0, 1600, 900);
     g.fillStyle = '#16304f'; g.fillRect(0, 0, 1600, 140); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = '700 70px "DejaVu Sans", Arial, sans-serif'; const head = s.mode === 'ticker' ? 'BURSA EFEK INDONESIA' : s.mode === 'usaha' ? (s.head || 'BIDANG USAHA') : String(JOB.company.name || '').toUpperCase(); let hs = 70; while (g.measureText(head).width > 1500 && hs > 34) { hs -= 4; g.font = `700 ${hs}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(head, 800, 72);
+    g.font = '700 70px Poppins, "DejaVu Sans", Arial, sans-serif'; const head = s.mode === 'ticker' ? 'BURSA EFEK INDONESIA' : s.mode === 'usaha' ? (s.head || 'BIDANG USAHA') : String(JOB.company.name || '').toUpperCase(); let hs = 70; while (g.measureText(head).width > 1500 && hs > 34) { hs -= 4; g.font = `700 ${hs}px Poppins, "DejaVu Sans", Arial, sans-serif`; } g.fillText(head, 800, 72);
     const tk = String(JOB.company.ticker || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
     if (s.mode === 'ticker' && tk) {
-      g.fillStyle = '#8fb3cf'; g.font = '700 62px "DejaVu Sans", Arial, sans-serif'; g.fillText('KODE SAHAM', 800, 250);
+      g.fillStyle = '#8fb3cf'; g.font = '700 62px Poppins, "DejaVu Sans", Arial, sans-serif'; g.fillText('KODE SAHAM', 800, 250);
       // huruf diletakkan menurut lebarnya masing-masing (huruf sempit seperti "I" tidak membuat celah: "INDF", bukan "I NDF")
       const L = tk.split(''), n = L.length; let fs = Math.round(Math.min(250, 1300 / n) * 1.2), W, gap, tot;
-      const fit = () => { g.font = `900 ${fs}px "DejaVu Sans", Arial, sans-serif`; W = L.map((c) => g.measureText(c).width); gap = fs * 0.06; tot = W.reduce((a, b) => a + b, 0) + gap * (n - 1); };
+      const fit = () => { g.font = `900 ${fs}px Poppins, "DejaVu Sans", Arial, sans-serif`; W = L.map((c) => g.measureText(c).width); gap = fs * 0.06; tot = W.reduce((a, b) => a + b, 0) + gap * (n - 1); };
       fit(); while (tot > 1400 && fs > 80) { fs -= 8; fit(); }
       const X = []; let cx = 800 - tot / 2; for (let i = 0; i < n; i++) { X.push(cx + W[i] / 2); cx += W[i] + gap; }
       for (let i = 0; i < n; i++) { const x = X[i], on = i < s.lit;
@@ -322,16 +322,16 @@ export function build(ctx) {
         const cx = 380, cy = 160 + ch * (r + 0.5), sz = Math.min(150, ch * 0.62), fresh = k === s.shown - 1;
         g.fillStyle = ['#2f9e5a', '#e2473d', '#f2b417', '#2f6fb8', '#8a4fbf', '#2fb3a8'][k % 6]; g.beginPath(); g.arc(cx, cy, sz * 0.62, 0, 7); g.fill();
         icon(g, it, cx, cy, sz * 0.36);
-        g.textAlign = 'left'; g.fillStyle = fresh ? '#ffffff' : '#ffd640'; let fs = Math.min(80, ch * 0.5); g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`;
-        while (g.measureText(it).width > 880 && fs > 30) { fs -= 4; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(it, cx + sz * 0.85, cy + 4); g.textAlign = 'center'; });
+        g.textAlign = 'left'; g.fillStyle = fresh ? '#ffffff' : '#ffd640'; let fs = Math.min(80, ch * 0.5); g.font = `800 ${fs}px Poppins, "DejaVu Sans", Arial, sans-serif`;
+        while (g.measureText(it).width > 880 && fs > 30) { fs -= 4; g.font = `800 ${fs}px Poppins, "DejaVu Sans", Arial, sans-serif`; } g.fillText(it, cx + sz * 0.85, cy + 4); g.textAlign = 'center'; });
     } else { // teks layar dari naskah (maks. 5 kata), dibungkus sampai 3 baris
       const words = String(s.text || '').toUpperCase().split(/\s+/).filter(Boolean), rows = []; let fs = 150;
-      const wrap = () => { rows.length = 0; let cur = ''; g.font = `900 ${fs}px "DejaVu Sans", Arial, sans-serif`; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > 1420 && cur) { rows.push(cur); cur = w; } else cur = t; } if (cur) rows.push(cur); };
+      const wrap = () => { rows.length = 0; let cur = ''; g.font = `900 ${fs}px Poppins, "DejaVu Sans", Arial, sans-serif`; for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > 1420 && cur) { rows.push(cur); cur = w; } else cur = t; } if (cur) rows.push(cur); };
       wrap(); while ((rows.length > 3 || rows.some((r) => g.measureText(r).width > 1440)) && fs > 60) { fs -= 8; wrap(); }
       const y0 = 470 - (rows.length - 1) * fs * 0.6; rows.forEach((r, i) => { g.fillStyle = '#ffd640'; g.fillText(r, 800, y0 + i * fs * 1.2); });
     }
     // running strip: nama perusahaan / kode saham
-    g.fillStyle = '#16304f'; g.fillRect(0, 780, 1600, 120); g.fillStyle = '#9fd36a'; g.font = '700 64px "DejaVu Sans", Arial, sans-serif'; g.textAlign = 'left';
+    g.fillStyle = '#16304f'; g.fillRect(0, 780, 1600, 120); g.fillStyle = '#9fd36a'; g.font = '700 64px Poppins, "DejaVu Sans", Arial, sans-serif'; g.textAlign = 'left';
     const strip = (tk || String(JOB.company.name || '').toUpperCase().slice(0, 24)) + '  •  ', sw = Math.max(480, g.measureText(strip).width);
     const off = -((s.tick * 6) % sw); for (let x = off; x < 1600; x += sw) g.fillText(strip, x + 20, 842);
     scr.t.needsUpdate = true;
@@ -426,7 +426,7 @@ export function build(ctx) {
     // layar nomor antrean (angka generik, berganti tiap beberapa detik)
     const qt = canvasTex(512, 160); add(tbox(3.4, 1.1, 0.2, 1), C('#1d2433'), ZG, 4.4, -5.95, world);
     add(new THREE.PlaneGeometry(3.1, 0.95), new THREE.MeshBasicMaterial({ map: qt.t, toneMapped: false }), ZG, 4.4, -5.83, world, { cast: false });
-    let qk = -1; queueDraw = (n) => { if (n === qk) return; qk = n; const g = qt.g; g.fillStyle = '#0d1b2e'; g.fillRect(0, 0, 512, 160); g.fillStyle = '#ff4a3a'; g.font = '900 110px "DejaVu Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('A' + String(n).padStart(3, '0'), 256, 84); qt.t.needsUpdate = true; };
+    let qk = -1; queueDraw = (n) => { if (n === qk) return; qk = n; const g = qt.g; g.fillStyle = '#0d1b2e'; g.fillRect(0, 0, 512, 160); g.fillStyle = '#ff4a3a'; g.font = '900 110px Poppins, "DejaVu Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('A' + String(n).padStart(3, '0'), 256, 84); qt.t.needsUpdate = true; };
     // jam dinding, ATM, tiang antrean, kursi tunggu, pot tanaman
     add(new THREE.CylinderGeometry(0.55, 0.55, 0.1, 24), C('#ffffff'), ZG - 6, 4.6, -5.9, world).rotation.x = Math.PI / 2;
     add(box(0.06, 0.4, 0.04), C('#1d2433'), ZG - 6, 4.72, -5.8, world, { cast: false }); add(box(0.3, 0.06, 0.04), C('#1d2433'), ZG - 5.88, 4.6, -5.8, world, { cast: false });
@@ -499,7 +499,7 @@ export function build(ctx) {
     const X = (u) => 60 + u * 1080, Y = (v) => 180 + v * 1100;
     g.fillStyle = '#9ccbe8'; g.fillRect(0, 0, W2, H2);
     g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3; for (let k = 1; k < 8; k++) { g.beginPath(); g.moveTo(0, k * 175); g.lineTo(W2, k * 175 + 30); g.stroke(); }
-    g.fillStyle = '#16304f'; g.fillRect(0, 0, W2, 150); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 84px "DejaVu Sans", Arial, sans-serif';
+    g.fillStyle = '#16304f'; g.fillRect(0, 0, W2, 150); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 84px Poppins, "DejaVu Sans", Arial, sans-serif';
     g.fillText(String(m.island || 'INDONESIA').toUpperCase(), W2 / 2, 78);
     const poly = m.island === 'Kalimantan' ? BORNEO : BLOB;
     const path = () => { g.beginPath(); poly.forEach(([u, v], i) => (i ? g.lineTo(X(u), Y(v)) : g.moveTo(X(u), Y(v)))); g.closePath(); };
@@ -511,12 +511,12 @@ export function build(ctx) {
       for (let b = 0; b < m.blocks; b++) { const r = Math.floor(b / cols), cI = b % cols, bx = X(x0 + (x1 - x0) * cI / cols), by = Y(y0 + (y1 - y0) * r / rows), bw = X(x0 + (x1 - x0) / cols) - X(x0), bh = Y(y0 + (y1 - y0) / rows) - Y(y0);
         const on = m.n >= 3 && b + 1 === m.hi; g.fillStyle = on ? 'rgba(255,214,64,.92)' : 'rgba(255,255,255,.18)'; g.fillRect(bx, by, bw, bh);
         g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.setLineDash([18, 12]); g.strokeRect(bx, by, bw, bh); g.setLineDash([]);
-        g.fillStyle = on ? '#1f2a44' : '#ffffff'; g.font = '800 64px "DejaVu Sans", Arial, sans-serif'; g.fillText(String(b + 1), bx + bw / 2, by + bh / 2); }
+        g.fillStyle = on ? '#1f2a44' : '#ffffff'; g.font = '800 64px Poppins, "DejaVu Sans", Arial, sans-serif'; g.fillText(String(b + 1), bx + bw / 2, by + bh / 2); }
       g.restore(); }
-    const chip = (txt, cx, cy, bg, fg, fs = 46) => { g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; const w = g.measureText(txt).width + 44; g.fillStyle = bg; g.beginPath(); g.roundRect(cx - w / 2, cy - fs * 0.75, w, fs * 1.5, 18); g.fill(); g.fillStyle = fg; g.fillText(txt, cx, cy + 2); };
+    const chip = (txt, cx, cy, bg, fg, fs = 46) => { g.font = `800 ${fs}px Poppins, "DejaVu Sans", Arial, sans-serif`; const w = g.measureText(txt).width + 44; g.fillStyle = bg; g.beginPath(); g.roundRect(cx - w / 2, cy - fs * 0.75, w, fs * 1.5, 18); g.fill(); g.fillStyle = fg; g.fillText(txt, cx, cy + 2); };
     if (m.n >= 1) (m.places || []).forEach((p, i) => { const r = Object.keys(REG).find((k) => p.endsWith(' ' + k)); if (r) chip(p, X(REG[r][0]) - (r === 'TIMUR' ? 60 : 0), Y(REG[r][1]) + (i % 2 ? 50 : -50), 'rgba(22,48,79,.88)', '#ffffff', 40); });
     if (m.n >= 3 && m.hi) { chip(`BLOK ${m.hi}`, W2 / 2, 1230, '#d62828', '#ffffff', 64); const pl = (m.places || []).find((p) => !Object.keys(REG).some((k) => p.endsWith(' ' + k))); if (pl) chip(pl, W2 / 2, 1320, '#16304f', '#ffd640', 48); }
-    g.fillStyle = 'rgba(22,48,79,.75)'; g.font = '700 34px "DejaVu Sans", Arial, sans-serif'; g.textAlign = 'right'; g.fillText('ILUSTRASI', W2 - 30, 190); g.textAlign = 'center';
+    g.fillStyle = 'rgba(22,48,79,.75)'; g.font = '700 34px Poppins, "DejaVu Sans", Arial, sans-serif'; g.textAlign = 'right'; g.fillText('ILUSTRASI', W2 - 30, 190); g.textAlign = 'center';
     mapT.t.needsUpdate = true; };
   // ---- panggung peringkat: papan daftar + podium + piala (tanpa logo)
   const rankT = standBoard(1200, 1000, 6, 5, ZH + RANKB.x, RANKB.y, RANKB.z, RANKB.rot);
@@ -528,11 +528,11 @@ export function build(ctx) {
   let rankKey = '';
   rankDraw = (r) => { if (!r) return; const key = JSON.stringify(r); if (key === rankKey) return; rankKey = key; const g = rankT.g;
     g.fillStyle = '#0d1b2e'; g.fillRect(0, 0, 1200, 1000); g.fillStyle = '#16304f'; g.fillRect(0, 0, 1200, 170);
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = r.n >= 1 ? '#ffd640' : '#ffffff'; let fs = 78; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; while (g.measureText(r.title).width > 1120 && fs > 40) { fs -= 4; g.font = `800 ${fs}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(r.title, 600, 88);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = r.n >= 1 ? '#ffd640' : '#ffffff'; let fs = 78; g.font = `800 ${fs}px Poppins, "DejaVu Sans", Arial, sans-serif`; while (g.measureText(r.title).width > 1120 && fs > 40) { fs -= 4; g.font = `800 ${fs}px Poppins, "DejaVu Sans", Arial, sans-serif`; } g.fillText(r.title, 600, 88);
     (r.rows || []).forEach((row, i) => { if (r.n < i + 2) return; const y = 300 + i * 240;
       g.fillStyle = i % 2 ? '#13263f' : '#18304f'; g.fillRect(40, y - 95, 1120, 190);
-      g.textAlign = 'left'; g.fillStyle = '#ffd640'; g.font = '900 130px "DejaVu Sans", Arial, sans-serif'; const num = row.count ? row.n : '#' + row.n; g.fillText(num, 80, y + 6);
-      const nw = g.measureText(num).width; g.fillStyle = '#ffffff'; let ws = 64; g.font = `800 ${ws}px "DejaVu Sans", Arial, sans-serif`; while (g.measureText(row.where).width > 1020 - nw && ws > 30) { ws -= 4; g.font = `800 ${ws}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(row.where, 120 + nw, y + 6); g.textAlign = 'center'; });
+      g.textAlign = 'left'; g.fillStyle = '#ffd640'; g.font = '900 130px Poppins, "DejaVu Sans", Arial, sans-serif'; const num = row.count ? row.n : '#' + row.n; g.fillText(num, 80, y + 6);
+      const nw = g.measureText(num).width; g.fillStyle = '#ffffff'; let ws = 64; g.font = `800 ${ws}px Poppins, "DejaVu Sans", Arial, sans-serif`; while (g.measureText(row.where).width > 1020 - nw && ws > 30) { ws -= 4; g.font = `800 ${ws}px Poppins, "DejaVu Sans", Arial, sans-serif`; } g.fillText(row.where, 120 + nw, y + 6); g.textAlign = 'center'; });
     rankT.t.needsUpdate = true; };
 
   return {

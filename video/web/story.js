@@ -176,10 +176,10 @@ export const worldAt = (f) => {
 };
 
 // ---------- actors (2D cards) ----------
-const R = (T, who, o, pos, extra = {}) => ({ key: who + JSON.stringify(o), draw: (p) => T.tokoh(p, who, o), x: pos[0], y: pos[1], z: pos[2], ...extra });
+const R = (T, who, o, pos, extra = {}) => ({ who, o, key: who + JSON.stringify(o), draw: (p) => T.tokoh(p, who, o), x: pos[0], y: pos[1], z: pos[2], ...extra });
 const live = (f, seed, o) => { const i = idle(f, seed); return { seed, blink: blinkAt(f, seed), bob: q(i.bob, 3), tilt: q(i.tilt, 1), headTilt: q(i.headTilt, 1), ...o }; };
 const laughO = (f, s) => ({ bob: q(Math.abs(Math.sin((f + s) * 0.55)) * 0.022, 3), tilt: q(4 * Math.sin(f * 0.5 + s), 1) });
-const stepO = (f, f0, s) => { const w = walk(f, f0, 1.0, 0.7); return { bob: q(Math.abs(Math.sin(w.phase * Math.PI * 2)) * 0.02, 3), tilt: q(3 * Math.sin(w.phase * Math.PI * 2 + s), 1) }; };
+const stepO = (f, f0, s) => { const w = walk(f, f0, 1.0, 0.7); return { bob: q(Math.abs(Math.sin(w.phase * Math.PI * 2)) * 0.02, 3), tilt: q(3 * Math.sin(w.phase * Math.PI * 2 + s), 1), wk: q(w.phase, 2) }; };
 
 const SWAP = {
   tambang: { hook: { pemuda: 'penambang', ibu: 'penambang2', anakSD: null }, sejarah: { pemuda: 'penambang', nenek: 'penambang2' }, penutup: { nenek: 'penambang', pemuda: 'penambang2' } },
@@ -314,8 +314,8 @@ const FX = (key, draw, pos, s, extra = {}) => ({ key, draw, x: pos[0], y: pos[1]
 const birds = (p, t) => { for (let i = 0; i < 5; i++) { const x = 120 + i * 85 + Math.sin(t * 6 + i) * 20, y = 400 + Math.sin(i * 2.1) * 80, w = Math.sin(t * 40 + i * 1.7) * 18;
   p.stroke([[x - 30, y - w], [x, y + 6], [x + 30, y - w]], 7); } };
 const stamp = (p, str, rot) => { const g = p.g; g.save(); g.translate(300, 500); g.rotate(rot); g.lineWidth = 16; g.strokeStyle = '#d62828'; g.fillStyle = 'rgba(255,255,255,.92)';
-  g.beginPath(); g.roundRect(-270, -85, 540, 170, 30); g.fill(); g.stroke(); g.font = '900 92px "DejaVu Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#d62828';
-  let fs = 92; while (g.measureText(str).width > 470) { fs -= 4; g.font = `900 ${fs}px "DejaVu Sans", Arial, sans-serif`; } g.fillText(str, 0, 4); g.restore(); };
+  g.beginPath(); g.roundRect(-270, -85, 540, 170, 30); g.fill(); g.stroke(); g.font = '900 92px Poppins, "DejaVu Sans", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#d62828';
+  let fs = 92; while (g.measureText(str).width > 470) { fs -= 4; g.font = `900 ${fs}px Poppins, "DejaVu Sans", Arial, sans-serif`; } g.fillText(str, 0, 4); g.restore(); };
 const globe = (p, spin, pins) => {
   const g = p.g; p.ell(300, 500, 230, 230, '#4aa3d8', 12);
   g.save(); g.beginPath(); g.ellipse(300, 500, 224, 224, 0, 0, 7); g.clip();
@@ -341,15 +341,15 @@ export const fxAt = (f, T) => {
       : zoneOf(S.kind) === 'H' ? [ZH - 8 + (S.kind === 'peringkat' ? 20 : S.kind === 'peta' ? -12 : 0), 14, -10] : S.kind === 'tambang' ? (S.board ? [ZF - 30, 13, -14] : [ZF - 8, 13, -10]) : S.kind === 'layanan' ? (S.board ? [ZG - 22, 14, -16] : [ZG - 8, 15, -10]) : [ZA - 8, 14, -6];
     out.push(FX('birds' + t, (p) => birds(p, t), [base[0] + t * 14, base[1] + t * 2, base[2]], 3.2));
   }
-  if (S.kind === 'hook') { const f0 = Math.round(S.a + 0.78 * (S.b - S.a)); if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('bh' + t, (p) => T.fxBurst(p, t, '#ffe27a', 12, 60, 280), [ZA, SY - 2.8, SZ + 0.4], 3.2)); } }
-  if (S.kind === 'produk') beats(S).forEach((f0, k) => { if (f >= f0 && f < f0 + 15) { const t = q((f - f0) / 15, 2), x = [-2.2, 0, 2.25][k]; out.push(FX('pk' + k + t, (p) => T.fxBurst(p, t, '#ffe27a', 10, 40, 230), [ZB + x, 1.25, -1.2], 0.55)); } });
+  if (S.kind === 'hook') { const f0 = Math.round(S.a + 0.78 * (S.b - S.a)); if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('bh' + t, (p) => T.fxBurst(p, t, '#ffe27a'), [ZA, SY - 2.8, SZ + 0.4], 3.2, { burst: [t, '#ffe27a'] })); } }
+  if (S.kind === 'produk') beats(S).forEach((f0, k) => { if (f >= f0 && f < f0 + 15) { const t = q((f - f0) / 15, 2), x = [-2.2, 0, 2.25][k]; out.push(FX('pk' + k + t, (p) => T.fxBurst(p, t, '#ffe27a'), [ZB + x, 1.25, -1.2], 0.55, { burst: [t, '#ffe27a'] })); } });
   if (S.kind === 'tambang' || S.kind === 'layanan') { // letupan di tiap ketukan adegan khas (kata papan / bongkar batu bara / antrean / ikon aplikasi)
     const BX = { tambang: [ZF - 22, 4.9, -8.1], layanan: TEMA === 'bank' ? [ZG + 7.4, 4.3, -5.4] : [ZG - 15, 6.5, -11.8] }[S.kind];
     const spots = S.board ? khasBeats(S).map(() => [BX, 2.4]) : S.kind === 'tambang' ? [[[ZF + 1.6, 3.8, -6.0], 3.2], [[ZF - 9, 3.4, -6.4], 3.2], [[ZF + 2.4, 2.4, 4.6], 1.6]]
       : TEMA === 'bank' ? [[[ZG, 4.4, -5.5], 2.4], [[ZG, 4.4, -5.5], 2.4], [[ZG + 1.4, 2.4, 2.6], 1.6]] : [[[ZG, 9.6, -7.0], 4.5], [[ZG, 7.4, -7.0], 4.5], [[ZG + 1.2, 2.4, 4.2], 1.6]];
     const cols = ['#ffe27a', '#9fd36a', '#7ad0ff', '#ff9a7a', '#ffe27a', '#c8a2ff'];
     khasBeats(S).forEach((f0, k) => { if (f >= f0 && f < f0 + 16 && spots[k]) { const t = q((f - f0) / 16, 2), [pos, sc] = spots[k];
-      out.push(FX('kb' + k + t, (p) => T.fxBurst(p, t, cols[k % cols.length], 12, 50, 260), pos, sc)); } });
+      out.push(FX('kb' + k + t, (p) => T.fxBurst(p, t, cols[k % cols.length]), pos, sc, { burst: [t, cols[k % cols.length]] })); } });
   }
   if (S.kind === 'tambang' && !S.board) { // debu di belakang roda truk yang melintas
     const hx = ZF + 12 - Math.min(45, (f - S.a) * 0.22) + 3.2; if (hx > ZF - 25)
@@ -369,9 +369,9 @@ export const fxAt = (f, T) => {
     const pos = S.kind === 'nama' ? [[ZH, SY - 1.2, SZ + 0.5], 3.0] : S.kind === 'peta' ? [[ZH + MAPB.x + 0.4, MAPB.y, MAPB.z + 1.2], 2.6]
       : S.kind === 'peringkat' ? [[ZH + RANKB.x - 1.2, RANKB.y - 1, RANKB.z + 1.4], 2.6] : [[ZD, SCREEN.y, SCREEN.z + 0.5], 2.4];
     const cols = ['#ffe27a', '#9fd36a', '#7ad0ff', '#ff9a7a', '#c8a2ff', '#ffe27a'];
-    evFrames(S).forEach((f0, k) => { if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('ev' + k + t, (p) => T.fxBurst(p, t, cols[k % cols.length], 12, 50, 260), pos[0], pos[1])); } });
+    evFrames(S).forEach((f0, k) => { if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('ev' + k + t, (p) => T.fxBurst(p, t, cols[k % cols.length]), pos[0], pos[1], { burst: [t, cols[k % cols.length]] })); } });
   }
-  if (S.kind === 'bursa') { const f0 = litFrames(S).slice(-1)[0]; if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('bs' + t, (p) => T.fxBurst(p, t, '#ffe27a', 12, 60, 280), [ZD, SCREEN.y - 2.8, SCREEN.z + 0.5], 4)); } }
+  if (S.kind === 'bursa') { const f0 = litFrames(S).slice(-1)[0]; if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push(FX('bs' + t, (p) => T.fxBurst(p, t, '#ffe27a'), [ZD, SCREEN.y - 2.8, SCREEN.z + 0.5], 4, { burst: [t, '#ffe27a'] })); } }
   if (S.kind === 'info' && S.grow) { const t = q(clamp((u - 0.2) / 0.6), 2); out.push(FX('gr' + t, (p) => grow(p, t), [ZD, 8.7, -3.2], 4.2)); }
   if (S.kind === 'penutup' && MAKAN) for (let i = 0; i < 4; i++) { const t = ((f + i * 17) % 50) / 50, x = [-1.05, -0.35, 0.35, 1.05][i];
     out.push(FX('stm' + i + q(t, 2), (p) => { p.g.globalAlpha = Math.sin(t * Math.PI) * 0.8; p.stroke([[300, 900], [270, 700], [330, 500], [290, 300]], 26, '#ffffff'); }, [ZE + x + Math.sin(t * 6 + i) * 0.03, FLOOR + 1.0 + t * 0.25, -0.45], 0.25)); }

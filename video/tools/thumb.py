@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thumbnail Shorts 1080x1920: frame adegan pembuka + judul besar (font Anton, OFL).
+"""Thumbnail Shorts 1080x1920: frame adegan pembuka + judul besar (Poppins + Playfair Display, OFL).
 Teks hanya dari judul naskah (tidak mengarang klaim). Tanpa logo/tulisan OnivLa.
 usage: thumb.py <frame.jpg> <job.json> <out.jpg>"""
 import json, sys, re
@@ -7,7 +7,9 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 src, jobf, out = sys.argv[1:4]
 job = json.load(open(jobf, encoding='utf-8'))
-FONT = __file__.rsplit('/', 2)[0] + '/fonts/Anton-Regular.ttf'
+FD = __file__.rsplit('/', 2)[0] + '/fonts/'
+FONT, SERIF, KFONT = FD + 'Poppins-ExtraBold.ttf', FD + 'PlayfairDisplay-BlackItalic.ttf', FD + 'Poppins-SemiBold.ttf'
+AMBER, IVORY, NAVY = (245, 186, 76), (247, 245, 243), (11, 22, 38)
 W, H = 1080, 1920
 frame = Image.open(src).convert('RGB').resize((W, H), Image.LANCZOS)
 # frame diperkecil dan diletakkan di bawah; ruang atas (latar buram) untuk judul, agar papan nama tetap terlihat
@@ -58,19 +60,26 @@ def fit_lines(text, maxw, start, minsize, maxlines=3):
         if len(lines) <= maxlines and all(d.textlength(l, font=f) <= maxw for l in lines): return f, lines
     return f, lines
 
-# pita merah kicker
-for ks in range(58, 39, -2):  # kecilkan huruf bila nama panjang, jangan dipotong
-    kf = ImageFont.truetype(FONT, ks); kw = d.textlength(kicker, font=kf)
+# pita amber kicker (Poppins, renggang)
+for ks in range(46, 31, -2):  # kecilkan huruf bila nama panjang, jangan dipotong
+    kf = ImageFont.truetype(KFONT, ks); kw = d.textlength(kicker, font=kf) + 4 * len(kicker)
     if kw <= W - 140: break
-x0 = (W - kw) / 2 - 34; d.rounded_rectangle([x0, 60, x0 + kw + 68, 152], 14, fill=(200, 30, 40))
-d.text((W / 2, 106), kicker, font=kf, fill='white', anchor='mm')
+x0 = (W - kw) / 2 - 34; d.rounded_rectangle([x0, 64, x0 + kw + 68, 146], 41, fill=AMBER)
+x = (W - kw) / 2
+for ch in kicker: d.text((x, 105), ch, font=kf, fill=NAVY, anchor='lm'); x += d.textlength(ch, font=kf) + 4
 
-f, lines = fit_lines(head, 1000, 170, 90)
-lh = f.size * 1.04; y = 195 + lh / 2
+# judul: baris terakhir Playfair Display miring amber (kata kunci), baris lain Poppins gading
+f, lines = fit_lines(head, 1000, 150, 80)
+lh = f.size * 1.08; y = 205 + lh / 2
 for i, l in enumerate(lines):
-    col = (255, 214, 0) if i % 2 == 0 else (255, 255, 255)
-    d.text((W / 2 + 8, y + 10), l, font=f, fill=(0, 0, 0), anchor='mm', stroke_width=14, stroke_fill=(0, 0, 0))
-    d.text((W / 2, y), l, font=f, fill=col, anchor='mm', stroke_width=12, stroke_fill=(10, 10, 10))
-    y += lh
+    last = i == len(lines) - 1 and len(lines) > 1
+    if last:
+        t = l.title(); sz = int(f.size * 1.12)
+        while sz > 60 and d.textlength(t, font=ImageFont.truetype(SERIF, sz)) > 1000: sz -= 4
+        ff, col, txt = ImageFont.truetype(SERIF, sz), AMBER, t
+    else: ff, col, txt = f, IVORY, l
+    d.text((W / 2 + 5, y + 8), txt, font=ff, fill=(0, 0, 0), anchor='mm', stroke_width=8, stroke_fill=(0, 0, 0))
+    d.text((W / 2, y), txt, font=ff, fill=col, anchor='mm', stroke_width=6, stroke_fill=NAVY)
+    y += lh * (1.1 if last else 1)
 im.save(out, quality=92)
 print(head, '|', kicker)

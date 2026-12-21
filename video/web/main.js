@@ -2,6 +2,7 @@ import * as THREE from './lib/three.module.js';
 import * as T from './toon.js';
 import * as P from './paint.js';
 import { build as buildWorld } from './world.js';
+import { makeActors3D } from './aktor3d.js';
 import { SHOTS, TOTAL, shotAt, camAt, dofAt, LIGHTS, lightFor, actorsAt, worldAt, fxAt } from './story.js';
 
 // RENDER_SCALE (?s=0.667) merender lebih kecil lalu diperbesar ffmpeg; garis tinta ikut diskalakan.
@@ -152,6 +153,8 @@ class Card {
   }
 }
 const cards = []; const getCard = (i) => cards[i] || (cards[i] = new Card());
+// tokoh tetap kartu 2D; letupan efek 3D. ?tokoh3d=1 = uji tokoh 3D, ?kartu=1 = semua seperti versi lama
+const ACT3D = QS.get('kartu') === '1' ? null : makeActors3D({ THREE, scene, toon, OUTFITS: T.OUTFITS, NOINK, chars: QS.get('tokoh3d') === '1' });
 
 // ---------- render targets & post ----------
 const rtColor = new THREE.WebGLRenderTarget(W, H, { samples: Number(QS.get('aa') ?? 4), type: THREE.HalfFloatType });
@@ -260,7 +263,8 @@ window.renderFrame = (f) => {
   camera.fov = C.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   const W_ = worldAt(f); worldState(W_, f);
   placeSun(L, new THREE.Vector3(...(C.shadowAt || C.look)));
-  drawActors([...actorsAt(f, T), ...fxAt(f, T)], camera);
+  const acts = actorsAt(f, T);
+  drawActors(ACT3D ? ACT3D.draw([...acts, ...fxAt(f, T)], camera, f) : [...acts, ...fxAt(f, T)], camera);
   sky.position.copy(camera.position);
   for (const c of clouds) c.quaternion.copy(camera.quaternion);
   // pass A: colour

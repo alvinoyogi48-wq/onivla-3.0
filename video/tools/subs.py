@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Subtitle gaya Shorts (ASS): 1-3 kata per tampilan, huruf besar, kata yang sedang diucapkan kuning.
+"""Subtitle gaya Shorts (ASS): 1-3 kata per tampilan; Poppins untuk teks, Playfair Display miring untuk kata penting, kata yang diucapkan amber.
+Plus motion graphic: penanda bab tiap adegan, angka/nama besar dengan garis tergambar, bilah kemajuan tipis.
 Diletakkan di atas area tombol/caption YouTube. Di adegan papan (sejarah: papan nama "SEJAK ...", bursa: papan kode saham, info: papan tulisan besar, adegan khas kedua: papan teks di lokasi)
 subtitle pindah ke atas layar agar tidak menutupi papannya. usage: subs.py <words.json> <out.ass> [job.json]"""
 import json, sys, re
@@ -51,29 +52,59 @@ for wi, w in enumerate(words):
     if len(cur) >= 3 or len(txt) >= 15 or re.search(r'[.,!?;:]$', w['w']): groups.append(cur); cur = []
 if cur: groups.append(cur)
 
-YEL, WHT = '&H0000D4FF&', '&H00FFFFFF&'
+# ---------- gaya sinematik: Poppins (teks) + Playfair Display (kata penting), palet gading-amber-teal ----------
+IVORY, AMBER, TEAL, NAVY = '&H00F3F5F7&', '&H004CBAF5&', '&H00C8CF3F&', '&H0026160B&'
+KEY = re.compile(r'^(\d[\d.,%]*|[A-Z][A-Za-z]{3,}|[A-Z]{2,})$')
+def esc(t): return re.sub(r'[{}\\]', '', t)
+def keyword(raw):
+    core = raw.strip('.,!?;:"()')
+    return bool(KEY.match(core)) and core.upper() not in SKIP
 ev = []
 for gi, g in enumerate(groups):
     end_g = g[-1]['e']
     nxt = groups[gi + 1][0]['s'] if gi + 1 < len(groups) else end_g + 0.6
     if nxt - end_g < 0.35: end_g = nxt
+    top = top_at(g[0]['s'])
     for k, w in enumerate(g):
         a = w['s'] if k else g[0]['s']
         b = g[k + 1]['s'] if k + 1 < len(g) else end_g
         if b <= a: continue
         parts = []
         for j, x in enumerate(g):
-            t = re.sub(r'[{}\\]', '', x['w']).upper()
-            parts.append(('{\\c' + (YEL if j == k else WHT) + '}') + t)
-        pop = '{\\fscx112\\fscy112\\t(0,90,\\fscx100\\fscy100)}' if k == 0 else ''
-        pos = '{\\an8}' if top_at(g[0]['s']) else ''
-        ev.append(f'Dialogue: 0,{ts(a)},{ts(b)},S,,0,0,{300 if pos else 0},,{pos}{pop}' + ' '.join(parts))
+            raw = esc(x['w'])
+            if keyword(raw):  # kata penting: Playfair Display miring, amber saat diucapkan
+                col = AMBER if j == k else IVORY
+                parts.append('{\\fnPlayfair Display Black\\i1\\fs112\\c' + col + '}' + raw + '{\\fnPoppins ExtraBold\\i0\\fs90}')
+            else:
+                parts.append('{\\c' + (AMBER if j == k else IVORY) + '}' + raw.upper())
+        # kelompok baru muncul: naik 18 px + lepas blur; kata berikutnya hanya berganti warna
+        anim = '{\\fad(70,0)\\blur6\\t(0,140,\\blur0)}' if k == 0 else ''
+        y = 470 if top else 1330
+        ev.append(f'Dialogue: 0,{ts(a)},{ts(b)},S,,0,0,0,,{{\\an5\\move(540,{y + (18 if k == 0 else 0)},540,{y},0,140)}}{anim}' + ' '.join(parts))
 
+# ---------- motion graphic: penanda bab di awal tiap adegan (garis teal tergambar + nomor + label) ----------
+LABEL = {'sejarah': 'AWAL MULA', 'info': 'FAKTA', 'layanan': 'LAYANAN', 'usaha': 'BIDANG USAHA', 'nama': 'ANAK USAHA', 'produk': 'PRODUK',
+         'ekspor': 'GLOBAL', 'bursa': 'BURSA SAHAM', 'peta': 'JANGKAUAN', 'peringkat': 'PERINGKAT', 'produksi': 'PRODUKSI', 'penutup': 'AKHIR KISAH'}
+n = 0
+for s in segs:
+    lab = (s.get('head') if s['kind'] == 'usaha' and s.get('head') else LABEL.get(s['kind']))
+    if not lab or (s['b'] - s['a']) < 75: continue
+    n += 1; a = s['a'] / 30 + 0.15; b = min(s['b'] / 30, a + 2.6)
+    ev.append(f'Dialogue: 2,{ts(a)},{ts(b)},T,,0,0,0,,{{\\an7\\pos(84,262)\\c{TEAL}\\bord0\\shad0\\p1\\fscx0\\t(0,260,\\fscx100)\\fad(0,220)}}m 0 0 l 170 0 170 7 0 7{{\\p0}}')
+    ev.append(f'Dialogue: 2,{ts(a)},{ts(b)},T,,0,0,0,,{{\\an1\\move(84,252,84,246,0,260)\\fnPlayfair Display Black\\i1\\fs96\\c{AMBER}\\fad(160,220)}}{n:02d}')
+    ev.append(f'Dialogue: 2,{ts(a + 0.08)},{ts(b)},T,,0,0,0,,{{\\an7\\move(60,292,84,292,0,300)\\fnPoppins SemiBold\\fs44\\fsp6\\c{IVORY}\\fad(200,220)}}{esc(lab)}')
+
+# ---------- tipografi kinetik: angka/nama besar Playfair Display + garis amber yang tergambar ----------
 print(len(kin), 'kata tipografi kinetik')
 for a, b, txt, score in kin:
-    fs = int(min(190, 1650 / max(4, len(txt) * 0.62)))
-    rot = -4 if len(ev) % 2 else 4
-    ev.append(f'Dialogue: 1,{ts(a)},{ts(b)},K,,0,0,0,,{{\\an5\\pos(540,640)\\fs{fs}\\frz{rot}\\fscx30\\fscy30\\t(0,130,\\fscx118\\fscy118)\\t(130,240,\\fscx100\\fscy100)\\fad(0,180)}}{txt}')
+    fs = int(min(176, 1500 / max(4, len(txt) * 0.6)))
+    ev.append(f'Dialogue: 1,{ts(a)},{ts(b)},K,,0,0,0,,{{\\an5\\move(540,700,540,664,0,260)\\fs{fs}\\blur10\\t(0,220,\\blur0)\\fscx92\\fscy92\\t(0,260,\\fscx100\\fscy100)\\fad(60,200)}}{esc(txt)}')
+    ev.append(f'Dialogue: 2,{ts(a + 0.12)},{ts(b)},T,,0,0,0,,{{\\an5\\pos(540,{664 + fs // 2 + 26})\\c{AMBER}\\bord0\\shad0\\p1\\fscx0\\t(0,300,\\fscx100)\\fad(0,200)}}m -160 0 l 160 0 160 6 -160 6{{\\p0}}')
+
+# ---------- bilah kemajuan tipis di atas (motion graphic) ----------
+if segs:
+    dur = segs[-1]['b'] / 30
+    ev.append(f'Dialogue: 3,{ts(0)},{ts(dur)},T,,0,0,0,,{{\\an7\\pos(0,0)\\c{AMBER}\\alpha&H30&\\bord0\\shad0\\p1\\fscx0\\t(0,{int(dur * 1000)},\\fscx100)}}m 0 0 l 1080 0 1080 8 0 8{{\\p0}}')
 
 head = """[Script Info]
 ScriptType: v4.00+
@@ -84,8 +115,9 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: S,Anton,124,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,9,4,2,90,150,780,1
-Style: K,Anton,180,&H0040D6FF,&H0040D6FF,&H00000000,&H90000000,0,0,0,0,100,100,2,0,1,12,6,5,60,60,0,1
+Style: S,Poppins ExtraBold,90,&H00F7F5F3,&H00F7F5F3,&H5026160B,&H7026160B,0,0,0,0,100,100,1,0,1,5,5,5,90,90,0,1
+Style: K,Playfair Display Black,176,&H004CBAF5,&H004CBAF5,&H4026160B,&H6026160B,0,1,0,0,100,100,0,0,1,6,7,5,60,60,0,1
+Style: T,Poppins SemiBold,34,&H00F7F5F3,&H00F7F5F3,&H5026160B,&H8026160B,0,0,0,0,100,100,0,0,1,3,3,7,0,0,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
