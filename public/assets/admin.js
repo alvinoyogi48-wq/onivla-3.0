@@ -883,7 +883,11 @@
             : h("span", { class: "muted", text: ` · Facebook gagal: ${x.facebook.error}` })) : null) : info(x) ? h("p", { class: "muted small", text: info(x) }) : null,
         x.state === "pratinjau" && (x.checks || []).length ? h("ul", { class: "vid-checks" }, ...x.checks.map((c) => h("li", { class: c.ok ? "ok-text" : "warn-text", title: c.note || "" }, `${c.ok ? "✓" : "⚠️"} ${c.name}`, c.note ? h("span", { class: "muted", text: ` · ${c.note}` }) : null))) : null,
         x.state === "pratinjau" ? h("video", { class: "vid-preview", controls: true, playsinline: true, preload: "none", poster: pv(x, "jpg"), src: pv(x, "mp4") }) : null,
-        x.state === "pratinjau" ? h("p", { class: "small" }, h("a", { href: pv(x, "mp4"), download: `onivla-${x.id}.mp4`, text: "Unduh MP4" }), " · ", h("a", { href: pv(x, "jpg"), target: "_blank", rel: "noopener", text: "Lihat thumbnail" })) : null),
+        x.state === "pratinjau" ? h("p", { class: "small" }, h("a", { href: pv(x, "mp4"), download: `onivla-${x.id}.mp4`, text: "Unduh MP4" }), " · ", h("a", { href: pv(x, "jpg"), target: "_blank", rel: "noopener", text: "Lihat thumbnail" })) : null,
+        x.state === "pratinjau" && x.tiktok ? h("details", { class: "vid-tiktok" }, h("summary", { text: "Caption TikTok & komentar sematan" }),
+          h("pre", { class: "small", text: x.tiktok }), copyBtn(() => x.tiktok),
+          x.comment ? [h("p", { class: "muted small", text: "Tulis ini sebagai komentar pertama lalu sematkan (pin):" }), h("pre", { class: "small", text: x.comment }), copyBtn(() => x.comment)] : null,
+          h("p", { class: "muted small", text: "Saat unggah di TikTok: tambahkan musik yang sedang tren dengan volume 5-10% agar narasi tetap jelas." })) : null),
       h("div", { class: "acts" }, ...[...[].concat(act(x)), !["render", "mengunggah"].includes(x.state) ? h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(`Buang naskah "${x.title}" beserta audionya? Tidak bisa dibatalkan.`)) post({ id: x.id, action: "buang" }, "Naskah dibuang.")(e); } }) : null].filter(Boolean)));
     const pending = (d.items || []).filter(isPend);
     const rows = (d.items || []).filter((x) => !(pend && isPend(x)) && (x.state !== "tidak" || x.reason !== "naskah terlalu pendek")).slice(0, 10).map(rowOf);
@@ -897,6 +901,11 @@
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Tinjau dulu sebelum diunggah" }), " ", h("span", { class: "badge " + (review ? "published" : "archived"), text: review ? "aktif" : "mati" }),
         h("p", { class: "muted small", text: "Bila aktif, video yang selesai dirender disimpan sebagai pratinjau di sini. Video baru diunggah ke YouTube dan Facebook setelah Anda menonton dan menekan Setujui & unggah. Bila dimatikan, video langsung diunggah setelah dirender." })),
         h("button", { class: "btn ghost sm", type: "button", text: review ? "Matikan" : "Nyalakan", onclick: post({ review: !review }, review ? "Video langsung diunggah setelah dirender." : "Video menunggu tinjauan Anda sebelum diunggah.") })),
+      (() => { // format seri: judul seri + nomor episode di pembuka video, deskripsi, dan caption TikTok
+        const inp = h("input", { type: "text", maxlength: "40", value: st.series ?? "Kisah Perusahaan Indonesia", placeholder: "kosongkan = tanpa seri", "aria-label": "Nama seri" });
+        return h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Format seri" }),
+          h("p", { class: "muted small", text: "Nama seri dan nomor episode (misalnya \"Kisah Perusahaan Indonesia #12\") tampil kecil di pembuka video, di deskripsi YouTube, dan di caption TikTok, supaya penonton mau mengikuti episode berikutnya. Kosongkan untuk mematikan." }), inp),
+          h("button", { class: "btn ghost sm", type: "button", text: "Simpan", onclick: (e) => post({ series: inp.value.trim() }, inp.value.trim() ? `Seri: ${inp.value.trim()}.` : "Format seri dimatikan.")(e) })); })(),
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Status unggahan" }), h("p", { class: "muted small", text: "Selama proyek Google belum diaudit, YouTube mengunci unggahan lewat API sebagai privat. Ubah jadi publik di YouTube Studio." })),
         h("div", { class: "acts" }, ...[["private", "Privat"], ["unlisted", "Tidak publik"], ["public", "Publik"]].map(([v, t]) => h("button", { class: v === st.privacy ? "btn sm" : "btn ghost sm", type: "button", text: t, "aria-pressed": String(v === st.privacy), onclick: post({ privacy: v }, `Status unggahan: ${t}.`) })))),
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Facebook Reels" }), " ", h("span", { class: "badge " + (st.facebook !== false ? "published" : "archived"), text: st.facebook !== false ? "ikut diunggah" : "mati" }),

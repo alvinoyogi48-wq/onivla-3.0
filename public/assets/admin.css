@@ -249,6 +249,7 @@ code.sql{display:block;margin:12px 0;padding:12px;border-radius:10px;background:
 .kartu-item{margin-top:12px}
 @media (max-width:700px){.kartu-grid{grid-template-columns:1fr}}
 .vid-preview{display:block;width:100%;max-width:300px;aspect-ratio:9/16;background:#000;border-radius:12px;margin:8px 0}
+.vid-tiktok{margin:6px 0 10px}.vid-tiktok pre{white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(255,255,255,.05);border-radius:8px;padding:8px;margin:6px 0}.vid-tiktok summary{cursor:pointer;font-weight:600}
 .vid-checks{list-style:none;margin:8px 0 0;padding:0;font-size:.85rem;line-height:1.5}.vid-checks li{margin:0}
 .vid-note{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.vid-note p{margin:0}.vid-note.hot{border-color:var(--warn);background:#f5b73a14}.vid-pending{margin-bottom:14px}.vid-pending h3{margin-top:0}
 /* HP: tidak ada yang boleh melebihi lebar layar (grid tanpa minmax melebar mengikuti teks/pilihan terpanjang) */

@@ -39,25 +39,39 @@ export function videoState(s, now = Date.now()) {
 const hashTag = (s) => cleanText(String(s || ""), 60).replace(/^(PT|Pt)\.?\s+/, "").replace(/\bTbk\.?$/i, "").replace(/[^\p{L}\p{N}]+/gu, "");
 const firstOf = (v, n) => String(v || "").split(/[\n,;]+/).map((x) => cleanText(x.replace(/^\s*[-•*]\s*/, ""), 40)).filter(Boolean).slice(0, n);
 
-/** Judul, deskripsi, dan tag YouTube dari naskah Bagong + profil perusahaan (hanya data yang sudah ada). */
-export function uploadMeta(script, company = {}, site = "") {
+export const DEFAULT_SERIES = "Kisah Perusahaan Indonesia";
+/** Judul, deskripsi, dan tag YouTube dari naskah Bagong + profil perusahaan (hanya data yang sudah ada).
+ * series { name, ep }: format seri ("Kisah Perusahaan Indonesia #12") agar penonton mengikuti episode berikutnya.
+ * tiktok: caption siap salin untuk unggah manual TikTok; comment: pertanyaan untuk komentar yang disematkan. */
+export function uploadMeta(script, company = {}, site = "", series = null) {
   const base = cleanText(script.title || `Kisah ${script.company}`, 90);
   const title = (base.length <= 90 ? `${base} #Shorts` : base).slice(0, 100);
   const name = company.name || script.company || "";
   const url = company.id && site ? `${site}/companies/${encodeURIComponent(company.id)}` : "";
-  const tags = [...new Set([name, hashTag(name), company.ticker, company.category, ...firstOf(company.brands, 3), "sejarah perusahaan", "bisnis Indonesia", "profil perusahaan", "OnivLa", "Shorts"]
+  const brands = firstOf(company.brands, 2);
+  const tags = [...new Set([name, hashTag(name), company.ticker, company.category, ...firstOf(company.brands, 3), series && series.name, "sejarah perusahaan", "bisnis Indonesia", "profil perusahaan", "OnivLa", "Shorts"]
     .map((t) => cleanText(String(t || ""), 60)).filter(Boolean))];
   const keep = []; let len = 0;
   for (const t of tags) { if (len + t.length + 3 > 480) break; keep.push(t); len += t.length + 3; } // batas YouTube 500 karakter
-  const hashtags = ["#Shorts", hashTag(name) && `#${hashTag(name)}`, company.ticker && `#${hashTag(company.ticker)}`, "#BisnisIndonesia", "#OnivLa"].filter(Boolean);
+  // tagar topik: nama, kode saham, kategori, merek (maks. 2), seri; lalu tagar umum
+  const topic = [...new Set([hashTag(name), company.ticker && hashTag(company.ticker), hashTag(company.category), ...brands.map(hashTag), series && series.name && hashTag(series.name)]
+    .filter((t) => t && t.length >= 2 && t.length <= 30))].slice(0, 5).map((t) => `#${t}`);
+  const hashtags = ["#Shorts", ...topic, "#BisnisIndonesia", "#OnivLa"];
+  const ask = cleanText(script.caption || "", 300);
+  const seri = series && series.name ? `${series.name}${series.ep ? ` #${series.ep}` : ""}` : "";
   const description = [
-    cleanText(script.caption || "", 300) || cleanText(script.hook || "", 300),
+    ask || cleanText(script.hook || "", 300),
+    seri ? `Seri ${seri}. Ikuti OnivLa supaya tidak ketinggalan episode berikutnya.` : "",
     url ? `Profil lengkap ${name}: ${url}` : "",
     "Ditulis dari profil perusahaan bersumber di OnivLa. Bila ada data yang keliru, kabari kami lewat kolom komentar.",
     hashtags.join(" "),
   ].filter(Boolean).join("\n\n").slice(0, 4800);
-  return { title, description, tags: keep, categoryId: "27", defaultLanguage: "id", defaultAudioLanguage: "id" };
+  const tiktok = [`${base}${seri ? ` | ${seri}` : ""}`, ask, [...topic, "#BisnisIndonesia", "#FaktaUnik", "#fyp"].join(" ")].filter(Boolean).join("\n\n").slice(0, 2000);
+  return { title, description, tags: keep, categoryId: "27", defaultLanguage: "id", defaultAudioLanguage: "id", tiktok, comment: /\?\s*$/.test(ask) ? ask : "" };
 }
+
+// nomor episode = jumlah video yang sudah terunggah + 1 (penghitung episodes di pengaturan, atau hitungan naskah terunggah)
+const seriesOf = (st, done) => st.series === "" ? null : { name: cleanText(st.series || DEFAULT_SERIES, 40), ep: Math.max(done, Number(st.episodes) || 0) + 1 };
 
 async function companyOf(env, s) {
   if (!env.DB) return {};
@@ -72,12 +86,15 @@ export async function jobFor(env, s, settings) {
   const site = String(env.SITE_URL || "").replace(/\/+$/, "");
   // pola pembuka bergiliran (0-3) menurut jumlah video yang sudah terunggah, agar dua video berurutan tidak dibuka sama
   const done = (await readJson(env, SCRIPTS_KEY, [])).filter((x) => x.video && x.video.state === "terunggah" && x.id !== s.id).length;
+  const series = seriesOf(settings, done);
   return {
     id: s.id, title: s.title, pola: done % 4, company: { id: c.id || "", name: c.name || s.company, year: c.year || "", ticker: c.ticker || "", category: c.category || "", headquarters: c.headquarters || "" },
     lines: [s.hook, ...(s.points || []), s.closing].filter(Boolean), onscreen: s.onscreen || [], narration: s.eleven || elevenNarration(s),
     audio: `/api/admin/kantor/audio?id=${encodeURIComponent(s.id)}&download=1`,
     ...(s.audio && s.audio.words ? { timing: `/api/admin/kantor/audio?id=${encodeURIComponent(s.id)}&words=1` } : {}),
-    review: settings.review !== false, meta: uploadMeta(s, c, site), privacy: ["private", "unlisted", "public"].includes(settings.privacy) ? settings.privacy : "private", facebook: settings.facebook !== false,
+    review: settings.review !== false, meta: uploadMeta(s, c, site, series), series,
+    // ask: pertanyaan pilihan di akhir video (ajakan berkomentar), dari caption yang berupa pertanyaan
+    ask: /\?\s*$/.test(String(s.caption || "")) ? cleanText(s.caption, 160) : "", privacy: ["private", "unlisted", "public"].includes(settings.privacy) ? settings.privacy : "private", facebook: settings.facebook !== false,
   };
 }
 
@@ -242,7 +259,9 @@ export async function finishJob(env, b, { now = Date.now() } = {}) {
       : { ...v, state: "gagal", at: new Date(now).toISOString(), error: cleanText(String(b.error || "gagal tanpa keterangan"), 300) };
   });
   if (!s) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
-  if (ok) await dropPreview(env, id); // sudah di YouTube: salinan pratinjau tidak diperlukan lagi
+  if (ok) { await dropPreview(env, id); // sudah di YouTube: salinan pratinjau tidak diperlukan lagi
+    const st = await readVideoSettings(env), up = (await readJson(env, SCRIPTS_KEY, [])).filter((x) => x.video && x.video.state === "terunggah").length;
+    st.episodes = Math.max((Number(st.episodes) || 0) + 1, up); await writeJson(env, VIDEO_KEY, st); } // nomor episode seri tetap naik walau daftar naskah dipangkas
   await logActivity(env, "sosmed", ok ? `Video "${s.title}" terunggah ke YouTube (${yt})${b.privacy === "private" ? ", masih privat" : ""}${fb ? (fb.id ? `; Facebook Reels ${fb.state === "DRAFT" ? "sebagai draf" : "terbit"}` : `; Facebook gagal: ${fb.error}`) : ""}.` : `Video "${s.title}" gagal: ${s.video.error}`);
   return { id, state: s.video.state };
 }
@@ -301,12 +320,16 @@ export async function videoAdmin(request, env, path, url) {
         if (typeof b.auto_video === "boolean") st.auto_video = b.auto_video;
         if (typeof b.facebook === "boolean") st.facebook = b.facebook;
         if (typeof b.review === "boolean") st.review = b.review;
+        if (typeof b.series === "string") st.series = cleanText(b.series, 40); // "" = tanpa format seri
         if (["private", "unlisted", "public"].includes(b.privacy)) st.privacy = b.privacy;
         await writeJson(env, VIDEO_KEY, st);
       }
     } else if (request.method !== "GET") return fail("Method not allowed", 405);
     const now = Date.now(), all = await readJson(env, SCRIPTS_KEY, []);
     const items = all.slice().reverse().map((s) => ({ id: s.id, title: s.title, company: s.company, ...videoState(s, now) }));
+    // video yang menunggu tinjauan: caption TikTok siap salin (TikTok diunggah manual)
+    const st2 = await readVideoSettings(env), up = all.filter((x) => x.video && x.video.state === "terunggah").length, site = String(env.SITE_URL || "").replace(/\/+$/, "");
+    for (const it of items) if (it.state === "pratinjau") { const s = all.find((x) => x.id === it.id), m = uploadMeta(s, await companyOf(env, s), site, seriesOf(st2, up)); it.tiktok = m.tiktok; it.comment = m.comment; }
     return json({ ok: true, data: { settings: await readVideoSettings(env), items, coverage: await coverage(env, all, now), trigger: { configured: !!env.GITHUB_TOKEN, repo: String(env.GITHUB_REPO || GITHUB_REPO) } } });
   } catch (e) { return json({ ok: false, error: String(e && e.message || e).slice(0, 300) }, (e && e.status) || 502); }
 }

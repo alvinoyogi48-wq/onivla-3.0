@@ -2502,3 +2502,32 @@ test("Adegan mengikuti narasi: ganti nama 'dengan nama', induk usaha di layar, p
   const fw = food.join(" ").split(/\s+/).map((w, i) => ({ w, s: i * 0.4, e: i * 0.4 + 0.3 }));
   assert.equal(planSegments({ lines: food, narration: food.join("\n\n"), onscreen: [], company: { category: "Makanan" } }, fw, 300)[1].kind, "produk");
 });
+
+test("FYP: format seri, tagar topik, caption TikTok, pertanyaan pilihan di akhir video", async () => {
+  const { uploadMeta } = await import("../src/video.js");
+  const { MIN_SCRIPT_WORDS, MAX_SCRIPT_WORDS } = await import("../src/planner.js");
+  assert.deepEqual([MIN_SCRIPT_WORDS, MAX_SCRIPT_WORDS], [55, 90]);
+  const m = uploadMeta({ title: "Allo Bank: Bank Digital Sejak 1992", caption: "Kamu pakai Allo Bank atau bank digital lain?" },
+    { id: "allo", name: "PT Allo Bank Indonesia Tbk", ticker: "BBHI", category: "Perbankan", brands: "Allo Bank, Allo Prime" }, "https://onivla.test", { name: "Kisah Perusahaan Indonesia", ep: 12 });
+  assert.match(m.description, /Seri Kisah Perusahaan Indonesia #12/);
+  assert.match(m.description, /#BBHI #Perbankan #AlloBank/);
+  assert.match(m.tiktok, /^Allo Bank: Bank Digital Sejak 1992 \| Kisah Perusahaan Indonesia #12/);
+  assert.match(m.tiktok, /#fyp/); assert.doesNotMatch(m.tiktok, /#Shorts/);
+  assert.equal(m.comment, "Kamu pakai Allo Bank atau bank digital lain?");
+  assert.equal(uploadMeta({ title: "X", caption: "Bukan pertanyaan." }, { name: "X" }).comment, "");
+  // job: seri bernomor episode dan pertanyaan akhir; seri bisa diganti/dimatikan dari admin
+  const env = createEnv();
+  await post(env, "/api/admin/companies", { id: "allo", name: "PT Allo Bank Indonesia Tbk", category: "Perbankan", ticker: "BBHI", description: "d", sources: SRC, status: "published" });
+  const old = new Date(Date.now() - 25 * 3600e3).toISOString();
+  await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([
+    { id: "n-lama", title: "Lama", company_id: "allo", hook: "H.", points: ["a.", "b."], closing: "c.", words: 70, unverified: [], video: { state: "terunggah", youtube_id: "x" } },
+    { id: "n-allo", title: "Allo", company_id: "allo", hook: "H.", points: ["a.", "b."], closing: "c.", caption: "Kamu tim A atau tim B?", words: 70, unverified: [], audio: { at: old } }]));
+  await post(env, "/api/admin/kantor/video", { auto_video: true });
+  let d = (await j(await post(env, "/api/admin/kantor/video/next", { peek: true }))).data;
+  assert.deepEqual(d.job.series, { name: "Kisah Perusahaan Indonesia", ep: 2 });
+  assert.equal(d.job.ask, "Kamu tim A atau tim B?");
+  await post(env, "/api/admin/kantor/video", { series: "" });
+  d = (await j(await post(env, "/api/admin/kantor/video/next", { peek: true }))).data;
+  assert.equal(d.job.series, null);
+  assert.doesNotMatch(d.job.meta.description, /Seri /);
+});

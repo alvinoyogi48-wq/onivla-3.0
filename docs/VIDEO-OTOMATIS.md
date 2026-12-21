@@ -110,3 +110,14 @@ Butuh `python3` (dengan numpy dan Pillow) serta `ffmpeg`. Hasilnya ada di `video
 - Pen/toon (claude-animated-shorts, MIT).
 
 Teks lisensinya ada di `video/LICENSES/`.
+
+## Fitur FYP (4.0.40)
+
+- **Detik pertama**: judul pembuka sudah penuh di frame 0 dan "meletup" (tanpa fade), plus hentakan suara di detik 0.
+- **Pembuka bervariasi**: ruang server (kalimat tentang digital/aplikasi/teknologi), atap gedung malam, lobi, atau jalan.
+- **Naskah 25-35 detik** (60-80 kata) dengan pancingan (open loop) yang dijawab di akhir, dan penutup berupa pertanyaan pilihan.
+- **Kartu pertanyaan** 3 detik terakhir video (dari caption yang berupa pertanyaan) + "Tulis jawabanmu di komentar".
+- **Format seri**: "Kisah Perusahaan Indonesia #N" kecil di pembuka, di deskripsi YouTube, dan caption TikTok. Nama seri diatur di
+  admin → Video → Pengaturan → Format seri (kosongkan untuk mematikan).
+- **Judul diawali merek**, tagar topik (nama, kode saham, kategori, merek).
+- **Caption TikTok siap salin** + komentar untuk disematkan di panel "Menunggu tinjauan".

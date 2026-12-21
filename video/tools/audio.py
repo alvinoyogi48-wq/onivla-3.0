@@ -116,6 +116,7 @@ def sting():
 ZONE = {"hook": "A", "sejarah": "H" if JOB.get("tema", "pangan") == "tambang" else "A", "produk": "B", "ekspor": "C", "bursa": "D", "info": "D",
         "usaha": "D", "tambang": "F", "layanan": "G", "nama": "H", "peta": "H", "peringkat": "H",
         "penutup": "E" if JOB.get("tema", "pangan") == "pangan" else "A"}
+if SEGS: place(sfx, sting(), 0.0, 0.45)  # hentakan di detik 0: pembuka langsung terasa, tidak pelan
 for i, sg in enumerate(SEGS):
     a, b, k = sg["a"], sg["b"], sg["kind"]; L = b - a
     if i and ZONE.get(k, k) != ZONE.get(SEGS[i - 1]["kind"], SEGS[i - 1]["kind"]): place(sfx, whoosh(0.6), max(0, F(a) - 0.3), 0.6)

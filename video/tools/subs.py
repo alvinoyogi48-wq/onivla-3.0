@@ -116,7 +116,29 @@ if title and segs:
     lines.append(cur); lines = lines[:4]
     fs = 112 if len(lines) <= 3 else 96
     txt = '\\N'.join(('{\\c' + AMBER + '}' if i == len(lines) - 1 else '') + l for i, l in enumerate(lines))
-    ev.append(f'Dialogue: 4,{ts(0)},{ts(hook_end)},K,,0,0,0,,{{\\an5\\pos(540,420)\\fs{fs}\\c{IVORY}\\fscx96\\fscy96\\t(0,500,\\fscx100\\fscy100)\\fad(0,220)}}{txt}')
+    # detik pertama langsung "nendang": judul sudah penuh di frame 0 (tanpa fade masuk), meletup besar lalu mantul ke ukuran normal
+    ev.append(f'Dialogue: 4,{ts(0)},{ts(hook_end)},K,,0,0,0,,{{\\an5\\pos(540,420)\\fs{fs}\\c{IVORY}\\fscx122\\fscy122\\t(0,150,\\fscx95\\fscy95)\\t(150,280,\\fscx100\\fscy100)\\fad(0,220)}}{txt}')
+    # format seri: nama seri + nomor episode kecil di atas judul (bukan logo; teks biasa)
+    ser = job.get('series') or {}
+    if ser.get('name'):
+        lab = esc(str(ser['name'])).upper() + (f"  #{int(ser['ep'])}" if str(ser.get('ep', '')).isdigit() else '')
+        ev.append(f'Dialogue: 4,{ts(0)},{ts(hook_end)},T,,0,0,0,,{{\\an5\\pos(540,{420 - len(lines) * fs // 2 - 70})\\fnPoppins SemiBold\\fs40\\fsp5\\c{TEAL}\\fad(0,220)}}{lab}')
+
+# ---------- akhir video: pertanyaan pilihan (ajakan berkomentar) 3 detik terakhir ----------
+ask = re.sub(r'[{}\\]', '', str(job.get('ask') or '')).strip()
+if ask and segs:
+    dur = segs[-1]['b'] / 30; a0 = max(dur - 3.2, segs[-1]['a'] / 30 + 0.5)
+    q_lines, cur = [], ''
+    for w in ask.split():
+        t = (cur + ' ' + w).strip()
+        if len(t) <= 20 or not cur: cur = t
+        else: q_lines.append(cur); cur = w
+    q_lines.append(cur); q_lines = q_lines[:4]
+    h = 70 + len(q_lines) * 96 + 90
+    y0 = max(150, 440 - h // 2)
+    ev.append(f'Dialogue: 5,{ts(a0)},{ts(dur)},T,,0,0,0,,{{\\an7\\pos(80,{y0})\\c{NAVY}\\alpha&H30&\\bord0\\shad0\\fad(150,0)\\p1}}m 24 0 l 896 0 b 909 0 920 11 920 24 l 920 {h - 24} b 920 {h - 11} 909 {h} 896 {h} l 24 {h} b 11 {h} 0 {h - 11} 0 {h - 24} l 0 24 b 0 11 11 0 24 0{{\\p0}}')
+    ev.append(f'Dialogue: 6,{ts(a0)},{ts(dur)},T,,0,0,0,,{{\\an8\\pos(540,{y0 + 40})\\fnPoppins ExtraBold\\fs80\\c{IVORY}\\fscx90\\fscy90\\t(0,200,\\fscx100\\fscy100)\\fad(150,0)}}' + '\\N'.join(esc(l) for l in q_lines))
+    ev.append(f'Dialogue: 6,{ts(a0 + 0.4)},{ts(dur)},T,,0,0,0,,{{\\an2\\pos(540,{y0 + h - 30})\\fnPoppins SemiBold\\fs44\\fsp3\\c{AMBER}\\fad(200,0)}}TULIS JAWABANMU DI KOMENTAR')
 
 # ---------- tipografi kinetik: angka/nama besar Playfair Display + garis amber yang tergambar ----------
 print(len(kin), 'kata tipografi kinetik')
