@@ -16,6 +16,14 @@ Pemilik menyukai gaya episode PIK 2 dan meminta semua video berikutnya dibuat se
    penutup memakai jaket hitam khasnya. Selain baju, jangan mengubah karakter Alvino (wajah, rambut, topi, bendera), jangan memberi label nama, jangan memakai logo merek, jangan mengarang data.
 9. Periksa contoh gambar di ukuran penuh sebelum render, lalu cek hasil akhirnya sebelum dikirim.
 
+### Gaya bawaan untuk video berikutnya: "Badai" (permintaan pemilik, 22 Des 2026, berlaku sampai diganti)
+Contoh lengkap: `video/episode/badai-konten/` (adegan, naskah, waktu kata).
+- Satu kamera menyambung dari awal sampai akhir (`BT` di `adegan.js`): tanpa potongan dan tanpa kilat putih, melesat ke hal yang sedang diucapkan.
+- Satu dunia besar yang mewakili masalahnya, lalu berubah suasana (gelap ke terang) saat masalah selesai, dan kembali ke awal di kata terakhir.
+- Yang dipakai ulang adalah gayanya. Dunia dan ceritanya mengikuti narasi tiap video, jangan selalu perahu dan ombak kertas.
+- Subtitle di atas y 1550 supaya tidak tertutup caption TikTok/Shorts, dan tidak menutupi wajah atau papan.
+- Untuk promo produk dengan alur yang sama persis, cukup pakai skill `onivla-badai-3d` (nomor 8 di paket skill).
+
 Alur: profil bersumber -> naskah -> pemilik merekam di ElevenLabs -> adegan khusus -> contoh gambar -> render -> cek -> kirim.
 Adegan khusus disimpan di `video/episode/<id perusahaan>/` dan dipakai otomatis oleh mesin (lewat chat maupun tombol "Buat sekarang"):
 - `episode.json`: daftar klip; `mulai` dan `peristiwa.saat` berisi frasa yang diucapkan narasi, jadi waktunya mengikuti rekaman apa pun.
