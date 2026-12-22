@@ -5,12 +5,13 @@
 import { M, clamp, lerp, ramp, camFromKeys, idle, blinkAt, walk, q } from './motion.js';
 import { ZA, ZB, ZC, ZD, ZE, ZF, ZG, ZH, ZI, ZJ, ZK, ROOF, SIGN, SCREEN, QUAY, FLOOR, MAPB, RANKB } from './world.js';
 import { JOB } from './job.js';
+import * as EP from './episode.js'; // adegan khusus perusahaan ini (bila ada), lihat tools/episode.mjs
 export const FPS = 30, TOTAL = JOB.frames;
 // tema dari kategori perusahaan (video/tools/tema.mjs). Job lama tanpa tema = pangan (perilaku lama).
 export const TEMA = JOB.tema || 'pangan';
 const MAKAN = TEMA === 'pangan'; // penutup makan mi di teras hanya untuk perusahaan pangan; lainnya di jalan depan papan nama
 const LIGHT_OF = { hook: 'day', sejarah: 'retro', produk: 'day', tambang: 'day', layanan: 'day', ekspor: 'day', bursa: 'day', info: 'day', nama: 'day', peta: 'day', peringkat: 'day', usaha: 'day', penutup: 'golden' };
-export const SHOTS = JOB.segs.map((s, i) => ({ id: s.kind + i, kind: s.kind, i, a: s.a, b: s.b, text: s.text || '', countries: s.countries || [], grow: !!s.grow, board: !!s.board, keys: s.keys || null, reveal: s.reveal || null,
+export const SHOTS = JOB.segs.map((s, i) => ({ id: s.kind + i, kind: s.kind, i, a: s.a, b: s.b, text: s.text || '', countries: s.countries || [], grow: !!s.grow, board: !!s.board, ep: s.ep || '', keys: s.keys || null, reveal: s.reveal || null,
   names: s.names || [], map: s.map || null, ranks: s.ranks || null, items: s.items || [], head: s.head || '', v: s.v || 0, sub: s.sub || '', founded: !!s.founded, ev: s.ev || [], light: LIGHT_OF[s.kind] || 'day' }));
 // pola pembuka (0: dorong ke papan nama, 1: turun dari udara, 2: mulai dekat Alvino lalu mundur, 3: berjalan di jalan setinggi mata menuju papan)
 // bergiliran dari server (job.pola 0-3) agar dua video berurutan tidak dibuka dengan gerak kamera yang sama; job lama: dari id naskah.
@@ -48,6 +49,7 @@ SHOTS.forEach((S) => { const n = SHOTS.filter((x) => x.kind === S.kind && x.i < 
   // layar daftar produk/bidang usaha bank & teknologi: di lobi kantor atau ruang server, tidak sama dengan adegan sebelumnya/pembuka
   else if (S.kind === 'usaha' && (TEMA === 'bank' || TEMA === 'digital')) z = LOK.usaha || (TEMA === 'bank' ? ['J', 'I', 'D'] : ['I', 'J', 'D']).filter((x) => x !== prevZ && x !== OPEN_Z)[0];
   else z = zoneOfKind(S.kind);
+  if (S.ep) z = EP.zona(S);
   S.zone = z; prevZ = z;
   if (z === 'K') S.light = 'night'; else if (z === 'I') S.light = 'server'; else if (S.open) S.light = 'day'; });
 const zoneOf = (S) => S.zone;
@@ -79,7 +81,7 @@ const TINT = {
   digital: { day: { skyTop: '#2f8cf0', skyHor: '#c6ecff', fog: '#cdebff', sky: '#c6e4fa', sat: 1.24, vig: 0.15 },
     golden: { skyTop: '#7a62c4', skyHor: '#ffb98a', sat: 1.2 } },
 };
-export const lightFor = (S) => ({ ...LIGHTS[S.light], ...((TINT[TEMA] || {})[S.light] || {}) });
+export const lightFor = (S) => S.ep ? EP.cahaya(S, LIGHTS) : ({ ...LIGHTS[S.light], ...((TINT[TEMA] || {})[S.light] || {}) });
 
 // ---------- cameras (keys relative to the shot: u in 0..1) ----------
 const SY = SIGN.y, SZ = SIGN.z;
@@ -179,6 +181,7 @@ const SHADOW = { H: [ZH, 2, 2], A: [ZA, 2, 2], B: [ZB, 1, 0.5], C: [ZC, 2, -10],
 const BOARD_SHADOW = { tambang: [ZF - 21, 2, -3], layanan: TEMA === 'bank' ? [ZG + 8, 2, -1] : [ZG - 14, 2, -3] };
 export const camAt = (f) => {
   // satu gerakan utuh per adegan, kecuali adegan yang kameranya mengikuti ketukan (produk, papan berketukan); pembuka mulai cepat
+  { const S = shotAt(f); if (S.ep) { const c = EP.kamera(S, f); c.flash = 0; for (const a of FLASH) if (f >= a && f < a + 6) c.flash = (1 - (f - a) / 6) * 0.35; return c; } }
   const S = shotAt(f), beat = S.kind === 'produk' || ((S.kind === 'tambang' || S.kind === 'layanan') && S.board);
   // tanpa sentakan zoom di kata kunci (terbaca "zoom mendadak" oleh cek kamera halus); penekanan lewat tipografi & letupan
   const c = camFromKeys(CAMS.get(S.i), f, { kicks: beat ? KICKS : [], glide: beat ? null : S.kind === 'hook' || S.open ? 'bellOut' : 'bell' });
@@ -200,6 +203,7 @@ export const camAt = (f) => {
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export const dofAt = (f) => {
   const S = shotAt(f), C = camAt(f), u = (f - S.a) / Math.max(1, S.b - S.a);
+  if (S.ep) return EP.lensa(S, f);
   if (S.kind === 'produk') return u > 0.3 && u < 0.8 ? { focus: dist(C.pos, C.look), cinf: 9 } : { focus: dist(C.pos, [ZB, 1.8, 2]), cinf: 5 };
   if (S.open && u < 0.35) return { focus: dist(C.pos, S.zone === 'K' ? [ZK - 0.4, ROOF + 1.7, 4.2] : [ZX[S.zone] - 1.0, 1.7, 7.2]), cinf: 3 }; // wajah Alvino tajam
   if (S.zone === 'B' && S.kind === 'penutup') return { focus: dist(C.pos, u > 0.5 ? [ZB + 0.9, 1.7, 4.8] : [ZB, 1.6, 1.8]), cinf: 3 };
@@ -232,6 +236,7 @@ export const worldAt = (f) => {
   const lit = S.kind === 'bursa' ? litFrames(S).filter((x) => f >= x).length : 0;
   const ek = SHOTS.find((x) => x.kind === 'ekspor');
   return {
+    ep: S.ep ? EP.keadaan(S, f) : null,
     sign: { v: 0, flip: 0, glow, ...(S.kind === 'sejarah' && SEJ === 'A' && S.sub ? { sub: S.sub } : {}) },
     sign2: sign2At(S, f, glow),
     signK: { glow: S.open && S.zone === 'K' ? glow : 0, ...(S.open && S.zone === 'K' && S.sub ? { sub: S.sub } : {}) },
@@ -262,6 +267,7 @@ const SWAP = {
 };
 export const actorsAt = (f, T) => {
   const S = shotAt(f), out = [], u = (f - S.a) / Math.max(1, S.b - S.a);
+  if (S.ep) return EP.tokoh(S, f, T);
   const tint = S.light === 'golden' ? '#ffe0c4' : S.light === 'retro' ? '#f4e6cc' : S.light === 'night' ? '#b4c0e8' : S.light === 'server' ? '#dfe8ff' : '#ffffff';
   const A = (o, pos, ex = {}) => out.push(R(T, 'alvino', live(f, 31, o), pos, { tint, ...ex })); // Alvino, pemandu cerita OnivLa
   const P = (who0, seed, o, pos, ex = {}) => { // warga di jalan depan papan nama diganti tokoh sesuai tema (penambang, petugas bank, kurir)
@@ -446,6 +452,7 @@ const grow = (p, t) => { // tiga gedung tumbuh + panah naik (ilustrasi, tanpa an
 
 export const fxAt = (f, T) => {
   const S = shotAt(f), out = [], u = (f - S.a) / Math.max(1, S.b - S.a);
+  if (S.ep) return EP.efek(S, f, T);
   const outdoor = S.kind === 'tambang' || (S.kind === 'layanan' && TEMA !== 'bank') || zoneOf(S) === 'H';
   if (S.zone !== 'K' && !S.open && (S.kind === 'sejarah' || S.kind === 'hook' || S.kind === 'penutup' || S.kind === 'ekspor' || outdoor)) {
     const t = q((f % 300) / 300, 3), base = S.kind === 'penutup' ? (MAKAN ? [ZE - 6, 7, -8] : [ZA - 8, 14, -6]) : S.kind === 'ekspor' ? [ZC - 6, 14, -30]

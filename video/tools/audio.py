@@ -160,6 +160,11 @@ for i, sg in enumerate(SEGS):
     if i and L >= 75 and k in ("sejarah", "info", "layanan", "usaha", "nama", "produk", "ekspor", "bursa", "peta", "peringkat", "penutup", "tambang"):
         place(sfx, swish(), F(a) + 0.15, 0.4)
 
+# episode khusus: bunyi tepat saat peristiwa di gambar (papan muncul, angka naik); yang sudah berbunyi lewat ev tidak diulang
+EVF = [sg["a"] + u * (sg["b"] - sg["a"]) for sg in SEGS for u in (sg.get("ev") or [])]
+for j, fr in enumerate(sorted((JOB.get("peristiwa") or {}).values())):
+    if all(abs(fr - e) > 3 for e in EVF): place(sfx, pop(), F(fr), 0.7); place(sfx, ding(1046 * 2 ** (j * 2 / 12)), F(fr), 0.35)
+
 def save(name, x):
     pcm = (np.clip(x / max(1e-6, np.abs(x).max()) * 0.9, -1, 1) * 32767).astype(np.int16)
     with wave.open(name, "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())

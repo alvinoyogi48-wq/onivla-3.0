@@ -96,6 +96,7 @@ for gi, g in enumerate(groups):
         top = top and g[0]['s'] >= HOOK_T  # selama judul pembuka tampil, subtitle tidak naik ke atas (bertabrakan dengan judul)
         # detik-detik pertama kamera dekat wajah Alvino: subtitle turun ke bawah badan agar wajah tidak tertutup
         y = 470 if top else 1700 if g[0]['s'] < HOOK_T else 1700 if sg and sg['kind'] == 'penutup' else 1330  # penutup berakhir dekat wajah Alvino: subtitle di bawah badan agar wajah tidak tertutup
+        if sg and sg.get('suby'): y = sg['suby']  # episode khusus: posisi subtitle supaya tidak menimpa tulisan di adegan
         ev.append(f'Dialogue: 0,{ts(a)},{ts(b)},S,,0,0,0,,{{\\an5\\move(540,{y + (18 if k == 0 else 0)},540,{y},0,140)}}{anim}' + ' '.join(parts))
 
 # ---------- motion graphic: penanda bab di awal tiap adegan (garis teal tergambar + nomor + label) ----------
@@ -104,6 +105,7 @@ LABEL = {'sejarah': 'AWAL MULA', 'info': 'FAKTA', 'layanan': 'LAYANAN', 'usaha':
 n = 0
 for s in segs:
     lab = (s.get('head') if s['kind'] == 'usaha' and s.get('head') else LABEL.get(s['kind']))
+    lab = s.get('label', lab)  # episode khusus menentukan labelnya sendiri
     if not lab or (s['b'] - s['a']) < 75: continue
     a = max(s['a'] / 30 + 0.15, HOOK_T); b = min(s['b'] / 30, a + 2.6)
     if b - a < 1.2: continue  # adegan tertutup judul pembuka: tanpa penanda

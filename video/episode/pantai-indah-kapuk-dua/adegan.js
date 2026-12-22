@@ -1,11 +1,13 @@
 // Lokasi khusus episode PIK 2: L kawasan properti tepi laut, M pabrik kaleng, N ruang jual-beli saham.
-// Tiap klip menampilkan apa yang sedang diucapkan narasi (S.pik = p0..p7).
+// Tiap klip menampilkan apa yang sedang diucapkan narasi (S.ep = p0..p7).
+import { JOB } from './job.js';
 import { M as E, clamp, lerp, ramp, idle, blinkAt, walk, q } from './motion.js';
+export const zona = (S) => 'EP' + ({ p0: 1, p4: 1, p5: 1, p7: 1, p3: 3, p8: 3 }[S.ep] || 2);
 export const XL = 1400, XM = 1800, XN = 1900;
 const FONT = 'Poppins, "DejaVu Sans", Arial, sans-serif';
-export const pikLight = (S, L) => S.pik === 'p2' ? { ...L.retro, shadowExt: 14 } : { ...L.day, shadowExt: 'p1p3p6p8'.includes(S.pik) ? 13 : 26 };
+export const cahaya = (S, L) => S.ep === 'p2' ? { ...L.retro, shadowExt: 14 } : { ...L.day, shadowExt: 'p1p3p6p8'.includes(S.ep) ? 13 : 26 };
 
-export function buildPik(ctx, { world, C, canvasTex, flat }) {
+export function bangun(ctx, { world, C, canvasTex, flat }) {
   const { THREE, add, box, tbox, P, water, M } = ctx, NOSH = { cast: false };
   const G = (x) => { const g = new THREE.Group(); g.position.x = x; world.add(g); return g; };
   const L = G(XL), F = G(XM), N = G(XN);
@@ -107,7 +109,7 @@ export function buildPik(ctx, { world, C, canvasTex, flat }) {
   for (let i = 0; i < 3; i++) for (let k = 0; k < 3 - i; k++) ikat(N, (k - (2 - i) / 2) * 0.8, 1.07 + i * 0.21, 0.9, 0.75, 0.2, 0.42);
   const tags = [['AGUNG SEDAYU', -1.22], ['SALIM GROUP', 1.22]].map(([t, x]) => { const g = new THREE.Group(); g.position.set(x, 2.62, 3.2); N.add(g); add(tbox(2.2, 0.72, 0.12, 1), C('#17324a'), 0, 0, 0, g); const c = canvasTex(900, 260); c.g.fillStyle = '#f5bf2c'; c.g.fillRect(0, 0, 900, 260); teks(c.g, t, 450, 135, 130, 830, '#17324a', 900); c.t.needsUpdate = true; add(new THREE.PlaneGeometry(2.08, 0.6), flat(c.t), 0, 0, 0.08, g, NOSH); return g; });
 
-  return (W, f) => { const p = W.pik; L.visible = F.visible = N.visible = !!p; if (!p) return;
+  return (W, f) => { const p = W.ep; L.visible = F.visible = N.visible = !!p; if (!p) return;
     const pop = (o, k) => { o.visible = k > 0.01; o.scale.set(1, Math.max(0.01, k), 1); };
     towers.forEach(({ g, d }) => pop(g, E.back(clamp((p.grow - d) / 0.35), 1.1))); houses.forEach(({ g, d }) => pop(g, E.back(clamp((p.grow - d) / 0.3), 1.1)));
     money.visible = p.id === 'p0'; left.visible = p.id === 'p4'; gate.visible = p.id === 'p5'; pilih.visible = p.id === 'p7';
@@ -118,9 +120,9 @@ export function buildPik(ctx, { world, C, canvasTex, flat }) {
   };
 }
 
-const EV = { agung: 325, salim: 354, persen: 388, properti: 487, nama: 592 };
-export const pikWorld = (S, f) => ({ id: S.pik, grow: S.pik === 'p4' ? ramp(f, EV.properti, S.b - 6) * 1.0 : 1, uang: S.pik === 'p0' ? 0.5 + 0.6 * E.easeOut(ramp(f, 0, 72)) : 1,
-  nama: f >= EV.nama ? 'b' : 'a', flip: S.pik === 'p5' ? clamp(Math.abs(f - EV.nama) / 6) : 1, saham: S.pik === 'p8' ? Math.round(80 * E.easeOut(ramp(f, S.a, EV.persen + 26))) : -1,
+const EV = JOB.peristiwa || {}; // frame saat katanya diucapkan (tools/episode.mjs)
+export const keadaan = (S, f) => ({ id: S.ep, grow: S.ep === 'p4' ? ramp(f, EV.properti, S.b - 6) * 1.0 : 1, uang: S.ep === 'p0' ? 0.5 + 0.6 * E.easeOut(ramp(f, 0, 72)) : 1,
+  nama: f >= EV.nama ? 'b' : 'a', flip: S.ep === 'p5' ? clamp(Math.abs(f - EV.nama) / 6) : 1, saham: S.ep === 'p8' ? Math.round(80 * E.easeOut(ramp(f, S.a, EV.persen + 26))) : -1,
   tag: [E.back(ramp(f, EV.agung, EV.agung + 10)), E.back(ramp(f, EV.salim, EV.salim + 10))] });
 const CAM = { // [posisi, arah pandang, fov] awal -> akhir
   p0: [[[XL + 0.3, 2.0, 10.6], [XL + 0.05, 2.5, -4], 44], [[XL + 2.4, 4.8, 17], [XL, 4.9, -12], 47], 'easeOut'],
@@ -133,21 +135,21 @@ const CAM = { // [posisi, arah pandang, fov] awal -> akhir
   p6: [[[XM + 1.5, 2.2, 6.6], [XM + 0.1, 1.9, 0], 46], [[XM + 0.2, 2.4, 7.8], [XM + 0.1, 2.1, 0], 46]],
   p7: [[[XL + 2.8, 5.4, 19], [XL, 5.0, -12], 47], [[XL + 0.3, 2.0, 10.6], [XL + 0.05, 2.5, -4], 44]],
 };
-export const pikCam = (S, f) => { const [a, b, e] = CAM[S.pik], t = E[e === 'easeOut' ? 'bellOut' : 'bell'](ramp(f, S.a, S.b)), l3 = (x, y) => x.map((v, i) => lerp(v, y[i], t));
-  const pos = l3(a[0], b[0]); return { pos, look: l3(a[1], b[1]), fov: lerp(a[2], b[2], t), roll: 0, shadowAt: S.pik === 'p1' || S.pik === 'p2' || S.pik === 'p6' ? [XM, 1, 1] : S.pik === 'p3' || S.pik === 'p8' ? [XN, 1, 1] : [XL, 2, 1] }; };
+export const kamera = (S, f) => { const [a, b, e] = CAM[S.ep], t = E[e === 'easeOut' ? 'bellOut' : 'bell'](ramp(f, S.a, S.b)), l3 = (x, y) => x.map((v, i) => lerp(v, y[i], t));
+  const pos = l3(a[0], b[0]); return { pos, look: l3(a[1], b[1]), fov: lerp(a[2], b[2], t), roll: 0, shadowAt: S.ep === 'p1' || S.ep === 'p2' || S.ep === 'p6' ? [XM, 1, 1] : S.ep === 'p3' || S.ep === 'p8' ? [XN, 1, 1] : [XL, 2, 1] }; };
 
 const jas = (tunic, tie, skin, ex = {}) => ({ tunic, collar: true, tie, skin, hair: '#1f1714', pants: '#20283a', shoes: '#202020', ...ex });
 const JA = jas('#24364f', '#d2452f', '#f0c49c'), JB = jas('#4a3a5a', '#e0a526', '#d9a57a', { stout: true });
 const PEK = { tunic: '#2c5a8a', skin: '#c4895e', cap: '#f2c13a', apron: '#e8e0cc', pants: '#2c3446', shoes: '#3a2a22' };
-export const pikActors = (S, f, T) => { const out = [], u = ramp(f, S.a, S.b), tint = S.pik === 'p2' ? '#f4e6cc' : '#ffffff';
+export const tokoh = (S, f, T) => { const out = [], u = ramp(f, S.a, S.b), tint = S.ep === 'p2' ? '#f4e6cc' : '#ffffff';
   const A = (who, seed, o, x, z, ex = {}) => { const i = idle(f, seed), O = { seed, blink: blinkAt(f, seed), bob: q(i.bob, 3), tilt: q(i.tilt, 1), headTilt: q(i.headTilt, 1), ...o }; const nm = typeof who === 'string' ? who : 'o' + seed;
     out.push({ who: typeof who === 'string' ? who : 'petugas', key: nm + JSON.stringify(O), draw: (p) => T.tokoh(p, who, O), x, y: 0, z, tint, ...ex }); };
   const jalan = (s) => { const w = walk(f, S.a, 1, 0.7); return { bob: q(Math.abs(Math.sin(w.phase * 6.283)) * 0.02, 3), tilt: q(3 * Math.sin(w.phase * 6.283 + s), 1), wk: q(w.phase, 2) }; };
   const gembira = (s) => ({ bob: q(Math.abs(Math.sin((f + s) * 0.35)) * 0.03, 3) });
-  switch (S.pik) {
+  switch (S.ep) {
     case 'p0': A('alvino', 31, { L: 'up', R: 'up', expr: 'shock', facing: 0, ...gembira(0) }, XL + 0.05, 5.8); break;
-    case 'p1': A('alvino', 31, f >= 128 ? { L: 'up', R: 'up', expr: 'shock', facing: 0, ...gembira(0) } : { R: 'head', expr: 'bingung', facing: -1, look: -0.4 }, XM + 0.35, 2.3); A(PEK, 41, { R: 'lift', expr: 'smile', facing: 1 }, XM - 0.6, -1.7); A(PEK, 42, { R: 'point', expr: 'smile', facing: -1 }, XM + 5.8, 1.8); break;
-    case 'p2': A('alvino', 31, f < 205 ? { R: 'point', L: 'hip', expr: 'yakin', facing: 1, look: 0.4 } : f < 244 ? { R: 'head', expr: 'bingung', facing: 1, look: 0.4 } : { R: 'thumb', L: 'hip', expr: 'laugh', facing: 0, ...gembira(4) }, XM - 0.9, 4.4); A(PEK, 41, { R: 'lift', expr: 'smile', facing: 1 }, XM + 1.0, 2.2); A(PEK, 42, { L: 'hip', R: 'wave', wv: q(f * 0.3, 1), expr: 'grin', facing: -1 }, XM - 1.6, -1.7); break;
+    case 'p1': A('alvino', 31, f >= S.a + 32 ? { L: 'up', R: 'up', expr: 'shock', facing: 0, ...gembira(0) } : { R: 'head', expr: 'bingung', facing: -1, look: -0.4 }, XM + 0.35, 2.3); A(PEK, 41, { R: 'lift', expr: 'smile', facing: 1 }, XM - 0.6, -1.7); A(PEK, 42, { R: 'point', expr: 'smile', facing: -1 }, XM + 5.8, 1.8); break;
+    case 'p2': A('alvino', 31, f < S.a + 40 ? { R: 'point', L: 'hip', expr: 'yakin', facing: 1, look: 0.4 } : f < S.a + 79 ? { R: 'head', expr: 'bingung', facing: 1, look: 0.4 } : { R: 'thumb', L: 'hip', expr: 'laugh', facing: 0, ...gembira(4) }, XM - 0.9, 4.4); A(PEK, 41, { R: 'lift', expr: 'smile', facing: 1 }, XM + 1.0, 2.2); A(PEK, 42, { L: 'hip', R: 'wave', wv: q(f * 0.3, 1), expr: 'grin', facing: -1 }, XM - 1.6, -1.7); break;
     case 'p3': { const m = (f0) => E.smooth(ramp(f, f0 - 36, f0)), ja = m(EV.agung), jb = m(EV.salim), O1 = ja < 1 ? jalan(1) : gembira(2), O2 = jb < 1 ? jalan(3) : gembira(8);
       A(JA, 51, { R: ja < 1 ? 'hang' : 'wave', wv: q(f * 0.3, 1), L: 'hip', expr: 'grin', facing: 1, ...O1 }, q(XN - 1.22 - 3.4 * (1 - ja), 2), 3.2);
       A(JB, 52, { R: jb < 1 ? 'hang' : 'wave', wv: q(f * 0.3 + 1, 1), L: 'hip', expr: 'grin', facing: -1, ...O2 }, q(XN + 1.22 + 3.4 * (1 - jb), 2), 3.2); break; }
@@ -161,8 +163,8 @@ export const pikActors = (S, f, T) => { const out = [], u = ramp(f, S.a, S.b), t
     case 'p7': A('alvino', 31, u < 0.45 ? { R: 'point', L: 'hip', expr: 'grin', facing: 1 } : f < S.b - 16 ? { L: 'point', R: 'point', expr: 'bingung', facing: 0 } : { L: 'up', R: 'up', expr: 'shock', facing: 0, ...gembira(0) }, XL + 0.05, 5.8);
       A('ibu', 13, { R: 'point', expr: 'smile', facing: 1 }, XL - 1.6, 3.6); A('pemuda', 9, { R: 'thumb', expr: 'grin', facing: -1 }, XL + 1.7, 3.6); break;
   } return out; };
-export const pikFx = (S, f, T) => { const out = [], B = (f0, pos, s, c) => { if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push({ key: 'pb' + f0 + t, draw: (p) => T.fxBurst(p, t, c), x: pos[0], y: pos[1], z: pos[2], s, blob: false, shadow: false, order: 5, burst: [t, c] }); } };
-  if (S.pik === 'p3') { B(EV.agung, [XN - 1.22, 1.6, 3.0], 1.6, '#ffe27a'); B(EV.salim, [XN + 1.22, 1.6, 3.0], 1.6, '#ffe27a'); }
-  if (S.pik === 'p8') B(EV.persen + 24, [XN, 5.6, -4.2], 4, '#ffe27a');
-  if (S.pik === 'p5') B(EV.nama, [XL, 4.2, -1.3], 3.2, '#ffe27a'); return out; };
-export const pikDof = (S) => ({ focus: { p0: 7, p4: 7, p5: 12, p7: 7, p3: 13, p8: 10 }[S.pik] || 8, cinf: { p0: 3, p4: 3, p5: 2, p7: 3, p3: 1, p8: 1 }[S.pik] || 2 });
+export const efek = (S, f, T) => { const out = [], B = (f0, pos, s, c) => { if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push({ key: 'pb' + f0 + t, draw: (p) => T.fxBurst(p, t, c), x: pos[0], y: pos[1], z: pos[2], s, blob: false, shadow: false, order: 5, burst: [t, c] }); } };
+  if (S.ep === 'p3') { B(EV.agung, [XN - 1.22, 1.6, 3.0], 1.6, '#ffe27a'); B(EV.salim, [XN + 1.22, 1.6, 3.0], 1.6, '#ffe27a'); }
+  if (S.ep === 'p8') B(EV.persen + 24, [XN, 5.6, -4.2], 4, '#ffe27a');
+  if (S.ep === 'p5') B(EV.nama, [XL, 4.2, -1.3], 3.2, '#ffe27a'); return out; };
+export const lensa = (S) => ({ focus: { p0: 7, p4: 7, p5: 12, p7: 7, p3: 13, p8: 10 }[S.ep] || 8, cinf: { p0: 3, p4: 3, p5: 2, p7: 3, p3: 1, p8: 1 }[S.ep] || 2 });

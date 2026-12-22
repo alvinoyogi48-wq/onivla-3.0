@@ -16,7 +16,10 @@ Pemilik menyukai gaya episode PIK 2 dan meminta semua video berikutnya dibuat se
 9. Periksa contoh gambar di ukuran penuh sebelum render, lalu cek hasil akhirnya sebelum dikirim.
 
 Alur: profil bersumber -> naskah -> pemilik merekam di ElevenLabs -> adegan khusus -> contoh gambar -> render -> cek -> kirim.
-Contoh lengkap: `video/episode/pik2/` (`pik.js` adegan, `job.json` waktu dan teks, `kait.patch` sambungan ke mesin; belum terpasang di mesin otomatis).
+Adegan khusus disimpan di `video/episode/<id perusahaan>/` dan dipakai otomatis oleh mesin (lewat chat maupun tombol "Buat sekarang"):
+- `episode.json`: daftar klip; `mulai` dan `peristiwa.saat` berisi frasa yang diucapkan narasi, jadi waktunya mengikuti rekaman apa pun.
+- `adegan.js`: isi dunianya. Fungsi yang wajib ada: lihat `video/web/episode-kosong.js`. Contoh lengkap: `video/episode/pantai-indah-kapuk-dua/`.
+- Bila satu frasa tidak ada di narasi, mesin memakai adegan bawaan. Perusahaan tanpa folder episode juga memakai adegan bawaan.
 
 ## Aturan umum
 - Tulis selalu "OnivLa". Balas dengan bahasa Indonesia santai.

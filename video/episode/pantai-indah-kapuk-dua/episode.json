@@ -1,0 +1,98 @@
+{
+ "teaser": "Rp33 Triliun dari Kaleng?",
+ "ask": "Kamu pilih PIK 1 atau PIK 2?",
+ "segs": [
+  {
+   "ep": "p0",
+   "kind": "hook",
+   "mulai": "Perusahaan beraset",
+   "line": "Perusahaan beraset 33 triliun ini",
+   "text": "33 triliun"
+  },
+  {
+   "ep": "p1",
+   "kind": "hook",
+   "mulai": "ternyata dulunya",
+   "line": "ternyata dulunya pabrik kaleng.",
+   "text": "Pabrik kaleng"
+  },
+  {
+   "ep": "p2",
+   "kind": "sejarah",
+   "mulai": "Tahun dua ribu satu",
+   "line": "Tahun 2001, ia cuma bikin kaleng di Tangerang.",
+   "text": "Tahun 2001",
+   "suby": 1700
+  },
+  {
+   "ep": "p3",
+   "kind": "info",
+   "mulai": "Dua ribu dua puluh satu",
+   "line": "2021, Agung Sedayu dan Salim Group",
+   "text": "Tahun 2021",
+   "label": "DIBELI",
+   "suby": 1700
+  },
+  {
+   "ep": "p8",
+   "kind": "info",
+   "mulai": "delapan puluh persen",
+   "line": "membeli 80 persen sahamnya.",
+   "text": "80% saham",
+   "label": "",
+   "suby": 1700
+  },
+  {
+   "ep": "p4",
+   "kind": "info",
+   "mulai": "Kalengnya ditinggal",
+   "line": "Kalengnya ditinggal, bisnisnya jadi properti.",
+   "text": "Jadi properti",
+   "label": "GANTI BISNIS"
+  },
+  {
+   "ep": "p5",
+   "kind": "nama",
+   "mulai": "Namanya sekarang",
+   "line": "Namanya sekarang: Pantai Indah Kapuk Dua.",
+   "text": "Pantai Indah Kapuk Dua",
+   "label": "GANTI NAMA",
+   "names": [],
+   "ev": [
+    "nama"
+   ]
+  },
+  {
+   "ep": "p6",
+   "kind": "penutup",
+   "mulai": "Dari pabrik kaleng",
+   "line": "Dari pabrik kaleng",
+   "text": "pabrik kaleng"
+  },
+  {
+   "ep": "p7",
+   "kind": "penutup",
+   "mulai": "ke PIK",
+   "line": "ke PIK 2. Kamu pilih PIK 1 atau PIK 2? Yang pasti,",
+   "text": "PIK 1 atau PIK 2?"
+  }
+ ],
+ "peristiwa": {
+  "agung": {
+   "saat": "Agung Sedayu"
+  },
+  "salim": {
+   "saat": "Salim Group"
+  },
+  "persen": {
+   "saat": "delapan puluh persen"
+  },
+  "properti": {
+   "saat": "bisnisnya",
+   "geser": -6
+  },
+  "nama": {
+   "saat": "Pantai Indah Kapuk"
+  }
+ }
+}

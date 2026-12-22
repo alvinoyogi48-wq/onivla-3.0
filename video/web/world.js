@@ -4,6 +4,7 @@
 // H kota (x=400), I ruang server (x=470), J lobi kantor (x=540), K atap gedung malam (x=720, lantai atap setinggi ROOF).
 // Semua produk generik: tanpa logo atau merek di kemasan.
 import { JOB } from './job.js';
+import { bangun as bangunEpisode } from './episode.js';
 export const ZA = 0, ZB = 60, ZC = -70, ZD = 130, ZE = 190, ZF = 260, ZG = 330, ZH = 400;
 // lokasi tambahan: I ruang server, J lobi kantor (keduanya punya layar dinding di posisi SCREEN), K atap gedung malam (lantai atap di y = ROOF)
 export const ZI = 470, ZJ = 540, ZK = 720, ROOF = 30;
@@ -635,9 +636,11 @@ export function build(ctx) {
       add(box(w, h, w * (0.8 + r() * 0.4)), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), x, h / 2, z, world, NOSH);
       if (h > 60 && i % 3 === 0) add(new THREE.SphereGeometry(0.5, 8, 6), beacon, x, h + 0.6, z, world, NOSH); } }
 
+  const episode = bangunEpisode(ctx, { world, C, canvasTex, flat });
   return {
     ground: 0, clouds: 12,
     update(W, f) {
+      episode(W, f);
       const s = W.sign || { v: 0, flip: 0, glow: 0 };
       signA.draw(s); signA.g.scale.y = Math.max(0.02, Math.abs(Math.cos(Math.PI * (s.flip || 0))));
       signK.draw(W.signK || { glow: 0 });

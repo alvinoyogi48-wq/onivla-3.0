@@ -140,3 +140,8 @@ Hook 3 detik pertama 20 · Durasi 15 · Pancingan sampai akhir 10 · Penutup men
 Judul mudah dicari 10 · Topik dekat penonton 10 · Mutu gambar 20 (dari cek video; sebelum dirender skornya perkiraan dari 80).
 Angka belum terverifikasi −10. ≥80 Siap FYP, 60-79 Cukup, <60 Perlu diperbaiki; tiap bagian yang kurang diberi saran.
 Ini panduan, bukan jaminan: FYP ditentukan perilaku penonton setelah video tayang.
+
+## Adegan khusus per perusahaan
+
+Bila ada folder `video/episode/<id perusahaan>/`, mesin memakai adegan khusus itu, bukan adegan bawaan. Syaratnya, semua frasa di `episode.json`
+diucapkan di narasi. Bila naskahnya berbeda, video tetap jadi dengan adegan bawaan. Log tahap "Ambil naskah, audio, susun adegan" menyebutkan yang dipakai.

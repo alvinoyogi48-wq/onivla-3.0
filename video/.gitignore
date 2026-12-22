@@ -2,3 +2,5 @@ node_modules/
 work/
 web/job.json
 web/toon.js
+web/episode.js
+__pycache__/

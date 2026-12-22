@@ -28,6 +28,7 @@ const api = async (p, body) => {
 // ---------- pilih adegan dari isi kalimat: lihat tools/adegan.mjs (satu adegan per kalimat) ----------
 export { planSegments } from './tools/adegan.mjs';
 import { planSegments } from './tools/adegan.mjs';
+import { episodeUntuk } from './tools/episode.mjs';
 
 async function render(frames, list) {
   if (STAGE === 'all') fs.rmSync(FR, { recursive: true, force: true });
@@ -74,6 +75,7 @@ const STAGE = process.env.STAGE || 'all';
 const readJob = () => JSON.parse(fs.readFileSync(path.join(WORK, 'job.json'), 'utf8'));
 const outp = (k, v) => { if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`); };
 function stageWeb(full) {
+  fs.copyFileSync(full.episode ? path.join(HERE, 'episode', full.episode, 'adegan.js') : path.join(WEB, 'episode-kosong.js'), path.join(WEB, 'episode.js'));
   fs.writeFileSync(path.join(WEB, 'job.json'), JSON.stringify(full));
   fs.writeFileSync(path.join(WEB, 'toon.js'), fs.readFileSync(path.join(WEB, 'toonbase.js'), 'utf8') + fs.readFileSync(path.join(WEB, 'tokoh.js'), 'utf8'));
 }
@@ -110,9 +112,11 @@ async function prepare() {
     }
     const ph = JSON.parse(fs.readFileSync(path.join(WORK, 'phrases.json'), 'utf8')), words = JSON.parse(fs.readFileSync(path.join(WORK, 'words.json'), 'utf8'));
     const frames = Math.round(ph.duration * 30);
-    const segs = planSegments(job, words, frames);
+    const khusus = episodeUntuk(path.join(HERE, 'episode'), (job.company || {}).id, words, frames, log); // adegan khusus perusahaan ini, bila ada
+    const segs = khusus ? khusus.segs : planSegments(job, words, frames);
+    if (khusus) log(`memakai adegan khusus: ${khusus.episode}`);
     log('adegan:', segs.map((s) => `${s.kind}@${s.a}`).join(' '));
-    const full = { ...job, frames, segs, tema: temaOf((job.company || {}).category) };
+    const full = { ...job, ...khusus, frames, segs, tema: temaOf((job.company || {}).category) };
     fs.writeFileSync(path.join(WORK, 'job.json'), JSON.stringify(full, null, 1));
     return full;
   } catch (e) { await reportFail(job, e); return null; }
