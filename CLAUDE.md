@@ -1,0 +1,23 @@
+# Panduan kerja OnivLa
+
+## Video perusahaan ("konten kayak biasanya")
+Pemilik menyukai gaya episode PIK 2 dan meminta semua video berikutnya dibuat seperti itu.
+
+1. **Setiap klip menampilkan apa yang sedang diucapkan narasi.** Pecah narasi per kalimat atau frasa, lalu buat adegan khusus untuk isinya
+   (contoh: "beraset 33 triliun" = tumpukan uang; "pabrik kaleng" = kaleng di ban berjalan; "membeli 80%" = grafik naik ke 80%).
+2. **Jangan pakai pembuka templat** Alvino melambai di depan papan nama. Detik 0 langsung menampilkan isi kalimat pertama.
+3. **Grafik seperti Fore Coffee dan PIK 2:** mesin 3D kartun di `video/`, bukan animasi UI. Tokoh besar dan dekat, lantai dan dinding bertekstur,
+   bangunan punya detail (balkon, bingkai jendela, atap), langit terlihat.
+4. **Garis tepi harus utuh.** Undakan tipis pada benda bulat membuat garis putus-putus; pakai satu badan halus dan lukis garisnya di tekstur.
+5. Perubahan gambar jatuh tepat saat katanya diucapkan. Tidak ada gambar diam lebih dari sekitar 3 detik.
+6. Bingkai terakhir sama dengan bingkai pertama supaya video mulus saat berulang.
+7. Subtitle tidak boleh menimpa papan atau tulisan di adegan (`suby` per segmen).
+8. Jangan mengubah karakter Alvino, jangan memberi label nama, jangan memakai logo merek, jangan mengarang data.
+9. Periksa contoh gambar di ukuran penuh sebelum render, lalu cek hasil akhirnya sebelum dikirim.
+
+Alur: profil bersumber -> naskah -> pemilik merekam di ElevenLabs -> adegan khusus -> contoh gambar -> render -> cek -> kirim.
+Contoh lengkap: `video/episode/pik2/` (`pik.js` adegan, `job.json` waktu dan teks, `kait.patch` sambungan ke mesin; belum terpasang di mesin otomatis).
+
+## Aturan umum
+- Tulis selalu "OnivLa". Balas dengan bahasa Indonesia santai.
+- Minta persetujuan sebelum menggabungkan ke `main`, karena `main` langsung tayang.

@@ -1,0 +1,159 @@
+--- a/video/web/story.js
++++ b/video/web/story.js
+@@ -5,12 +5,13 @@
+ import { M, clamp, lerp, ramp, camFromKeys, idle, blinkAt, walk, q } from './motion.js';
+ import { ZA, ZB, ZC, ZD, ZE, ZF, ZG, ZH, ZI, ZJ, ZK, ROOF, SIGN, SCREEN, QUAY, FLOOR, MAPB, RANKB } from './world.js';
+ import { JOB } from './job.js';
++import { pikLight, pikWorld, pikCam, pikActors, pikFx, pikDof } from './pik.js';
+ export const FPS = 30, TOTAL = JOB.frames;
+ // tema dari kategori perusahaan (video/tools/tema.mjs). Job lama tanpa tema = pangan (perilaku lama).
+ export const TEMA = JOB.tema || 'pangan';
+ const MAKAN = TEMA === 'pangan'; // penutup makan mi di teras hanya untuk perusahaan pangan; lainnya di jalan depan papan nama
+ const LIGHT_OF = { hook: 'day', sejarah: 'retro', produk: 'day', tambang: 'day', layanan: 'day', ekspor: 'day', bursa: 'day', info: 'day', nama: 'day', peta: 'day', peringkat: 'day', usaha: 'day', penutup: 'golden' };
+-export const SHOTS = JOB.segs.map((s, i) => ({ id: s.kind + i, kind: s.kind, i, a: s.a, b: s.b, text: s.text || '', countries: s.countries || [], grow: !!s.grow, board: !!s.board, keys: s.keys || null, reveal: s.reveal || null,
++export const SHOTS = JOB.segs.map((s, i) => ({ id: s.kind + i, kind: s.kind, i, a: s.a, b: s.b, text: s.text || '', countries: s.countries || [], grow: !!s.grow, board: !!s.board, pik: s.pik || '', keys: s.keys || null, reveal: s.reveal || null,
+   names: s.names || [], map: s.map || null, ranks: s.ranks || null, items: s.items || [], head: s.head || '', v: s.v || 0, sub: s.sub || '', founded: !!s.founded, ev: s.ev || [], light: LIGHT_OF[s.kind] || 'day' }));
+ // pola pembuka (0: dorong ke papan nama, 1: turun dari udara, 2: mulai dekat Alvino lalu mundur, 3: berjalan di jalan setinggi mata menuju papan)
+ // bergiliran dari server (job.pola 0-3) agar dua video berurutan tidak dibuka dengan gerak kamera yang sama; job lama: dari id naskah.
+@@ -48,6 +49,7 @@
+   // layar daftar produk/bidang usaha bank & teknologi: di lobi kantor atau ruang server, tidak sama dengan adegan sebelumnya/pembuka
+   else if (S.kind === 'usaha' && (TEMA === 'bank' || TEMA === 'digital')) z = LOK.usaha || (TEMA === 'bank' ? ['J', 'I', 'D'] : ['I', 'J', 'D']).filter((x) => x !== prevZ && x !== OPEN_Z)[0];
+   else z = zoneOfKind(S.kind);
++  if (S.pik) z = 'P' + ({ p0: 1, p4: 1, p5: 1, p7: 1, p3: 3, p8: 3 }[S.pik] || 2);
+   S.zone = z; prevZ = z;
+   if (z === 'K') S.light = 'night'; else if (z === 'I') S.light = 'server'; else if (S.open) S.light = 'day'; });
+ const zoneOf = (S) => S.zone;
+@@ -79,7 +81,7 @@
+   digital: { day: { skyTop: '#2f8cf0', skyHor: '#c6ecff', fog: '#cdebff', sky: '#c6e4fa', sat: 1.24, vig: 0.15 },
+     golden: { skyTop: '#7a62c4', skyHor: '#ffb98a', sat: 1.2 } },
+ };
+-export const lightFor = (S) => ({ ...LIGHTS[S.light], ...((TINT[TEMA] || {})[S.light] || {}) });
++export const lightFor = (S) => S.pik ? pikLight(S, LIGHTS) : ({ ...LIGHTS[S.light], ...((TINT[TEMA] || {})[S.light] || {}) });
+ 
+ // ---------- cameras (keys relative to the shot: u in 0..1) ----------
+ const SY = SIGN.y, SZ = SIGN.z;
+@@ -147,7 +149,7 @@
+     case 'ekspor': return [K(S, 0, [ZC + 7, 3.6, 1], [ZC + 1, 4.0, -30], 46), K(S, 0.55, [ZC + 9, 13, -1], [ZC + 1, 4, -36], 46, 'smooth'), K(S, 1, [ZC + 5, 15, -2], [ZC, 13, -42], 44, 'smooth')];
+     case 'bursa': return [K(S, 0, [ZD + 3, 2.4, 24], [ZD, 5, -4], 46), K(S, 0.6, [ZD + 1.2, 3.6, 15], [ZD, SCREEN.y, SCREEN.z], 42, 'smooth'), K(S, 1, [ZD + 0.6, 4.4, 11.5], [ZD, SCREEN.y, SCREEN.z], 40)];
+     case 'info': { const X = ZX[S.zone]; return n % 2 === 0
+-      ? [K(S, 0, [X - 2.5, 3.2, 21], [X, 5.2, -3], 46), K(S, 1, [X - 0.6, 4.0, 15.6], [X, 4.3, SCREEN.z], 42, 'smooth')] // akhir cukup lebar: layar + warga
++      ? [K(S, 0, [X - 2.5, 3.2, 25], [X, 5.2, -3], 46), K(S, 1, [X - 0.6, 4.0, 19], [X, 4.3, SCREEN.z], 42, 'smooth')] // akhir cukup lebar: layar + warga
+       : [K(S, 0, [X + 0.8, 4.2, 15], [X, 4.8, SCREEN.z], 42), K(S, 1, [X + 3, 5.5, 21], [X, 7.0, -4], 48, 'easeOut', { roll: 1.5 })]; }
+     // penutup: satu gerakan mundur utuh dari wajah warga ke papan nama (tanpa maju dulu lalu berbalik = dua gerakan)
+     // penutup: satu dorongan maju yang tenang dan berakhir dekat wajah Alvino melambai, sama seperti frame pertama, agar video terasa berputar (loop)
+@@ -179,6 +181,7 @@
+ const BOARD_SHADOW = { tambang: [ZF - 21, 2, -3], layanan: TEMA === 'bank' ? [ZG + 8, 2, -1] : [ZG - 14, 2, -3] };
+ export const camAt = (f) => {
+   // satu gerakan utuh per adegan, kecuali adegan yang kameranya mengikuti ketukan (produk, papan berketukan); pembuka mulai cepat
++  { const S = shotAt(f); if (S.pik) { const c = pikCam(S, f); c.flash = 0; for (const a of FLASH) if (f >= a && f < a + 6) c.flash = (1 - (f - a) / 6) * 0.35; return c; } }
+   const S = shotAt(f), beat = S.kind === 'produk' || ((S.kind === 'tambang' || S.kind === 'layanan') && S.board);
+   // tanpa sentakan zoom di kata kunci (terbaca "zoom mendadak" oleh cek kamera halus); penekanan lewat tipografi & letupan
+   const c = camFromKeys(CAMS.get(S.i), f, { kicks: beat ? KICKS : [], glide: beat ? null : S.kind === 'hook' || S.open ? 'bellOut' : 'bell' });
+@@ -200,6 +203,7 @@
+ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+ export const dofAt = (f) => {
+   const S = shotAt(f), C = camAt(f), u = (f - S.a) / Math.max(1, S.b - S.a);
++  if (S.pik) return pikDof(S);
+   if (S.kind === 'produk') return u > 0.3 && u < 0.8 ? { focus: dist(C.pos, C.look), cinf: 9 } : { focus: dist(C.pos, [ZB, 1.8, 2]), cinf: 5 };
+   if (S.open && u < 0.35) return { focus: dist(C.pos, S.zone === 'K' ? [ZK - 0.4, ROOF + 1.7, 4.2] : [ZX[S.zone] - 1.0, 1.7, 7.2]), cinf: 3 }; // wajah Alvino tajam
+   if (S.zone === 'B' && S.kind === 'penutup') return { focus: dist(C.pos, u > 0.5 ? [ZB + 0.9, 1.7, 4.8] : [ZB, 1.6, 1.8]), cinf: 3 };
+@@ -232,9 +236,10 @@
+   const lit = S.kind === 'bursa' ? litFrames(S).filter((x) => f >= x).length : 0;
+   const ek = SHOTS.find((x) => x.kind === 'ekspor');
+   return {
++    pik: S.pik ? pikWorld(S, f) : null,
+     sign: { v: 0, flip: 0, glow, ...(S.kind === 'sejarah' && SEJ === 'A' && S.sub ? { sub: S.sub } : {}) },
+     sign2: sign2At(S, f, glow),
+-    signK: { glow: S.open && S.zone === 'K' ? glow : 0, ...(S.open && S.zone === 'K' && S.sub ? { sub: S.sub } : {}) },
++    signK: { ...(S.kind === 'penutup' && JOB.namaDulu ? { name: JOB.company.name, sub: 'SEJAK 2023' } : {}), glow: S.open && S.zone === 'K' ? glow : 0, ...(S.open && S.zone === 'K' && S.sub ? { sub: S.sub } : {}) },
+     map: S.kind === 'peta' && S.map ? { ...S.map, n: evN } : null,
+     rank: S.kind === 'peringkat' && S.ranks ? { ...S.ranks, n: evN } : null,
+     screen: S.kind === 'usaha' ? { mode: 'usaha', items: S.items, head: S.head, shown: evN } : { mode: S.kind === 'bursa' ? 'ticker' : 'text', text: S.open && f < S.a + 88 ? '' /* layar kosong selama teaser tampil */ : S.kind === 'info' || S.open ? S.text : (SHOTS.find((x) => x.kind === 'info') || {}).text || '', lit, tick: Math.floor(f / 2) },
+@@ -261,6 +266,7 @@
+   digital: { hook: { ibu: 'kurir' }, penutup: { nenek: 'kurir' } },
+ };
+ export const actorsAt = (f, T) => {
++  if (shotAt(f).pik) return pikActors(shotAt(f), f, T);
+   const S = shotAt(f), out = [], u = (f - S.a) / Math.max(1, S.b - S.a);
+   const tint = S.light === 'golden' ? '#ffe0c4' : S.light === 'retro' ? '#f4e6cc' : S.light === 'night' ? '#b4c0e8' : S.light === 'server' ? '#dfe8ff' : '#ffffff';
+   const A = (o, pos, ex = {}) => out.push(R(T, 'alvino', live(f, 31, o), pos, { tint, ...ex })); // Alvino, pemandu cerita OnivLa
+@@ -445,6 +451,7 @@
+ };
+ 
+ export const fxAt = (f, T) => {
++  if (shotAt(f).pik) return pikFx(shotAt(f), f, T);
+   const S = shotAt(f), out = [], u = (f - S.a) / Math.max(1, S.b - S.a);
+   const outdoor = S.kind === 'tambang' || (S.kind === 'layanan' && TEMA !== 'bank') || zoneOf(S) === 'H';
+   if (S.zone !== 'K' && !S.open && (S.kind === 'sejarah' || S.kind === 'hook' || S.kind === 'penutup' || S.kind === 'ekspor' || outdoor)) {
+--- a/video/web/world.js
++++ b/video/web/world.js
+@@ -4,6 +4,7 @@
+ // H kota (x=400), I ruang server (x=470), J lobi kantor (x=540), K atap gedung malam (x=720, lantai atap setinggi ROOF).
+ // Semua produk generik: tanpa logo atau merek di kemasan.
+ import { JOB } from './job.js';
++import { buildPik } from './pik.js';
+ export const ZA = 0, ZB = 60, ZC = -70, ZD = 130, ZE = 190, ZF = 260, ZG = 330, ZH = 400;
+ // lokasi tambahan: I ruang server, J lobi kantor (keduanya punya layar dinding di posisi SCREEN), K atap gedung malam (lantai atap di y = ROOF)
+ export const ZI = 470, ZJ = 540, ZK = 720, ROOF = 30;
+@@ -193,7 +194,7 @@
+   const splitName = (nm) => { nm = String(nm || '').toUpperCase().trim(); const ws = nm.split(/\s+/);
+     let cut = 1, best = 1e9; for (let i = 1; i < ws.length; i++) { const d = Math.abs(ws.slice(0, i).join(' ').length - ws.slice(i).join(' ').length); if (d < best) { best = d; cut = i; } }
+     return ws.length > 1 ? [ws.slice(0, cut).join(' '), ws.slice(cut).join(' ')] : [nm, '']; };
+-  const DEFAULT_NAME = String(JOB.company.name || '');
++  const DEFAULT_NAME = String(JOB.namaDulu || JOB.company.name || '');
+   const SIGN_SUB = JOB.company.year ? `SEJAK ${JOB.company.year}` : String(JOB.company.headquarters || JOB.company.category || '').toUpperCase().slice(0, 22);
+   const makeSign = (x) => {
+     const sign = canvasTex(1600, 960), signG = new THREE.Group(); signG.position.set(x, SIGN.y, SIGN.z); world.add(signG);
+@@ -214,6 +215,11 @@
+     return { draw, g: signG };
+   };
+   const signA = makeSign(ZA);
++  { // tumpukan kaleng di halaman pabrik kaleng
++    const perak = C('#c9d0d6'), tutup = C('#eef1f3'), merah = C('#c8372d'), biru = C('#2f6fb8');
++    const kaleng = (x, y, z, lab) => { add(new THREE.CylinderGeometry(0.42, 0.42, 1.0, 20), perak, x, y + 0.5, z, world); add(new THREE.CylinderGeometry(0.435, 0.435, 0.6, 20), lab, x, y + 0.5, z, world); add(new THREE.CylinderGeometry(0.38, 0.38, 0.03, 20), tutup, x, y + 1.01, z, world); };
++    for (const [cx, z] of [[ZA - 3.5, 0.6], [ZA + 3.7, 0.6]]) for (let r = 0; r < 4; r++) for (let i = 0; i < 4 - r; i++) kaleng(cx + (i - (3 - r) / 2) * 0.88, r * 1.02, z, (r + i) % 2 ? biru : merah);
++  }
+   // old boxy cars
+   const cars = [];
+   const car = (x, z, rot, col) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; world.add(g);
+@@ -331,7 +337,7 @@
+     const key = JSON.stringify(s); if (key === scrKey) return; scrKey = key; const g = scr.g;
+     g.fillStyle = '#0d1b2e'; g.fillRect(0, 0, 1600, 900);
+     g.fillStyle = '#16304f'; g.fillRect(0, 0, 1600, 140); g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+-    g.font = '700 70px Poppins, "DejaVu Sans", Arial, sans-serif'; const head = s.mode === 'ticker' ? 'BURSA EFEK INDONESIA' : s.mode === 'usaha' ? (s.head || 'BIDANG USAHA') : String(JOB.company.name || '').toUpperCase(); let hs = 70; while (g.measureText(head).width > 1500 && hs > 34) { hs -= 4; g.font = `700 ${hs}px Poppins, "DejaVu Sans", Arial, sans-serif`; } g.fillText(head, 800, 72);
++    g.font = '700 70px Poppins, "DejaVu Sans", Arial, sans-serif'; const head = s.mode === 'ticker' ? 'BURSA EFEK INDONESIA' : s.mode === 'usaha' ? (s.head || 'BIDANG USAHA') : String(JOB.namaDulu || JOB.company.name || '').toUpperCase(); let hs = 70; while (g.measureText(head).width > 1180 && hs > 34) { hs -= 4; g.font = `700 ${hs}px Poppins, "DejaVu Sans", Arial, sans-serif`; } g.fillText(head, 800, 72);
+     const tk = String(JOB.company.ticker || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+     if (s.mode === 'ticker' && tk) {
+       g.fillStyle = '#8fb3cf'; g.font = '700 62px Poppins, "DejaVu Sans", Arial, sans-serif'; g.fillText('KODE SAHAM', 800, 250);
+@@ -635,9 +641,11 @@
+       add(box(w, h, w * (0.8 + r() * 0.4)), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), x, h / 2, z, world, NOSH);
+       if (h > 60 && i % 3 === 0) add(new THREE.SphereGeometry(0.5, 8, 6), beacon, x, h + 0.6, z, world, NOSH); } }
+ 
++  const pik = buildPik(ctx, { world, C, canvasTex, flat });
+   return {
+     ground: 0, clouds: 12,
+     update(W, f) {
++      pik(W, f);
+       const s = W.sign || { v: 0, flip: 0, glow: 0 };
+       signA.draw(s); signA.g.scale.y = Math.max(0.02, Math.abs(Math.cos(Math.PI * (s.flip || 0))));
+       signK.draw(W.signK || { glow: 0 });
+--- a/video/tools/subs.py
++++ b/video/tools/subs.py
+@@ -96,14 +96,16 @@
+         top = top and g[0]['s'] >= HOOK_T  # selama judul pembuka tampil, subtitle tidak naik ke atas (bertabrakan dengan judul)
+         # detik-detik pertama kamera dekat wajah Alvino: subtitle turun ke bawah badan agar wajah tidak tertutup
+         y = 470 if top else 1700 if g[0]['s'] < HOOK_T else 1700 if sg and sg['kind'] == 'penutup' else 1330  # penutup berakhir dekat wajah Alvino: subtitle di bawah badan agar wajah tidak tertutup
++        if sg and sg.get('suby'): y = sg['suby']
+         ev.append(f'Dialogue: 0,{ts(a)},{ts(b)},S,,0,0,0,,{{\\an5\\move(540,{y + (18 if k == 0 else 0)},540,{y},0,140)}}{anim}' + ' '.join(parts))
+ 
+ # ---------- motion graphic: penanda bab di awal tiap adegan (garis teal tergambar + nomor + label) ----------
+-LABEL = {'sejarah': 'AWAL MULA', 'info': 'FAKTA', 'layanan': 'LAYANAN', 'usaha': 'BIDANG USAHA', 'nama': 'ANAK USAHA', 'produk': 'PRODUK',
++LABEL = {'sejarah': 'AWAL MULA', 'info': 'FAKTA', 'layanan': 'LAYANAN', 'usaha': 'BIDANG USAHA', 'nama': 'GANTI NAMA', 'produk': 'PRODUK',
+          'ekspor': 'GLOBAL', 'gerai': 'JUMLAH GERAI', 'bursa': 'BURSA SAHAM', 'peta': 'JANGKAUAN', 'peringkat': 'PERINGKAT', 'produksi': 'PRODUKSI'}  # penutup tanpa penanda (papan nama ada di kiri atas)
+ n = 0
+ for s in segs:
+     lab = (s.get('head') if s['kind'] == 'usaha' and s.get('head') else LABEL.get(s['kind']))
++    lab = s.get('label', lab)
+     if not lab or (s['b'] - s['a']) < 75: continue
+     a = max(s['a'] / 30 + 0.15, HOOK_T); b = min(s['b'] / 30, a + 2.6)
+     if b - a < 1.2: continue  # adegan tertutup judul pembuka: tanpa penanda
