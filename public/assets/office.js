@@ -81,6 +81,7 @@
       const [tx, ty, tz] = GRAPH.n[st.path[0]], dx = tx - st.x, dy = ty - st.y, dz = tz - st.z, dist = Math.hypot(dx, dy, dz * 0.5), v = 1.15 * dt;
       if (dist <= v) { st.x = tx; st.y = ty; st.z = tz; st.node = st.path.shift(); if (!st.path.length) st.wait = st.working ? Infinity : st.node === home ? rnd(6, 14) : rnd(3, 8); }
       else { st.x += (dx / dist) * v; st.y += (dy / dist) * v; st.z += (dz / dist) * v; }
+      if (Math.abs(dx) + Math.abs(dy) > 0.01) { st.fx = dx; st.fy = dy; } // arah hadap saat berjalan
       return;
     }
     if (st.working) { if (st.node !== home) st.path = route(st.node, home); return; }
@@ -143,14 +144,16 @@
       part("leg leg-r", box(0.02, -0.07, 0, 0.15, 0.15, 0.48, BLACK)),
       part("torso", box(-0.21, -0.1, 0.48, 0.42, 0.2, 0.52, JACKET),
         box(-0.07, 0.1, 0.5, 0.14, 0.012, 0.47, WHITE), box(-0.11, 0.112, 0.52, 0.03, 0.01, 0.44, RED),
-        box(0.09, 0.112, 0.86, 0.07, 0.01, 0.035, RED), box(0.09, 0.112, 0.825, 0.07, 0.01, 0.035, WHITE)),
+        box(0.09, 0.112, 0.86, 0.07, 0.01, 0.035, RED), box(0.09, 0.112, 0.825, 0.07, 0.01, 0.035, WHITE),
+        sv("polygon", { class: "bk", points: pts([-0.21, 0.125, 0.48], [0.21, 0.125, 0.48], [0.21, 0.125, 1.0], [-0.21, 0.125, 1.0]), fill: JACKET[1] })),
       arm(0.21, "arm arm-r"),
       part("headg",
         box(-0.21, -0.21, 1.02, 0.42, 0.06, 0.3, BLACK), box(-0.21, -0.21, 1.02, 0.06, 0.42, 0.3, BLACK),
         box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, ALV_SKIN),
         box(-0.19, 0.19, 1.22, 0.38, 0.03, 0.12, BLACK), box(0.19, -0.19, 1.18, 0.03, 0.4, 0.16, BLACK),
         box(-0.22, -0.22, 1.34, 0.44, 0.44, 0.13, BLACK), box(-0.2, 0.22, 1.345, 0.4, 0.08, 0.03, BLACK),
-        box(-0.07, 0.222, 1.41, 0.14, 0.006, 0.035, RED), box(-0.07, 0.222, 1.375, 0.14, 0.006, 0.035, WHITE), face(true)));
+        box(-0.07, 0.222, 1.41, 0.14, 0.006, 0.035, RED), box(-0.07, 0.222, 1.375, 0.14, 0.006, 0.035, WHITE), face(true),
+        sv("polygon", { class: "bk", points: pts([-0.19, 0.235, 1.0], [0.19, 0.235, 1.0], [0.19, 0.235, 1.47], [-0.19, 0.235, 1.47]), fill: BLACK[1] })));
     const tag = sv("g", { class: "tag", onclick: onTap }, pill(0, -104, "Alvino", label, true, "#ffffff", pending));
     return { g, tag };
   }
@@ -183,10 +186,12 @@
       part("torso", box(-0.21, -0.1, 0.48, 0.42, 0.2, 0.52, tri(color)),
         sv("polygon", { points: pts([-0.1, 0.102, 1.0], [0, 0.102, 0.9], [0.1, 0.102, 1.0]), fill: "#f4f4f4" }),
         sv("polygon", { points: pts([0.05, 0.103, 0.8], [0.15, 0.103, 0.8], [0.15, 0.103, 0.87], [0.05, 0.103, 0.87]), fill: "#ffffff" }),
-        sv("polygon", { points: pts([0.05, 0.104, 0.85], [0.15, 0.104, 0.85], [0.15, 0.104, 0.87], [0.05, 0.104, 0.87]), fill: shade(color, 0.7) })),
+        sv("polygon", { points: pts([0.05, 0.104, 0.85], [0.15, 0.104, 0.85], [0.15, 0.104, 0.87], [0.05, 0.104, 0.87]), fill: shade(color, 0.7) }),
+        sv("polygon", { class: "bk", points: pts([-0.21, 0.106, 0.48], [0.21, 0.106, 0.48], [0.21, 0.106, 1.0], [-0.21, 0.106, 1.0]), fill: tri(color)[1] })),
       part("arm arm-r", box(0.21, -0.06, 0.52, 0.12, 0.12, 0.46, tri(color)), ...prop(desk.key)),
       part("headg", box(-0.21, -0.21, 1.1, 0.42, 0.06, 0.26, tri(lk.hair)), box(-0.21, -0.21, 1.1, 0.06, 0.42, 0.26, tri(lk.hair)),
-        box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, tri(SKIN[0])), box(-0.21, -0.21, 1.34, 0.42, 0.42, 0.08, tri(lk.hair)), ...hairStyle(desk.key, lk.hair), face(), desk.key === "periset" ? glasses() : null),
+        box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, tri(SKIN[0])), box(-0.21, -0.21, 1.34, 0.42, 0.42, 0.08, tri(lk.hair)), ...hairStyle(desk.key, lk.hair), face(), desk.key === "periset" ? glasses() : null,
+        sv("polygon", { class: "bk", points: pts([-0.19, 0.196, 1.0], [0.19, 0.196, 1.0], [0.19, 0.196, 1.36], [-0.19, 0.196, 1.36]), fill: tri(lk.hair)[1] })),
       sv("text", { x: 16, y: -66, class: "zz" }, "z"), sv("text", { x: 24, y: -76, class: "zz zz2" }, "z"));
     const tag = sv("g", { class: "tag", onclick: () => pick(desk.key) }, pill(0, -104, desk.name, desk.status === "kerja" ? (desk.doing || desk.label) : (ago(desk.last_at || (desk.last && desk.last.at)) || "Siap kerja"), desk.status === "kerja", color, desk.tasks));
     return { g, tag };
@@ -365,8 +370,10 @@
       layoutTags();
       for (const c of crew) {
         const [sx, sy] = iso(c.st.x, c.st.y, c.st.z), t = `translate(${sx.toFixed(1)},${sy.toFixed(1)})`;
-        c.el.setAttribute("transform", `${t} scale(1.34)`); c.tag.setAttribute("transform", `translate(${c.tx.toFixed(1)},${(sy + c.off).toFixed(1)})`);
-        const md = mode(c.st, c.key), cls = `mate ${md}${talk && talk.c === c ? " talk" : ""}`; if (c.el.dataset.cls !== cls) { c.el.dataset.cls = cls; c.el.setAttribute("class", cls); }
+        let flip = false, back = false;
+        if (c.st.path.length && c.st.fx !== undefined) { if (Math.abs(c.st.fy) >= Math.abs(c.st.fx)) back = c.st.fy < 0; else { flip = true; back = c.st.fx < 0; } }
+        c.el.setAttribute("transform", `${t} scale(${flip ? -1.34 : 1.34},1.34)`); c.tag.setAttribute("transform", `translate(${c.tx.toFixed(1)},${(sy + c.off).toFixed(1)})`);
+        const md = mode(c.st, c.key), cls = `mate ${md}${back ? " back" : ""}${talk && talk.c === c ? " talk" : ""}`; if (c.el.dataset.cls !== cls) { c.el.dataset.cls = cls; c.el.setAttribute("class", cls); }
         c.depth = c.st.x + c.st.y + (md === "work" || md === "nap" ? 0.01 : 0);
       }
     };

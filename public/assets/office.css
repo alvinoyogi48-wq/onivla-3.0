@@ -117,3 +117,6 @@
 .office .mate.work .face .b-f{display:inline}
 .office .mate.rest .face .b-u,.office .mate.talk .face .b-u{display:inline}
 .office .mate .face .blush{display:inline}
+
+/* tampak belakang saat berjalan menjauh: wajah & kancing tertutup rambut/baju */
+.office .mate .bk{display:none}.office .mate.back .bk{display:inline}.office .mate.back .face,.office .mate.back .glasses{display:none}
