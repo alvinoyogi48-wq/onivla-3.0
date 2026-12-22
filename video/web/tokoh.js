@@ -54,6 +54,23 @@ export const OUTFITS = {
   workB: { tunic: "#3f6a6f", skin: "#ecd0b6", cap: "#5b4a8a", moustache: "#4a3020" },
   ...INDO,
 };
+// Baju Alvino (alvino:kantor, alvino:pabrik, ...): wajah, rambut, topi, dan bendera di dada tetap; yang berganti hanya baju, celana, sepatu.
+// Dipilih otomatis per klip oleh tools/baju.mjs.
+const BAJU = {
+  kantor: { tunic: "#2b3a5c", sleeve: "#2b3a5c", pants: "#222d48", shoes: "#1c1c22", sabuk: "#222d48" },
+  pabrik: { tunic: "#3f86b8", sleeve: "#3f86b8", pants: "#2f6a96", shoes: "#3a2a22", sabuk: "#25506f" },
+  tambang: { tunic: "#f07f24", sleeve: "#2c4a6e", pants: "#2c3a52", shoes: "#5a3b26", sabuk: "#f07f24" },
+  proyek: { tunic: "#cfe03a", sleeve: "#e9e7df", pants: "#4a5568", shoes: "#5a3b26", sabuk: "#cfe03a" },
+  kedai: { tunic: "#f3efe4", sleeve: "#dcd6c6", pants: "#2c2c34", shoes: "#3a2a22", sabuk: "#5b3a26" },
+  batik: { tunic: "#7a3f22", sleeve: "#7a3f22", batik: "#e3b25a", pants: "#23232a", shoes: "#1c1c22", sabuk: "#5e2f18" },
+  jadul: { tunic: "#efe2c2", sleeve: "#d8c79f", pants: "#6b4a30", shoes: "#3a2a22", sabuk: "#5a3b26" },
+  hoodie: { tunic: "#5b6fd6", sleeve: "#5b6fd6", pants: "#2c3446", shoes: "#eeeeee", sabuk: "#5b6fd6" },
+  lab: { tunic: "#f7f8f8", sleeve: "#dfe5e8", pants: "#3d4a5c", shoes: "#eeeeee", sabuk: "#e4eaec" },
+  tani: { tunic: "#b8402f", sleeve: "#b8402f", pants: "#4c5a3a", shoes: "#3f5a34", sabuk: "#4a3524" },
+  santai: { tunic: "#2fa79b", sleeve: "#2fa79b", pants: "#e2d2ac", shoes: "#a8683a", sabuk: "#2fa79b" },
+};
+for (const [k, b] of Object.entries(BAJU)) OUTFITS[`alvino:${k}`] = { ...INDO.alvino, ...b, baju: k };
+OUTFITS["alvino:jaket"] = INDO.alvino;
 
 /** galea: iron bowl, brass brow band, cheek guards, transverse red crest */
 const galea = (p, H, cx, hc, light, thick, ow, old, u) => {
@@ -186,7 +203,9 @@ export const romanFront = (p, key, opts = {}) => {
   // skirt / pteruges below the torso
   if (!dress) {
     const sk = [[tcx - 0.92 * T.a, torsoBot - 0.2 * HH], [tcx + 0.92 * T.a, torsoBot - 0.2 * HH], [tcx + 1.0 * T.a, torsoBot + 0.3 * HH], [tcx - 1.0 * T.a, torsoBot + 0.3 * HH]];
-    p.gradFill(sk, O.tunic, mul(O.tunic, SH_CLOTH), light); p.poly(sk, null, ow * 0.8);
+    p.gradFill(sk, O.tunic, mul(O.tunic, SH_CLOTH), light);
+    if (O.baju) p.clip(sk, () => { if (O.batik) batikFill(p, tcx - 1.5 * T.a, chin - 0.2 * HH, tcx + 1.5 * T.a, torsoBot + 0.3 * HH, O.batik, u, seed); isiBaju(p, O, tcx, T, chin, torsoBot, HH, u); });
+    p.poly(sk, null, ow * 0.8);
     if (O.armor) for (let i = -3; i <= 3; i++) { const x = tcx + i * 0.27 * T.a, st = [[x - 9 * u, torsoBot - 0.05 * HH], [x + 9 * u, torsoBot - 0.05 * HH], [x + 9 * u, torsoBot + 0.22 * HH], [x - 9 * u, torsoBot + 0.22 * HH]]; p.poly(st, old ? "#5e4632" : LEATHER, 1.6 * u); }
   }
   p.gradFill(tp, O.tunic, mul(O.tunic, SH_CLOTH), light);
@@ -210,13 +229,14 @@ export const romanFront = (p, key, opts = {}) => {
       for (let i = -2; i <= 2; i++) p.dot(tcx + i * 0.3 * T.a, torsoBot - 0.2 * HH, 2.4 * u, BRASS);
       if (old) for (let i = 0; i < 5; i++) p.ell(tcx + Math.sin(i * 1.7) * 0.7 * T.a, top + (bot - top) * ((i * 0.31) % 1), 6 * u, 3 * u, "#8a4b22", 0);
     } else {
-      p.band([[tcx - 1.4 * T.a, torsoBot - 0.24 * HH], [tcx + 1.4 * T.a, torsoBot - 0.24 * HH]], O.apron ? "#5a3b2a" : O.alv ? "#2c2c34" : "#e2c27a", 0.05 * HH, 1.2 * u);
+      p.band([[tcx - 1.4 * T.a, torsoBot - 0.24 * HH], [tcx + 1.4 * T.a, torsoBot - 0.24 * HH]], O.sabuk ? O.sabuk : O.apron ? "#5a3b2a" : O.alv ? "#2c2c34" : "#e2c27a", 0.05 * HH, 1.2 * u);
       if (O.toga) p.band([[tcx - 1.0 * T.a, chin - 0.1 * HH], [tcx + 1.1 * T.a, torsoBot - 0.1 * HH]], O.toga, 0.16 * HH, 1.6 * u);
       if (O.apron) p.poly([[tcx - 0.55 * T.a, torsoBot - 0.2 * HH], [tcx + 0.55 * T.a, torsoBot - 0.2 * HH], [tcx + 0.6 * T.a, torsoBot + 0.2 * HH], [tcx - 0.6 * T.a, torsoBot + 0.2 * HH]], O.apron, 1.6 * u);
       p.stroke([[tcx - 0.2 * T.a, chin + 0.02 * HH], [tcx, chin + 0.16 * HH], [tcx + 0.2 * T.a, chin + 0.02 * HH]], 2 * u);
     }
   });
-  if (O.alv) p.clip(tp, () => { // open jacket: white tee, red stripe on the left placket, flag patch on the chest
+  if (O.baju) p.clip(tp, () => { isiBaju(p, O, tcx, T, chin, torsoBot, HH, u); benderaDada(p, tcx + 0.55 * T.a, chin + 0.3 * HH, u); });
+  else if (O.alv) p.clip(tp, () => { // open jacket: white tee, red stripe on the left placket, flag patch on the chest
     p.poly([[tcx - 0.3 * T.a, chin - 0.05 * HH], [tcx + 0.3 * T.a, chin - 0.05 * HH], [tcx + 0.24 * T.a, torsoBot + 0.1 * HH], [tcx - 0.24 * T.a, torsoBot + 0.1 * HH]], "#f2f2f0", 1.4 * u);
     p.stroke([[tcx - 0.36 * T.a, chin + 0.02 * HH], [tcx - 0.34 * T.a, torsoBot]], 3.2 * u, "#d62828");
     const fx = tcx + 0.55 * T.a, fy = chin + 0.3 * HH;
@@ -306,6 +326,41 @@ export const romanFront = (p, key, opts = {}) => {
     const a = arms.find((x) => x.swirl), [hx, hy] = a.pts[2], ph = opts.swirl || 0, pts = [];
     for (let i = 0; i < 40; i++) { const t = i / 40 * Math.PI * 4 + ph, r = (4 + i * 0.7) * u; pts.push([hx + Math.cos(t) * r, hy - 40 * u + Math.sin(t) * r]); }
     p.stroke(pts, 3 * u, "#ffffff"); p.stroke(pts, 1.4 * u, INK);
+  }
+};
+
+const benderaDada = (p, x, y, u) => { p.poly([[x - 7 * u, y - 4.5 * u], [x + 7 * u, y - 4.5 * u], [x + 7 * u, y], [x - 7 * u, y]], "#d62828", 0.8 * u); p.poly([[x - 7 * u, y], [x + 7 * u, y], [x + 7 * u, y + 4.5 * u], [x - 7 * u, y + 4.5 * u]], "#ffffff", 0.8 * u); };
+/** Rincian baju Alvino di depan badan. x: -1..1 = lebar badan, y: 0 = dagu, 1 = bawah badan (digambar juga di ujung bawah baju). */
+const isiBaju = (p, O, cx, T, chin, bot, HH, u) => {
+  const X = (x) => cx + x * T.a, Y = (y) => chin + y * (bot - chin), P = (l) => l.map(([x, y]) => [X(x), Y(y)]);
+  const bid = (l, c, w = 1.4) => p.poly(P(l), c, w * u), grs = (l, w, c) => p.stroke(P(l), w * u, c);
+  const kancing = (ys, c, x = 0) => ys.forEach((y) => p.dot(X(x), Y(y), 1.9 * u, c));
+  const kerah = (c) => { for (const s of [-1, 1]) bid([[s * 0.42, -0.02], [0, 0.15], [s * 0.06, 0.02]], c); };
+  const dalam = (c, a = 0.3, b = 0.24) => bid([[-a, -0.05], [a, -0.05], [b, 1.4], [-b, 1.4]], c);
+  const pantul = (ys) => { for (const y of ys) { bid([[-1.5, y], [1.5, y], [1.5, y + 0.1], [-1.5, y + 0.1]], "#f4f6ee", 1); grs([[-1.5, y + 0.05], [1.5, y + 0.05]], 1.6, "#b9c0b4"); } };
+  switch (O.baju) {
+    case "kantor": // jas biru tua, kemeja putih, dasi merah
+      bid([[-0.36, -0.05], [0.36, -0.05], [0, 0.72]], "#fbfbf8"); bid([[-0.09, 0.1], [0.09, 0.1], [0.12, 0.5], [0, 0.66], [-0.12, 0.5]], "#c9302c");
+      for (const s of [-1, 1]) bid([[s * 0.36, -0.05], [s * 0.6, 0.12], [s * 0.42, 0.24], [0, 0.72]], "#3a4c76"); grs([[0, 0.72], [0, 1.4]], 1.6, "#141c30"); kancing([0.82, 0.96], "#e0c070", 0.09); break;
+    case "pabrik": // baju kerja terusan: ritsleting, saku, garis pantul
+      kerah("#5aa0d0"); grs([[0, 0.12], [0, 1.4]], 2, "#1d4a69"); bid([[-0.78, 0.26], [-0.3, 0.26], [-0.3, 0.5], [-0.78, 0.5]], "#4c94c6"); grs([[-0.78, 0.33], [-0.3, 0.33]], 1.2, "#1d4a69"); pantul([0.6]); break;
+    case "tambang": case "proyek": // rompi terbuka di atas kaos + garis pantul
+      for (const y of [0.42, 0.62]) pantul([y]); dalam(O.baju === "tambang" ? "#2c4a6e" : "#f7f5ee", 0.3, 0.2); for (const s of [-1, 1]) grs([[s * 0.3, -0.05], [s * 0.2, 1.4]], 2, "#3a3420"); break;
+    case "kedai": // kemeja putih + celemek cokelat
+      kerah("#ffffff"); kancing([0.2], "#b8b09c"); for (const s of [-1, 1]) grs([[s * 0.5, -0.05], [s * 0.42, 0.34]], 3.4, "#6f4528");
+      bid([[-0.52, 0.32], [0.52, 0.32], [0.74, 0.62], [0.74, 1.6], [-0.74, 1.6], [-0.74, 0.62]], "#8a5733", 1.8); bid([[-0.34, 0.74], [0.34, 0.74], [0.3, 0.98], [-0.3, 0.98]], "#7a4a2a"); break;
+    case "batik": kerah("#8f4d2b"); grs([[0, 0.14], [0, 1.4]], 1.6, "#3a1c0e"); kancing([0.3, 0.52, 0.74, 0.96], "#f2d79a"); break;
+    case "jadul": // kemeja krem + bretel
+      kerah("#fbf1d8"); grs([[0, 0.14], [0, 0.8]], 1.2, "#b39f74"); kancing([0.28, 0.46, 0.64], "#8a6a44"); for (const s of [-1, 1]) grs([[s * 0.52, -0.1], [s * 0.46, 0.82]], 4, "#6b4a30"); bid([[-1.6, 0.86], [1.6, 0.86], [1.6, 1.6], [-1.6, 1.6]], "#6b4a30"); break;
+    case "hoodie": // tudung, tali, saku depan
+      p.ell(X(0), Y(0.04), 0.62 * T.a, 0.17 * (bot - chin), "#4657b8", 1.8 * u); for (const s of [-1, 1]) { grs([[s * 0.16, 0.16], [s * 0.2, 0.44]], 1.8, "#f2f2f2"); } bid([[-0.42, 0.62], [0.42, 0.62], [0.62, 0.92], [-0.62, 0.92]], "#4f62c8", 1.6); break;
+    case "lab": // jas putih terbuka, kemeja biru muda, pena di saku
+      dalam("#9cc7e2", 0.3, 0.16); for (const s of [-1, 1]) bid([[s * 0.3, -0.05], [s * 0.56, 0.14], [s * 0.4, 0.22], [s * 0.24, 0.5]], "#ffffff"); bid([[-0.8, 0.32], [-0.4, 0.32], [-0.4, 0.52], [-0.8, 0.52]], "#eef2f3"); grs([[-0.66, 0.24], [-0.66, 0.42]], 2.2, "#2f5f8f"); break;
+    case "tani": // kemeja kotak-kotak
+      for (let i = -3; i <= 3; i++) grs([[i * 0.34, -0.1], [i * 0.34, 1.5]], 3.4, "#7d2319"); for (let i = 0; i < 8; i++) grs([[-1.5, 0.04 + i * 0.17], [1.5, 0.04 + i * 0.17]], 2.6, i % 2 ? "#7d2319" : "#e9c27a"); kerah("#c9523f"); kancing([0.3, 0.52, 0.74], "#f2e2bc"); break;
+    case "santai": // kemeja pantai bermotif bunga
+      for (const [x, y, c] of [[-0.62, 0.18, "#ffd35a"], [-0.3, 0.44, "#fff4e0"], [0.62, 0.56, "#ffd35a"], [-0.7, 0.68, "#ff8a6a"], [0.24, 0.8, "#ff8a6a"], [-0.24, 0.96, "#ffd35a"], [0.72, 0.94, "#fff4e0"]]) { for (let k = 0; k < 5; k++) p.dot(X(x) + Math.cos(k * 1.257) * 5 * u, Y(y) + Math.sin(k * 1.257) * 5 * u, 3.4 * u, c); p.dot(X(x), Y(y), 2.4 * u, "#b5542f"); }
+      bid([[-0.24, -0.05], [0.24, -0.05], [0, 0.24]], "#f7f5ee"); kerah("#46c0b3"); break;
   }
 };
 

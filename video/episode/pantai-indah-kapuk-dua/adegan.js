@@ -147,20 +147,20 @@ export const tokoh = (S, f, T) => { const out = [], u = ramp(f, S.a, S.b), tint 
   const jalan = (s) => { const w = walk(f, S.a, 1, 0.7); return { bob: q(Math.abs(Math.sin(w.phase * 6.283)) * 0.02, 3), tilt: q(3 * Math.sin(w.phase * 6.283 + s), 1), wk: q(w.phase, 2) }; };
   const gembira = (s) => ({ bob: q(Math.abs(Math.sin((f + s) * 0.35)) * 0.03, 3) });
   switch (S.ep) {
-    case 'p0': A('alvino', 31, { L: 'up', R: 'up', expr: 'shock', facing: 0, ...gembira(0) }, XL + 0.05, 5.8); break;
-    case 'p1': A('alvino', 31, f >= S.a + 32 ? { L: 'up', R: 'up', expr: 'shock', facing: 0, ...gembira(0) } : { R: 'head', expr: 'bingung', facing: -1, look: -0.4 }, XM + 0.35, 2.3); A(PEK, 41, { R: 'lift', expr: 'smile', facing: 1 }, XM - 0.6, -1.7); A(PEK, 42, { R: 'point', expr: 'smile', facing: -1 }, XM + 5.8, 1.8); break;
-    case 'p2': A('alvino', 31, f < S.a + 40 ? { R: 'point', L: 'hip', expr: 'yakin', facing: 1, look: 0.4 } : f < S.a + 79 ? { R: 'head', expr: 'bingung', facing: 1, look: 0.4 } : { R: 'thumb', L: 'hip', expr: 'laugh', facing: 0, ...gembira(4) }, XM - 0.9, 4.4); A(PEK, 41, { R: 'lift', expr: 'smile', facing: 1 }, XM + 1.0, 2.2); A(PEK, 42, { L: 'hip', R: 'wave', wv: q(f * 0.3, 1), expr: 'grin', facing: -1 }, XM - 1.6, -1.7); break;
+    case 'p0': A('alvino:' + S.baju, 31, { L: 'up', R: 'up', expr: 'shock', facing: 0, ...gembira(0) }, XL + 0.05, 5.8); break;
+    case 'p1': A('alvino:' + S.baju, 31, f >= S.a + 32 ? { L: 'up', R: 'up', expr: 'shock', facing: 0, ...gembira(0) } : { R: 'head', expr: 'bingung', facing: -1, look: -0.4 }, XM + 0.35, 2.3); A(PEK, 41, { R: 'lift', expr: 'smile', facing: 1 }, XM - 0.6, -1.7); A(PEK, 42, { R: 'point', expr: 'smile', facing: -1 }, XM + 5.8, 1.8); break;
+    case 'p2': A('alvino:' + S.baju, 31, f < S.a + 40 ? { R: 'point', L: 'hip', expr: 'yakin', facing: 1, look: 0.4 } : f < S.a + 79 ? { R: 'head', expr: 'bingung', facing: 1, look: 0.4 } : { R: 'thumb', L: 'hip', expr: 'laugh', facing: 0, ...gembira(4) }, XM - 0.9, 4.4); A(PEK, 41, { R: 'lift', expr: 'smile', facing: 1 }, XM + 1.0, 2.2); A(PEK, 42, { L: 'hip', R: 'wave', wv: q(f * 0.3, 1), expr: 'grin', facing: -1 }, XM - 1.6, -1.7); break;
     case 'p3': { const m = (f0) => E.smooth(ramp(f, f0 - 36, f0)), ja = m(EV.agung), jb = m(EV.salim), O1 = ja < 1 ? jalan(1) : gembira(2), O2 = jb < 1 ? jalan(3) : gembira(8);
       A(JA, 51, { R: ja < 1 ? 'hang' : 'wave', wv: q(f * 0.3, 1), L: 'hip', expr: 'grin', facing: 1, ...O1 }, q(XN - 1.22 - 3.4 * (1 - ja), 2), 3.2);
       A(JB, 52, { R: jb < 1 ? 'hang' : 'wave', wv: q(f * 0.3 + 1, 1), L: 'hip', expr: 'grin', facing: -1, ...O2 }, q(XN + 1.22 + 3.4 * (1 - jb), 2), 3.2); break; }
     case 'p8': { const w = f > EV.persen + 14;
-      A('alvino', 31, w ? { L: 'up', R: 'up', expr: 'shock', facing: 0, ...gembira(0) } : { R: 'point', L: 'hip', expr: 'bingung', facing: 1, look: 0.4 }, XN + 0.1, 4.4);
+      A('alvino:' + S.baju, 31, w ? { L: 'up', R: 'up', expr: 'shock', facing: 0, ...gembira(0) } : { R: 'point', L: 'hip', expr: 'bingung', facing: 1, look: 0.4 }, XN + 0.1, 4.4);
       A(JA, 51, { R: 'thumb', L: 'hip', expr: 'grin', facing: 1, ...gembira(2) }, XN - 1.6, 2.6); A(JB, 52, { R: 'thumb', L: 'hip', expr: 'grin', facing: -1, ...gembira(8) }, XN + 1.6, 2.6); break; }
-    case 'p4': { const naik = f >= EV.properti + 8; A('alvino', 31, naik ? { L: 'up', R: 'point', expr: 'shock', facing: 1, look: 0.3 } : { R: 'head', expr: 'bingung', facing: -1, look: -0.4 }, XL + 0.9, 6.6); break; }
-    case 'p5': { const b = f >= EV.nama; A('alvino', 31, b ? { R: 'point', L: 'hip', expr: 'grin', facing: 1 } : { R: 'head', expr: 'yakin', facing: 1, look: 0.4 }, XL - 0.7, 8.6);
+    case 'p4': { const naik = f >= EV.properti + 8; A('alvino:' + S.baju, 31, naik ? { L: 'up', R: 'point', expr: 'shock', facing: 1, look: 0.3 } : { R: 'head', expr: 'bingung', facing: -1, look: -0.4 }, XL + 0.9, 6.6); break; }
+    case 'p5': { const b = f >= EV.nama; A('alvino:' + S.baju, 31, b ? { R: 'point', L: 'hip', expr: 'grin', facing: 1 } : { R: 'head', expr: 'yakin', facing: 1, look: 0.4 }, XL - 0.7, 8.6);
       A('ibu', 13, b ? { L: 'up', R: 'up', expr: 'laugh', facing: 0, ...gembira(3) } : { expr: 'smile', facing: -1 }, XL + 1.5, 6.4); A('pemuda', 9, { L: 'phone', expr: b ? 'grin' : 'squint', facing: 1 }, XL - 2.3, 5.6); break; }
-    case 'p6': A(PEK, 41, { R: 'wave', wv: q(f * 0.35, 1), expr: 'grin', facing: 1 }, XM - 0.6, -1.7); A('alvino', 31, { R: 'point', L: 'up', expr: 'shock', facing: 1, look: 0.4 }, XM - 0.2, 2.6); break;
-    case 'p7': A('alvino', 31, u < 0.45 ? { R: 'point', L: 'hip', expr: 'grin', facing: 1 } : f < S.b - 16 ? { L: 'point', R: 'point', expr: 'bingung', facing: 0 } : { L: 'up', R: 'up', expr: 'shock', facing: 0, ...gembira(0) }, XL + 0.05, 5.8);
+    case 'p6': A(PEK, 41, { R: 'wave', wv: q(f * 0.35, 1), expr: 'grin', facing: 1 }, XM - 0.6, -1.7); A('alvino:' + S.baju, 31, { R: 'point', L: 'up', expr: 'shock', facing: 1, look: 0.4 }, XM - 0.2, 2.6); break;
+    case 'p7': A('alvino:' + S.baju, 31, u < 0.45 ? { R: 'point', L: 'hip', expr: 'grin', facing: 1 } : f < S.b - 16 ? { L: 'point', R: 'point', expr: 'bingung', facing: 0 } : { L: 'up', R: 'up', expr: 'shock', facing: 0, ...gembira(0) }, XL + 0.05, 5.8);
       A('ibu', 13, { R: 'point', expr: 'smile', facing: 1 }, XL - 1.6, 3.6); A('pemuda', 9, { R: 'thumb', expr: 'grin', facing: -1 }, XL + 1.7, 3.6); break;
   } return out; };
 export const efek = (S, f, T) => { const out = [], B = (f0, pos, s, c) => { if (f >= f0 && f < f0 + 16) { const t = q((f - f0) / 16, 2); out.push({ key: 'pb' + f0 + t, draw: (p) => T.fxBurst(p, t, c), x: pos[0], y: pos[1], z: pos[2], s, blob: false, shadow: false, order: 5, burst: [t, c] }); } };

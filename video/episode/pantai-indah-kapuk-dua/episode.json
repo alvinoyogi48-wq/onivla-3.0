@@ -7,14 +7,16 @@
    "kind": "hook",
    "mulai": "Perusahaan beraset",
    "line": "Perusahaan beraset 33 triliun ini",
-   "text": "33 triliun"
+   "text": "33 triliun",
+   "baju": "jaket"
   },
   {
    "ep": "p1",
    "kind": "hook",
    "mulai": "ternyata dulunya",
    "line": "ternyata dulunya pabrik kaleng.",
-   "text": "Pabrik kaleng"
+   "text": "Pabrik kaleng",
+   "baju": "pabrik"
   },
   {
    "ep": "p2",
@@ -22,7 +24,8 @@
    "mulai": "Tahun dua ribu satu",
    "line": "Tahun 2001, ia cuma bikin kaleng di Tangerang.",
    "text": "Tahun 2001",
-   "suby": 1700
+   "suby": 1700,
+   "baju": "pabrik"
   },
   {
    "ep": "p3",
@@ -31,7 +34,8 @@
    "line": "2021, Agung Sedayu dan Salim Group",
    "text": "Tahun 2021",
    "label": "DIBELI",
-   "suby": 1700
+   "suby": 1700,
+   "baju": "kantor"
   },
   {
    "ep": "p8",
@@ -40,7 +44,8 @@
    "line": "membeli 80 persen sahamnya.",
    "text": "80% saham",
    "label": "",
-   "suby": 1700
+   "suby": 1700,
+   "baju": "kantor"
   },
   {
    "ep": "p4",
@@ -48,7 +53,8 @@
    "mulai": "Kalengnya ditinggal",
    "line": "Kalengnya ditinggal, bisnisnya jadi properti.",
    "text": "Jadi properti",
-   "label": "GANTI BISNIS"
+   "label": "GANTI BISNIS",
+   "baju": "proyek"
   },
   {
    "ep": "p5",
@@ -60,21 +66,24 @@
    "names": [],
    "ev": [
     "nama"
-   ]
+   ],
+   "baju": "batik"
   },
   {
    "ep": "p6",
    "kind": "penutup",
    "mulai": "Dari pabrik kaleng",
    "line": "Dari pabrik kaleng",
-   "text": "pabrik kaleng"
+   "text": "pabrik kaleng",
+   "baju": "pabrik"
   },
   {
    "ep": "p7",
    "kind": "penutup",
    "mulai": "ke PIK",
    "line": "ke PIK 2. Kamu pilih PIK 1 atau PIK 2? Yang pasti,",
-   "text": "PIK 1 atau PIK 2?"
+   "text": "PIK 1 atau PIK 2?",
+   "baju": "jaket"
   }
  ],
  "peristiwa": {

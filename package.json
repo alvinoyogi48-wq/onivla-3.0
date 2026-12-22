@@ -11,7 +11,7 @@
     "db:remote": "wrangler d1 migrations apply onivla-db --remote",
     "build:pages": "node scripts/build-pages.mjs",
     "check": "node scripts/check.mjs",
-    "test": "node --disable-warning=ExperimentalWarning --test test/api.test.mjs test/episode.test.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test test/api.test.mjs test/episode.test.mjs test/baju.test.mjs",
     "preview": "node --disable-warning=ExperimentalWarning scripts/preview.mjs",
     "seed:make": "node scripts/make-seed.mjs",
     "predeploy": "npm run check && npm test",

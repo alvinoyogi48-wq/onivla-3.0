@@ -29,6 +29,7 @@ const api = async (p, body) => {
 export { planSegments } from './tools/adegan.mjs';
 import { planSegments } from './tools/adegan.mjs';
 import { episodeUntuk } from './tools/episode.mjs';
+import { pasangBaju } from './tools/baju.mjs';
 
 async function render(frames, list) {
   if (STAGE === 'all') fs.rmSync(FR, { recursive: true, force: true });
@@ -113,10 +114,10 @@ async function prepare() {
     const ph = JSON.parse(fs.readFileSync(path.join(WORK, 'phrases.json'), 'utf8')), words = JSON.parse(fs.readFileSync(path.join(WORK, 'words.json'), 'utf8'));
     const frames = Math.round(ph.duration * 30);
     const khusus = episodeUntuk(path.join(HERE, 'episode'), (job.company || {}).id, words, frames, log); // adegan khusus perusahaan ini, bila ada
-    const segs = khusus ? khusus.segs : planSegments(job, words, frames);
+    const tema = temaOf((job.company || {}).category), segs = pasangBaju(khusus ? khusus.segs : planSegments(job, words, frames), tema);
     if (khusus) log(`memakai adegan khusus: ${khusus.episode}`);
-    log('adegan:', segs.map((s) => `${s.kind}@${s.a}`).join(' '));
-    const full = { ...job, ...khusus, frames, segs, tema: temaOf((job.company || {}).category) };
+    log('adegan (jenis@frame/baju):', segs.map((s) => `${s.kind}@${s.a}/${s.baju}`).join(' '));
+    const full = { ...job, ...khusus, frames, segs, tema };
     fs.writeFileSync(path.join(WORK, 'job.json'), JSON.stringify(full, null, 1));
     return full;
   } catch (e) { await reportFail(job, e); return null; }

@@ -11,7 +11,7 @@ export const FPS = 30, TOTAL = JOB.frames;
 export const TEMA = JOB.tema || 'pangan';
 const MAKAN = TEMA === 'pangan'; // penutup makan mi di teras hanya untuk perusahaan pangan; lainnya di jalan depan papan nama
 const LIGHT_OF = { hook: 'day', sejarah: 'retro', produk: 'day', tambang: 'day', layanan: 'day', ekspor: 'day', bursa: 'day', info: 'day', nama: 'day', peta: 'day', peringkat: 'day', usaha: 'day', penutup: 'golden' };
-export const SHOTS = JOB.segs.map((s, i) => ({ id: s.kind + i, kind: s.kind, i, a: s.a, b: s.b, text: s.text || '', countries: s.countries || [], grow: !!s.grow, board: !!s.board, ep: s.ep || '', keys: s.keys || null, reveal: s.reveal || null,
+export const SHOTS = JOB.segs.map((s, i) => ({ id: s.kind + i, kind: s.kind, i, a: s.a, b: s.b, text: s.text || '', countries: s.countries || [], grow: !!s.grow, board: !!s.board, ep: s.ep || '', baju: s.baju || 'jaket', keys: s.keys || null, reveal: s.reveal || null,
   names: s.names || [], map: s.map || null, ranks: s.ranks || null, items: s.items || [], head: s.head || '', v: s.v || 0, sub: s.sub || '', founded: !!s.founded, ev: s.ev || [], light: LIGHT_OF[s.kind] || 'day' }));
 // pola pembuka (0: dorong ke papan nama, 1: turun dari udara, 2: mulai dekat Alvino lalu mundur, 3: berjalan di jalan setinggi mata menuju papan)
 // bergiliran dari server (job.pola 0-3) agar dua video berurutan tidak dibuka dengan gerak kamera yang sama; job lama: dari id naskah.
@@ -269,7 +269,7 @@ export const actorsAt = (f, T) => {
   const S = shotAt(f), out = [], u = (f - S.a) / Math.max(1, S.b - S.a);
   if (S.ep) return EP.tokoh(S, f, T);
   const tint = S.light === 'golden' ? '#ffe0c4' : S.light === 'retro' ? '#f4e6cc' : S.light === 'night' ? '#b4c0e8' : S.light === 'server' ? '#dfe8ff' : '#ffffff';
-  const A = (o, pos, ex = {}) => out.push(R(T, 'alvino', live(f, 31, o), pos, { tint, ...ex })); // Alvino, pemandu cerita OnivLa
+  const A = (o, pos, ex = {}) => out.push(R(T, 'alvino:' + S.baju, live(f, 31, o), pos, { tint, ...ex })); // Alvino, pemandu cerita OnivLa
   const P = (who0, seed, o, pos, ex = {}) => { // warga di jalan depan papan nama diganti tokoh sesuai tema (penambang, petugas bank, kurir)
     const who = who0 in ((SWAP[TEMA] || {})[S.kind] || {}) ? SWAP[TEMA][S.kind][who0] : who0; if (!who) return;
     if (who !== who0 && o.L === 'phone') o = { ...o, L: 'hip' };

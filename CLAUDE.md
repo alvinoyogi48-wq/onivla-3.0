@@ -12,7 +12,8 @@ Pemilik menyukai gaya episode PIK 2 dan meminta semua video berikutnya dibuat se
 5. Perubahan gambar jatuh tepat saat katanya diucapkan. Tidak ada gambar diam lebih dari sekitar 3 detik.
 6. Bingkai terakhir sama dengan bingkai pertama supaya video mulus saat berulang.
 7. Subtitle tidak boleh menimpa papan atau tulisan di adegan (`suby` per segmen).
-8. Jangan mengubah karakter Alvino, jangan memberi label nama, jangan memakai logo merek, jangan mengarang data.
+8. Baju Alvino mengikuti tempat dan isi narasi (otomatis lewat `video/tools/baju.mjs`, atau `baju` per klip di `episode.json`); pembuka dan
+   penutup memakai jaket hitam khasnya. Selain baju, jangan mengubah karakter Alvino (wajah, rambut, topi, bendera), jangan memberi label nama, jangan memakai logo merek, jangan mengarang data.
 9. Periksa contoh gambar di ukuran penuh sebelum render, lalu cek hasil akhirnya sebelum dikirim.
 
 Alur: profil bersumber -> naskah -> pemilik merekam di ElevenLabs -> adegan khusus -> contoh gambar -> render -> cek -> kirim.
