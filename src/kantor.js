@@ -217,7 +217,7 @@ export async function kantorAdmin(request, env, path) {
     const freshIdeas = (ideas.ideas || []).filter((x) => x.status === "baru");
     const tasks = { perencana: freshIdeas.length, periset: (queue.items || []).filter((x) => x.status === "antre").length, pemeriksa: unchecked };
     return json({ ok: true, data: { inbox: items, log: log.slice(-40).reverse(), report: rep.latest, history: rep.history || [], agents: AGENTS, ai: !!env.AI,
-      desks: deskStatus(log, Date.now(), tasks), bubbles: crewBubbles(log), ideas, scripts: await (async () => { const list = scripts.slice(-10).reverse(), fyp = await fypFor(env, list); return list.map((x) => ({ ...x, eleven: x.eleven || elevenNarration(x), fyp: fyp.get(x.id) })); })(), wa: { configured: !!(env.WA_PHONE && env.WA_APIKEY), last: waLast },
+      desks: deskStatus(log, Date.now(), tasks), bubbles: crewBubbles(log), ideas, scripts: await (async () => { const list = scripts.filter((x) => !x.jadi).slice(-10).reverse(), fyp = await fypFor(env, list); return list.map((x) => ({ ...x, eleven: x.eleven || elevenNarration(x), fyp: fyp.get(x.id) })); })(), wa: { configured: !!(env.WA_PHONE && env.WA_APIKEY), last: waLast },
       settings: { auto_research: true, auto_max: 2, auto_scripts: true, auto_publish: true, auto_articles: true, research_daily: 2, ...settings },
       tts: await (async () => { const t = await readJson(env, "_system/tts-settings.json", {}); const m = new Date().toISOString().slice(0, 7);
         return { configured: !!env.ELEVENLABS_API_KEY, voice_id: t.voice_id || "", auto_audio: t.auto_audio !== false, monthly_limit: t.monthly_limit || 9000, used: t.used && t.used.month === m ? t.used.chars : 0, alert: t.alerts && t.alerts.month === m ? t.alerts.last || null : null }; })(),

@@ -89,6 +89,12 @@ admin → Kantor AI → Video otomatis YouTube. Di sana video bisa ditonton dan 
 - **Render ulang**: file pratinjau dihapus dan naskah kembali ke antrean render.
 - Setelan **Tinjau dulu sebelum diunggah** bisa dimatikan; video lalu langsung diunggah setelah dirender seperti dulu.
 
+### Memasukkan video jadi
+
+Video yang dibuat di luar mesin otomatis: admin → tab **Video** → **+ Masukkan video jadi**. Pilih file MP4 (maks. 95 MB), isi judul, deskripsi,
+dan tag. Video tampil di **Menunggu tinjauan** dan baru diunggah setelah **Setujui & unggah**, dengan teks persis seperti yang ditulis.
+Video jadi tidak pernah dirender ulang; pilihannya hanya disetujui atau dibuang. Caption TikTok tetap disalin manual.
+
 ## Batasan dari Google
 
 - **Unggahan terkunci privat.** Proyek API yang belum diaudit Google selalu mengunggah video sebagai **privat**, apa pun pengaturannya. Ubah jadi publik di YouTube Studio, atau ajukan audit lewat formulir "YouTube API Services – Audit and Quota Extension". Setelah lolos audit, pengaturan Privat / Tidak publik / Publik di admin berlaku.

@@ -272,3 +272,5 @@ html{touch-action:pan-x pan-y} /* tanpa cubit-zoom dan ketuk-dua-kali-zoom; guli
 .ktabs .kn{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 5px;border-radius:999px;background:var(--red);color:#fff;font-size:.75rem}
 .vid-thumb-box{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:8px 0}
 .vid-thumb{width:150px;max-width:45%;border-radius:10px;border:1px solid var(--line);aspect-ratio:9/16;object-fit:cover;background:#000}
+.jadi-box{margin-top:14px}.jadi-box>summary{display:inline-flex;align-items:center;list-style:none;cursor:pointer}.jadi-box>summary::-webkit-details-marker{display:none}
+.jadi-isi{display:grid;gap:14px;margin-top:14px;max-width:640px}.jadi-isi p{margin:0}.jadi-isi .btn{justify-self:start}.jadi-bar{width:100%;height:10px;accent-color:var(--red)}

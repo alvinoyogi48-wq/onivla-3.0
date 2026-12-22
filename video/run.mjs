@@ -241,7 +241,7 @@ async function main() {
       ({ job } = await api('/api/admin/kantor/video/next', { id, peek: true }));
       fs.mkdirSync(WORK, { recursive: true });
       const mp4 = path.join(WORK, `onivla-${id}.mp4`), thumb = path.join(WORK, 'thumbnail.jpg');
-      await getPreview(id, 'mp4', mp4); await getPreview(id, 'jpg', thumb);
+      await getPreview(id, 'mp4', mp4); await getPreview(id, 'jpg', thumb).catch((e) => log('tanpa thumbnail:', e.message)); // video jadi dari admin bisa tanpa thumbnail
       log(`pratinjau diunduh: ${(fs.statSync(mp4).size / 1e6).toFixed(1)} MB`);
       await publish(mp4, job, thumb);
     } catch (e) {

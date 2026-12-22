@@ -30,6 +30,7 @@ export function videoState(s, now = Date.now()) {
     ...(v.state === "mengunggah" ? { error: "Unggahan tidak melapor; coba setujui lagi." } : v.error ? { error: v.error } : {}) };
   if (v.state === "render" && now - Date.parse(v.at || 0) < STALE_MS) return { state: "render", at: v.at };
   if (v.state === "gagal" && (v.tries || 0) >= MAX_TRIES) return { state: "gagal", error: v.error || "", tries: v.tries };
+  if (s.jadi) return { state: "tidak", reason: "file video belum selesai dimasukkan; buang lalu masukkan lagi" };
   if (!s.audio || !s.audio.at) return { state: "tidak", reason: "audio narasi belum dibuat" };
   if (s.short) return { state: "tidak", reason: "naskah terlalu pendek" };
   if ((s.unverified || []).length && !v.allowed) return { state: "perlu-izin", reason: `angka belum terverifikasi: ${(s.unverified || []).slice(0, 3).join(", ")}` };
@@ -46,6 +47,10 @@ export const DEFAULT_SERIES = "Kisah Perusahaan Indonesia";
  * series { name, ep }: format seri ("Kisah Perusahaan Indonesia #12") agar penonton mengikuti episode berikutnya.
  * tiktok: caption siap salin untuk unggah manual TikTok; comment: pertanyaan untuk komentar yang disematkan. */
 export function uploadMeta(script, company = {}, site = "", series = null) {
+  if (script.jadi) { // video jadi dari admin: teks dipakai persis seperti yang ditulis admin
+    const m = script.jadi;
+    return { title: script.title, description: m.description || "", tags: m.tags || [], categoryId: "27", defaultLanguage: "id", defaultAudioLanguage: "id", tiktok: m.tiktok || script.title, comment: "" };
+  }
   const base = cleanText(script.title || `Kisah ${script.company}`, 90);
   const title = (base.length <= 90 ? `${base} #Shorts` : base).slice(0, 100);
   const name = company.name || script.company || "";
@@ -116,7 +121,8 @@ export async function nextJob(env, { now = Date.now(), force = "", peek = false,
   if (force) {
     pick = all.find((s) => s.id === force);
     if (!pick) throw Object.assign(new Error("Naskah tidak ditemukan"), { status: 404 });
-    if (!pick.audio) throw Object.assign(new Error("Audio narasi naskah ini belum dibuat"), { status: 400 });
+    if (pick.jadi && !peek) throw Object.assign(new Error("Video ini sudah jadi; tidak perlu dirender"), { status: 409 });
+    if (!pick.audio && !pick.jadi) throw Object.assign(new Error("Audio narasi naskah ini belum dibuat"), { status: 400 });
   } else {
     if (!settings.auto_video) return { job: null, reason: "Video otomatis sedang dimatikan di admin." };
     // Jadwal cadangan GitHub tidak jalan bila render baru saja dimulai (oleh pemicu Cloudflare).
@@ -189,6 +195,39 @@ async function previewFile(request, env, url) {
   if (request.method === "HEAD") return new Response(null, { headers: { ...base, "content-length": String(size) } });
   const obj = await env.MEDIA.get(key);
   return new Response(obj.body, { headers: { ...base, "content-length": String(size) } });
+}
+
+// ---------- video jadi: MP4 yang dibuat di luar mesin otomatis, dimasukkan admin ke "Menunggu tinjauan" ----------
+// Tiga langkah: tambahJadi (catat teks) → PUT /video/preview (file) → aksi "masuk" (periksa file, tampil di tinjauan).
+const polos = (v, n) => cleanText(String(v || "").replace(/[<>]/g, ""), n); // YouTube menolak < dan > di judul dan deskripsi
+export async function tambahJadi(env, b, { now = Date.now() } = {}) {
+  const title = polos(b.title, 100).replace(/\s+/g, " ");
+  if (title.length < 5) throw Object.assign(new Error("Judul minimal 5 huruf"), { status: 400 });
+  const tags = []; let len = 0;
+  for (const t of new Set(String(b.tags || "").split(/[\n,]+/).map((x) => polos(x.replace(/^\s*#/, ""), 60)).filter(Boolean))) { if (len + t.length + 3 > 480) break; tags.push(t); len += t.length + 3; }
+  let c = null;
+  if (b.company_id) {
+    c = await env.DB.prepare("SELECT id, name FROM companies WHERE id=?").bind(cleanText(String(b.company_id), 120)).first();
+    if (!c) throw Object.assign(new Error("Perusahaan tidak ditemukan"), { status: 400 });
+  }
+  const s = { id: `n-${now.toString(36)}`, at: new Date(now).toISOString(), title, company: c ? c.name : "", company_id: c ? c.id : "", hook: "", points: [], closing: "", onscreen: [], caption: "", words: 0, unverified: [],
+    jadi: { description: polos(b.description, 4800), tags, tiktok: polos(b.tiktok, 2000) } };
+  const all = await readJson(env, SCRIPTS_KEY, []);
+  if (all.some((x) => x.id === s.id)) throw Object.assign(new Error("Coba lagi sebentar"), { status: 409 });
+  await writeJson(env, SCRIPTS_KEY, [...all, s].slice(-20));
+  return s.id;
+}
+async function masukTinjauan(env, id, { now = Date.now() } = {}) {
+  const s0 = (await readJson(env, SCRIPTS_KEY, [])).find((x) => x.id === id);
+  if (!s0 || !s0.jadi) throw Object.assign(new Error("Video tidak ditemukan"), { status: 404 });
+  if ((s0.video || {}).state) throw Object.assign(new Error("Video ini sudah pernah dimasukkan"), { status: 409 });
+  const f = env.MEDIA && await env.MEDIA.head(previewKey(id, "mp4"));
+  if (!f) throw Object.assign(new Error("File video belum terkirim"), { status: 409 });
+  const h = new Uint8Array(await new Response((await env.MEDIA.get(previewKey(id, "mp4"), { range: { offset: 0, length: 12 } })).body).arrayBuffer()), teks = String.fromCharCode(...h.slice(4, 12));
+  if (!teks.startsWith("ftyp") || teks.endsWith("qt  ")) throw Object.assign(new Error("File harus MP4"), { status: 415 });
+  const t = new Date(now).toISOString();
+  await update(env, id, (s) => { s.video = { state: "pratinjau", at: t, preview_at: t, size: f.size, error: "", checks: [] }; });
+  await logActivity(env, "sosmed", `Video jadi "${s0.title}" dimasukkan admin dan menunggu tinjauan.`).catch(() => {});
 }
 
 /** Pemicu render dari cron Cloudflare (lebih tepat waktu daripada jadwal GitHub, dan tidak mati setelah 60 hari repo sepi).
@@ -301,9 +340,12 @@ export async function videoAdmin(request, env, path, url) {
     if (request.method === "POST") {
       let b; try { b = await request.json(); } catch { b = {}; }
       if (b && b.trigger === true) return json({ ok: true, data: await triggerRender(env, { force: true, id: cleanText(String(b.id || ""), 40) }) }); // tombol "Render sekarang" / "Buat & unggah sekarang"
+      if (b.jadi && typeof b.jadi === "object") return json({ ok: true, data: { id: await tambahJadi(env, b.jadi) } });
+      if (b.id && b.action === "masuk") { const id = cleanText(String(b.id), 40); await masukTinjauan(env, id); return json({ ok: true, data: { id, state: "pratinjau" } }); }
       if (b.id) {
         const act = String(b.action || ""), id = cleanText(String(b.id), 40);
         if (!["tahan", "lepas", "izinkan", "ulang", "buang", "setujui", "tolak"].includes(act)) return fail("Aksi tidak dikenal", 400);
+        if (!["setujui", "buang"].includes(act) && (await readJson(env, SCRIPTS_KEY, [])).some((x) => x.id === id && x.jadi)) return fail("Video jadi hanya bisa disetujui atau dibuang", 409);
         if (act === "setujui") { // pratinjau disetujui: GitHub mengunggah MP4 yang sama ke YouTube (+ Facebook) tanpa render ulang
           const s0 = (await readJson(env, SCRIPTS_KEY, [])).find((x) => x.id === id);
           if (!s0) return fail("Naskah tidak ditemukan", 404);
@@ -344,7 +386,7 @@ export async function videoAdmin(request, env, path, url) {
     await pruneKept(env).catch(() => {}); // MP4 lebih dari 7 hari setelah tayang dibuang
     const now = Date.now(), all = await readJson(env, SCRIPTS_KEY, []);
     const fyp = await fypFor(env, all); // skor kelayakan FYP 1-100 (panduan) per naskah/video
-    const items = all.slice().reverse().map((s) => ({ id: s.id, title: s.title, company: s.company, ...videoState(s, now), ...((s.video || {}).state === "terunggah" ? {} : { fyp: fyp.get(s.id) }) })); // yang sudah tayang dinilai penonton
+    const items = all.slice().reverse().map((s) => ({ id: s.id, title: s.title, company: s.company, ...(s.jadi ? { jadi: true } : {}), ...videoState(s, now), ...((s.video || {}).state === "terunggah" || s.jadi ? {} : { fyp: fyp.get(s.id) }) })); // yang sudah tayang dinilai penonton
     // video yang menunggu tinjauan: caption TikTok siap salin (TikTok diunggah manual)
     const st2 = await readVideoSettings(env), up = all.filter((x) => x.video && x.video.state === "terunggah").length, site = String(env.SITE_URL || "").replace(/\/+$/, "");
     // + judul, deskripsi, tag YouTube siap salin (juga untuk 6 video terakhir yang sudah terunggah; nomor episode tidak diketahui lagi)

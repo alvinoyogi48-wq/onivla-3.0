@@ -914,14 +914,14 @@
         onclick: (e) => { if (confirm(review ? `Buat video "${x.title}" sekarang${x.state === "tunggu" ? " tanpa menunggu masa tinjau 24 jam" : ""}? Video masuk pratinjau dulu, belum diunggah.` : `Buat video "${x.title}" sekarang dan unggah ke YouTube${x.state === "tunggu" ? " tanpa menunggu masa tinjau 24 jam" : ""}?`)) post({ trigger: true, id: x.id }, "Render dimulai di GitHub (sekitar 20 menit).")(e); } }) : null,
         b("Tahan", "tahan", "Ditahan: tidak dibuat video.")];
       if (x.state === "pratinjau") return [h("button", { class: "btn sm", type: "button", text: "Setujui & unggah", onclick: (e) => { if (confirm(`Unggah video "${x.title}" ke YouTube${st.facebook !== false ? " dan Facebook" : ""} sekarang?`)) post({ id: x.id, action: "setujui" }, "Disetujui. Video diunggah dalam beberapa menit.")(e); } }),
-        h("button", { class: "btn ghost sm", type: "button", text: "Tolak", onclick: (e) => { if (confirm(`Tolak video "${x.title}"? File pratinjau dihapus dan naskah ditahan (bisa diedit lalu dilepas untuk dirender ulang).`)) post({ id: x.id, action: "tolak" }, "Ditolak: naskah ditahan.")(e); } }),
-        h("button", { class: "btn ghost sm", type: "button", text: "Render ulang", onclick: (e) => { if (confirm(`Hapus pratinjau "${x.title}" dan kembalikan ke antrean render?`)) post({ id: x.id, action: "ulang" }, "Kembali ke antrean render.")(e); } })];
+        ...x.jadi ? [] : [h("button", { class: "btn ghost sm", type: "button", text: "Tolak", onclick: (e) => { if (confirm(`Tolak video "${x.title}"? File pratinjau dihapus dan naskah ditahan (bisa diedit lalu dilepas untuk dirender ulang).`)) post({ id: x.id, action: "tolak" }, "Ditolak: naskah ditahan.")(e); } }),
+        h("button", { class: "btn ghost sm", type: "button", text: "Render ulang", onclick: (e) => { if (confirm(`Hapus pratinjau "${x.title}" dan kembalikan ke antrean render?`)) post({ id: x.id, action: "ulang" }, "Kembali ke antrean render.")(e); } })]];
       if (x.state === "ditahan") return b("Lepas tahan", "lepas", "Tahanan dilepas.");
       if (x.state === "perlu-izin") return b("Izinkan dibuat video", "izinkan", "Diizinkan.");
       if (x.state === "gagal") return b("Coba lagi", "ulang", "Akan dicoba lagi pada putaran berikutnya.");
       return null;
     };
-    const info = (x) => x.state === "tunggu" ? `mulai ${left(x.at)} lagi` : x.state === "terunggah" ? "" : x.state === "pratinjau" ? [`Selesai dirender ${ago(x.at)}${x.size ? ` · ${(x.size / 1048576).toFixed(0)} MB` : ""}. Tonton dulu, lalu setujui atau tolak.`, x.error].filter(Boolean).join(" ") : x.reason || x.error || "";
+    const info = (x) => x.state === "tunggu" ? `mulai ${left(x.at)} lagi` : x.state === "terunggah" ? "" : x.state === "pratinjau" ? [`${x.jadi ? "Dimasukkan" : "Selesai dirender"} ${ago(x.at)}${x.size ? ` · ${(x.size / 1048576).toFixed(0)} MB` : ""}. Tonton dulu, lalu setujui atau ${x.jadi ? "buang" : "tolak"}.`, x.error].filter(Boolean).join(" ") : x.reason || x.error || "";
     const pv = (x, kind) => `/api/admin/kantor/video/preview?id=${encodeURIComponent(x.id)}&kind=${kind}`;
     // jam ramai penonton Indonesia (12.00 / 19.00 WIB) terdekat, minimal 20 menit setelah video diunggah
     const jamRamai = (at) => { const t0 = Math.max(Date.parse(at) || 0, Date.now()) + 20 * 60e3, W = 7 * 3600e3;
@@ -955,12 +955,13 @@
           h("pre", { class: "small", text: x.tiktok }), copyBtn(() => x.tiktok),
           x.comment ? [h("p", { class: "muted small", text: "Tulis ini sebagai komentar pertama lalu sematkan (pin):" }), h("pre", { class: "small", text: x.comment }), copyBtn(() => x.comment)] : null,
           h("p", { class: "muted small", text: "Saat unggah di TikTok: tambahkan musik yang sedang tren dengan volume 5-10% agar narasi tetap jelas." })) : null),
-      h("div", { class: "acts" }, ...[...[].concat(act(x)), !["render", "mengunggah"].includes(x.state) ? h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(`Buang naskah "${x.title}" beserta audionya? Tidak bisa dibatalkan.`)) post({ id: x.id, action: "buang" }, "Naskah dibuang.")(e); } }) : null].filter(Boolean)));
+      h("div", { class: "acts" }, ...[...[].concat(act(x)), !["render", "mengunggah"].includes(x.state) ? h("button", { class: "btn ghost sm", type: "button", text: "Buang", onclick: (e) => { if (confirm(x.jadi ? `Buang video "${x.title}" dari daftar ini? File di sini dihapus; yang sudah di YouTube tidak tersentuh.` : `Buang naskah "${x.title}" beserta audionya? Tidak bisa dibatalkan.`)) post({ id: x.id, action: "buang" }, "Naskah dibuang.")(e); } }) : null].filter(Boolean)));
     const pending = (d.items || []).filter(isPend);
     const rows = (d.items || []).filter((x) => !(pend && isPend(x)) && (x.state !== "tidak" || x.reason !== "naskah terlalu pendek")).slice(0, 10).map(rowOf);
     if (pend) pend.replaceChildren(h("h3", { text: `Menunggu tinjauan${pending.length ? ` (${pending.length})` : ""}` }),
       pending.length ? h("div", { class: "cat-list" }, ...pending.map(rowOf))
-        : h("p", { class: "muted small", text: review ? "Tidak ada video yang menunggu tinjauan. Video otomatis yang selesai dirender akan muncul di sini dulu sebelum diunggah." : "Tinjau dulu sedang dimatikan: video langsung diunggah setelah dirender (nyalakan di pengaturan di bawah)." }));
+        : h("p", { class: "muted small", text: review ? "Tidak ada video yang menunggu tinjauan. Video otomatis yang selesai dirender akan muncul di sini dulu sebelum diunggah." : "Tinjau dulu sedang dimatikan: video langsung diunggah setelah dirender (nyalakan di pengaturan di bawah)." }),
+      jadiForm(() => post({}, "Video masuk ke Menunggu tinjauan.")({ target: {} })));
     box.append(
       h("div", { class: "cat-row" }, h("div", {}, h("b", { text: "Buat dan unggah video otomatis" }), " ", h("span", { class: "badge " + (on ? "published" : "archived"), text: on ? "aktif" : "mati" }),
         h("p", { class: "muted small", text: "Dua kali sehari (11.17 dan 18.17 WIB, jadi sekitar 11.40 dan 18.40 WIB, sebelum jam ramai), Cloudflare memicu GitHub Actions merender 1 video kartun 3D dari naskah Bagong yang sudah punya audio dan lewat masa tinjau 24 jam, lalu Petrok mengunggahnya ke YouTube dengan judul, deskripsi, tag, dan thumbnail otomatis. Naskah dengan angka yang belum terverifikasi butuh izin Anda." })),
@@ -988,6 +989,51 @@
       rows.length ? h("div", { class: "cat-list" }, ...rows) : h("p", { class: "muted small", text: "Belum ada naskah." }),
       coverView(d.coverage || []),
       h("p", { class: "muted small", text: "Kunci YouTube disimpan di GitHub Secrets (lihat docs/VIDEO-OTOMATIS.md), tidak pernah di sini." }));
+  }
+
+  // Video jadi (dibuat di luar mesin otomatis): file + judul/deskripsi/tag → "Menunggu tinjauan" → Setujui & unggah seperti biasa.
+  const MAX_JADI = 95 * 1048576;
+  const kirimFile = (id, kind, isi, naik) => new Promise((ok, bad) => { // XHR: fetch tidak memberi tahu persen terkirim
+    const x = new XMLHttpRequest(); x.open("PUT", `/api/admin/kantor/video/preview?id=${encodeURIComponent(id)}&kind=${kind}`); x.setRequestHeader("content-type", kind === "jpg" ? "image/jpeg" : "video/mp4");
+    if (naik) x.upload.onprogress = (e) => { if (e.lengthComputable) naik(e.loaded / e.total); };
+    x.onerror = () => bad(new Error("Koneksi terputus saat mengirim video. Coba lagi."));
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch { /* bukan JSON */ } if (x.status === 200 && j.ok) ok(); else bad(new Error(j.error || `Video gagal dikirim (HTTP ${x.status})`)); };
+    x.send(isi); });
+  // sampul dari detik pertama video; null bila HP tidak bisa membacanya (video tetap masuk)
+  const ambilSampul = (id) => new Promise((ok) => {
+    const v = document.createElement("video"), end = (b) => { clearTimeout(t); v.removeAttribute("src"); v.load(); ok(b); }, t = setTimeout(() => end(null), 20000);
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.onerror = () => end(null);
+    v.onloadeddata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 2); };
+    v.onseeked = () => { try { const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d").drawImage(v, 0, 0); c.toBlob((b) => end(b), "image/jpeg", 0.88); } catch { end(null); } };
+    v.src = `/api/admin/kantor/video/preview?id=${encodeURIComponent(id)}&kind=mp4`; });
+  function jadiForm(selesai) {
+    const file = h("input", { type: "file", accept: "video/mp4,.mp4" }), judul = h("input", { type: "text", maxlength: "100", autocomplete: "off" });
+    const desk = h("textarea", { maxlength: "4800" }), tag = h("textarea", { placeholder: "pisahkan dengan koma" }), tik = h("textarea", { maxlength: "2000" });
+    const co = h("select", {}, h("option", { value: "", text: "— tidak ada —" }), ...state.data.companies.filter((c) => c.status === "published").map((c) => h("option", { value: c.id, text: c.name })));
+    const info = h("p", { class: "small", role: "status", "aria-live": "polite" }), bar = h("progress", { class: "jadi-bar", max: "1", value: "0", hidden: true, "aria-label": "Kemajuan pengiriman" });
+    const lapor = (t, salah) => { info.className = "small" + (salah ? " err" : ""); info.textContent = t; };
+    const btn = h("button", { class: "btn", type: "button", text: "Masukkan ke tinjauan", onclick: async () => {
+      const f = file.files[0];
+      if (!f) return lapor("Pilih file videonya dulu.", true);
+      if (!/\.mp4$/i.test(f.name) && f.type !== "video/mp4") return lapor("File harus MP4.", true);
+      if (f.size > MAX_JADI) return lapor(`File ${(f.size / 1048576).toFixed(0)} MB; paling besar 95 MB.`, true);
+      if (judul.value.trim().length < 5) return lapor("Isi judulnya dulu (minimal 5 huruf).", true);
+      btn.disabled = true; let id = "";
+      try {
+        lapor("Menyiapkan…"); id = (await api("/api/admin/kantor/video", "POST", { jadi: { title: judul.value, description: desk.value, tags: tag.value, tiktok: tik.value, company_id: co.value } })).data.id;
+        bar.hidden = false; await kirimFile(id, "mp4", f, (p) => { bar.value = p; lapor(`Mengirim video ${Math.round(p * 100)}%. Jangan tutup halaman ini.`); });
+        await api("/api/admin/kantor/video", "POST", { id, action: "masuk" });
+        lapor("Membuat sampul…"); const jpg = await ambilSampul(id); if (jpg) await kirimFile(id, "jpg", jpg).catch(() => {});
+        selesai();
+      } catch (e) {
+        if (id) await api("/api/admin/kantor/video", "POST", { id, action: "buang" }).catch(() => {}); // jangan tinggalkan catatan tanpa file
+        bar.hidden = true; lapor(e.message, true); btn.disabled = false;
+      } } });
+    const isi = (label, el, ket) => h("label", { class: "field" }, label, el, ket ? h("small", { text: ket }) : null);
+    return h("details", { class: "jadi-box" }, h("summary", { class: "btn ghost sm", text: "+ Masukkan video jadi" }), h("div", { class: "jadi-isi" },
+      h("p", { class: "muted small", text: "Untuk video yang dibuat di luar mesin otomatis. Video belum diunggah ke mana pun sampai Anda menekan Setujui & unggah. Bila sudah pernah Anda unggah sendiri, jangan dimasukkan lagi supaya tidak tayang dua kali." }),
+      isi("File video (MP4, maks. 95 MB)", file), isi("Judul YouTube", judul), isi("Deskripsi YouTube", desk), isi("Tag YouTube", tag), isi("Caption TikTok (opsional)", tik, "Untuk disalin saat unggah manual ke TikTok."),
+      isi("Perusahaan (opsional)", co, "Supaya video tersambung ke profilnya di situs."), btn, bar, info));
   }
 
   // Daftar centang perusahaan yang sudah dibahas (video, artikel, naskah antre)

@@ -2429,6 +2429,46 @@ test("Adegan konglomerat: daftar 'termasuk/seperti' jadi layar usaha berjudul te
   assert.ok(iss.some((x) => /"perusahaan ini" dipakai 3 kali/.test(x))); assert.ok(iss.some((x) => /dibuka dengan kata yang sama/.test(x)));
 });
 
+test("video jadi: dimasukkan admin → menunggu tinjauan → disetujui; tidak pernah dirender atau dibuatkan audio", async () => {
+  const env = createEnv({ GITHUB_TOKEN: "gh-test" }), V = "/api/admin/kantor/video";
+  await post(env, "/api/admin/companies", { id: "pik", name: "PT PIK Tbk", category: "Properti", description: "d", sources: SRC, status: "published" });
+  const list = async () => (await j(await call(env, V, { headers: bearer }))).data.items;
+  const put = (id, body, kind = "mp4") => call(env, `${V}/preview?id=${id}&kind=${kind}`, { method: "PUT", body, headers: { ...bearer, "content-length": String(body.length) } });
+  const isi = { title: "PIK 2 <b> Dulunya Pabrik Kaleng", description: "Baris 1\n\nBaris 2 #Shorts", tags: "PIK 2, #properti, PIK 2,, sejarah", tiktok: "Caption #fyp", company_id: "pik" };
+  assert.equal((await call(env, V, { method: "POST", body: { jadi: isi } })).status, 401);
+  assert.equal((await post(env, V, { jadi: { ...isi, title: "x" } })).status, 400);
+  assert.equal((await post(env, V, { jadi: { ...isi, company_id: "tidak-ada" } })).status, 400);
+  const id = (await j(await post(env, V, { jadi: isi }))).data.id;
+  assert.match(id, /^n-[a-z0-9]+$/);
+  let it = (await list())[0]; assert.equal(it.state, "tidak"); assert.match(it.reason, /belum selesai/);
+  assert.equal((await post(env, V, { id, action: "masuk" })).status, 409, "file belum ada");
+  await put(id, "bukan video sama sekali"); assert.equal((await post(env, V, { id, action: "masuk" })).status, 415);
+  const mp4 = "\0\0\0\x20ftypisom" + "x".repeat(50);
+  await put(id, mp4); assert.equal((await post(env, V, { id, action: "masuk" })).status, 200);
+  assert.equal((await post(env, V, { id, action: "masuk" })).status, 409, "tidak dua kali");
+  it = (await list())[0];
+  assert.deepEqual([it.state, it.jadi, it.size, it.company, it.fyp], ["pratinjau", true, mp4.length, "PT PIK Tbk", undefined]);
+  assert.deepEqual([it.yt_title, it.description, it.tags, it.tiktok], ["PIK 2 b Dulunya Pabrik Kaleng", isi.description, "PIK 2, properti, sejarah", "Caption #fyp"]);
+  // tidak ikut antrean render, tidak muncul di daftar naskah, tidak bisa dikembalikan ke render
+  await post(env, V, { auto_video: true });
+  assert.equal((await j(await post(env, `${V}/next`, {}))).data.job, null);
+  assert.equal((await post(env, `${V}/next`, { id })).status, 409);
+  for (const action of ["ulang", "tolak", "lepas"]) assert.equal((await post(env, V, { id, action })).status, 409);
+  assert.deepEqual((await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data.scripts, []);
+  // runner "terbit" mengambil teks yang ditulis admin
+  const job = (await j(await post(env, `${V}/next`, { id, peek: true }))).data.job;
+  assert.deepEqual([job.meta.title, job.meta.description, job.meta.tags], ["PIK 2 b Dulunya Pabrik Kaleng", isi.description, ["PIK 2", "properti", "sejarah"]]);
+  const real = globalThis.fetch; let sent; globalThis.fetch = async (u, o) => { sent = JSON.parse(o.body); return new Response(null, { status: 204 }); };
+  try { assert.equal((await post(env, V, { id, action: "setujui" })).status, 200); } finally { globalThis.fetch = real; }
+  assert.deepEqual(sent.inputs, { job_id: id, publish: "true" });
+  await post(env, `${V}/done`, { id, ok: true, youtube_id: "abcDEF12345" });
+  assert.equal((await list())[0].state, "terunggah");
+  // buang: catatan dan file hilang
+  const id2 = (await j(await post(env, V, { jadi: { title: "Video kedua" } }))).data.id; await put(id2, mp4);
+  assert.equal((await post(env, V, { id: id2, action: "buang" })).status, 200);
+  assert.equal(await env.MEDIA.head(`_system/preview/${id2}.mp4`), null);
+});
+
 test("video: pratinjau dulu, tonton di admin, setujui → GitHub mengunggah file yang sama", async () => {
   const env = createEnv({ GITHUB_TOKEN: "gh-test" });
   const old = new Date(Date.now() - 25 * 3600e3).toISOString();

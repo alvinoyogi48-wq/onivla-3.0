@@ -431,7 +431,7 @@ export async function autoScripts(env, { max, now = Date.now(), force = false } 
   const limit = Math.max(1, Math.min(3, Number(max) || 2));
   const ideas = await readJson(env, IDEAS_KEY, { ideas: [] });
   const scripts = await readJson(env, SCRIPTS_KEY, []);
-  const done = new Set(scripts.filter((x) => (x.words || 0) >= MIN_SCRIPT_WORDS).map((x) => x.company_id)); // naskah terlalu pendek ditulis ulang
+  const done = new Set(scripts.filter((x) => x.jadi || (x.words || 0) >= MIN_SCRIPT_WORDS).map((x) => x.company_id)); // naskah terlalu pendek ditulis ulang
   const picks = [];
   for (const it of ideas.ideas || []) {
     if (picks.length >= limit) break;
