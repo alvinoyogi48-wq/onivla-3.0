@@ -180,6 +180,8 @@
     const ink = working ? "rgba(17,17,17,.55)" : "rgba(255,255,255,.18)";
     if (desk.key === "pemeriksa") g.append(sv("polyline", { class: "scr-l", points: pts([x + 0.64, sy, 0.98], [x + 0.75, sy, 0.88], [x + 0.96, sy, 1.08]), stroke: working ? "#111" : "rgba(47,191,113,.6)", "stroke-width": 3, "stroke-linecap": "round", "stroke-linejoin": "round", fill: "none" }));
     else g.append(ln(1.08, x + 0.57, x + 1.0, ink), ln(1.0, x + 0.57, x + 0.92, ink), ln(0.92, x + 0.57, x + 0.8, ink, "scr-l"));
+    g.append(box(x + 1.3, y + 0.45, 0.72, 0.14, 0.14, 0.16, tri(color)), box(x + 0.1, y + 0.15, 0.72, 0.18, 0.18, 0.14, ["#c7663a", "#a9532d", "#8a4123"]),
+      sv("circle", { cx: iso(x + 0.19, y + 0.24, 0.98)[0], cy: iso(x + 0.19, y + 0.24, 0.98)[1], r: 7, fill: "#3aa35d" }));
     g.append(box(x + 0.55, y + 1.25, 0, 0.5, 0.5, 0.42, DARK));
     return g;
   }
@@ -219,6 +221,29 @@
     svg.append(board,
       sv("polygon", { points: pts([4.2, 0, 1.0], [5.8, 0, 1.0], [5.8, 0, 2.3], [4.2, 0, 2.3]), fill: "#6fa8dc", "fill-opacity": 0.55 }),
       sv("polyline", { points: pts([5.0, 0, 1.0], [5.0, 0, 2.3]), stroke: "#33333f", "stroke-width": 3, fill: "none" }));
+    // ---- dekorasi (hiasan; tidak menghalangi jalur jalan karyawan) ----
+    const wallQ = (x0, x1, z0, z1, fill, y = 0.004) => sv("polygon", { points: pts([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]), fill });
+    const sideQ = (y0, y1, z0, z1, fill, x = 0.004) => sv("polygon", { points: pts([x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]), fill });
+    // karpet depan sofa + karpet tengah
+    svg.append(sv("polygon", { points: pts([0.75, 5.35], [2.55, 5.35], [2.55, 7.0], [0.75, 7.0]), fill: "#3a2f5c" }),
+      sv("polygon", { points: pts([0.9, 5.5], [2.4, 5.5], [2.4, 6.85], [0.9, 6.85]), fill: "none", stroke: "#e0b84a", "stroke-width": 1.5, "stroke-opacity": 0.55 }),
+      sv("polygon", { points: pts([3.3, 2.75], [6.0, 2.75], [6.0, 3.85], [3.3, 3.85]), fill: "#2c2c3a" }));
+    // poster di dinding belakang (kanan) dan dua bingkai foto di dinding kiri
+    // poster grafik naik (bukan logo)
+    svg.append(wallQ(8.2, 9.1, 1.0, 2.2, "#f4f4f4"), wallQ(8.27, 9.03, 1.08, 2.12, "#1f2a44"),
+      ...[[8.36, 0.3, "#2fbf71"], [8.54, 0.5, "#f0b429"], [8.72, 0.7, "#3b82f6"], [8.9, 0.85, "#ff8fa3"]].map(([bx, hh, c]) => wallQ(bx, bx + 0.1, 1.2, 1.2 + hh, c, 0.002)),
+      sv("polyline", { points: pts([8.36, 0.002, 1.6], [8.6, 0.002, 1.75], [8.78, 0.002, 1.7], [8.98, 0.002, 2.0]), stroke: "#fff", "stroke-width": 2, fill: "none", "stroke-linejoin": "round" }),
+      sideQ(0.5, 1.4, 1.2, 1.95, "#d9a86c"), sideQ(0.56, 1.34, 1.26, 1.89, "#8ecae6"), sv("polygon", { points: pts([0.002, 0.6, 1.3], [0.002, 0.95, 1.65], [0.002, 1.3, 1.3]), fill: "#2f8f4e" }),
+      sideQ(1.6, 2.2, 1.35, 1.95, "#d9a86c"), sideQ(1.65, 2.15, 1.4, 1.9, "#ffd166"), sv("circle", { cx: iso(0, 1.9, 1.68)[0], cy: iso(0, 1.9, 1.68)[1], r: 5, fill: "#ff8fa3" }));
+    // jam dinding: menunjukkan jam asli perangkat
+    const CK = [6.95, 1.95, 0.42], ckPt = (a, r) => iso(CK[0] + Math.cos(a) * r, 0.003, CK[1] + Math.sin(a) * r).map((n) => n.toFixed(1)).join(",");
+    const ring = (r, fill, stroke) => sv("polygon", { points: Array.from({ length: 28 }, (_, i) => ckPt((i / 28) * Math.PI * 2, r)).join(" "), fill, stroke, "stroke-width": 2 });
+    const hands = sv("g", { class: "clock-hands" });
+    const setClock = () => { const n = new Date(), hA = Math.PI / 2 - ((n.getHours() % 12) + n.getMinutes() / 60) * Math.PI / 6, mA = Math.PI / 2 - n.getMinutes() * Math.PI / 30;
+      const c = ckPt(0, 0); hands.replaceChildren(sv("polyline", { points: `${c} ${ckPt(hA, CK[2] * 0.5)}`, stroke: "#111", "stroke-width": 3, "stroke-linecap": "round", fill: "none" }),
+        sv("polyline", { points: `${c} ${ckPt(mA, CK[2] * 0.78)}`, stroke: "#e32636", "stroke-width": 2, "stroke-linecap": "round", fill: "none" })); };
+    setClock();
+    svg.append(ring(CK[2], "#f4f4f4", "#111"), ...[0, 1, 2, 3].map((k) => sv("circle", { cx: ckPt(k * Math.PI / 2, CK[2] * 0.8).split(",")[0], cy: ckPt(k * Math.PI / 2, CK[2] * 0.8).split(",")[1], r: 1.6, fill: "#111" })), hands);
     // meja Alvino (bos) + karakter Alvino 3D: duduk meninjau bila ada draft menunggu, selain itu ikut berkeliling.
     const tapBoss = o.onBoss || (() => pick("alvino"));
     const boss = sv("g", { class: "desk boss", "aria-label": o.onBoss ? `Meja Alvino: ${pending} draft menunggu persetujuan. Buka Kotak Persetujuan.` : "Meja Alvino, pemandu OnivLa", ...act(tapBoss) },
@@ -230,7 +255,13 @@
     const scene = sv("g", { class: "scene" }), tags = sv("g", { class: "tags" });
     const items = [
       { el: boss, depth: 7.65 + 1.8 },
-      { el: box(0, 2.6, 0, 0.35, 1.1, 1.6, ["#6b4b2f", "#57391f", "#3f2814"]), depth: 3.3 },
+      { el: sv("g", {}, box(0, 2.6, 0, 0.35, 1.1, 1.6, ["#6b4b2f", "#57391f", "#3f2814"]),
+        ...[0.35, 0.85, 1.3].flatMap((z, r) => ["#e32636", "#3b82f6", "#f0b429", "#2fbf71", "#a855f7", "#ff8fa3"].slice(r, r + 4).map((c, i) => box(0.35, 2.7 + i * 0.22, z, 0.01, 0.15, 0.3 - (i % 2) * 0.06, tri(c))))), depth: 3.3 },
+      { el: sv("g", {}, box(0.2, 4.75, 0, 0.3, 0.3, 0.06, DARK), box(0.32, 4.87, 0.06, 0.06, 0.06, 1.25, DARK), box(0.15, 4.7, 1.3, 0.4, 0.4, 0.28, ["#ffe8a3", "#f6d27a", "#e6bd5e"]),
+        sv("ellipse", { cx: iso(0.35, 4.9, 0)[0], cy: iso(0.35, 4.9, 0)[1], rx: 34, ry: 18, fill: "#ffd166", "fill-opacity": 0.08 })), depth: 0.35 + 4.9 },
+      { el: sv("g", {}, box(0.15, 0.15, 0, 0.45, 0.45, 0.5, ["#c7663a", "#a9532d", "#8a4123"]), sv("circle", { cx: iso(0.38, 0.38, 0.95)[0], cy: iso(0.38, 0.38, 0.95)[1], r: 19, fill: "#2f8f4e" }),
+        sv("circle", { cx: iso(0.38, 0.38, 1.25)[0] + 6, cy: iso(0.38, 0.38, 1.25)[1], r: 12, fill: "#3aa35d" })), depth: 0.76 },
+      { el: sv("g", {}, box(8.85, 0.2, 0, 0.4, 0.4, 0.45, ["#d9d9e0", "#b8b8c2", "#9a9aa6"]), sv("circle", { cx: iso(9.05, 0.4, 0.9)[0], cy: iso(9.05, 0.4, 0.9)[1], r: 17, fill: "#2f8f4e" })), depth: 9.45 },
       { el: sv("g", {}, box(0.1, 5.55, 0, 0.55, 1.6, 0.38, ["#5b5bd6", "#4646b8", "#36369a"]), box(0.1, 5.55, 0.38, 0.18, 1.6, 0.45, ["#6d6de8", "#4f4fc4", "#3c3ca6"])), depth: 0.4 + 5.9 },
       { el: sv("g", {}, box(8.9, 2.75, 0, 0.42, 0.42, 0.95, ["#d9d9e0", "#b8b8c2", "#9a9aa6"]), box(8.97, 2.82, 0.95, 0.28, 0.28, 0.35, ["#8ecae6", "#6fb0cf", "#5a98b8"])), depth: 9.1 + 2.95 },
       { el: sv("g", {}, box(8.6, 6.4, 0, 0.45, 0.45, 0.45, ["#c7663a", "#a9532d", "#8a4123"]), sv("circle", { cx: iso(8.82, 6.62, 0.75)[0], cy: iso(8.82, 6.62, 0.75)[1], r: 16, fill: "#2f8f4e" })), depth: 8.8 + 6.6 },
@@ -335,7 +366,7 @@
     });
     // animasi: berhenti saat tab tersembunyi / ruang tidak terlihat / halaman diganti
     if (!REDUCED.matches) {
-      let last = 0, acc = 0, seen = true;
+      let last = 0, acc = 0, seen = true, clockAt = 0;
       const io = "IntersectionObserver" in window ? new IntersectionObserver(([en]) => { seen = en.isIntersecting; }) : null;
       if (io) io.observe(svg);
       const frame = (t) => {
@@ -343,7 +374,7 @@
         const dt = last ? Math.min(0.1, (t - last) / 1000) : 0; last = t;
         if (seen && !document.hidden && dt) {
           for (const c of crew) stepCrew(c.st, c.key, dt);
-          boardAt += dt;
+          boardAt += dt; clockAt += dt; if (clockAt > 30) { clockAt = 0; setClock(); }
           if (boardMsgs.length > 1 && boardAt > 6) { boardAt = 0; boardI++; setBoard(boardI % 2 ? 1 + ((boardI - 1) / 2) % (boardMsgs.length - 1) : 0); }
           place(dt); acc += dt; if (acc > 0.2) { acc = 0; sortScene(); }
           talkAt += dt;
