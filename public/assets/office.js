@@ -14,6 +14,8 @@
   const DESK_COLOR = { perencana: "#e32636", periset: "#3b82f6", pemeriksa: "#2fbf71", penulis: "#f0b429", sosmed: "#a855f7" };
   const DESK_POS = { perencana: [0.9, 1.0], periset: [3.8, 1.0], pemeriksa: [0.9, 4.1], penulis: [3.8, 4.1], sosmed: [6.7, 4.1] };
   const U = 40, CX = 0.866 * U, CY = 0.5 * U, ROOM = { w: 9.4, d: 7.2, h: 3 };
+  // Lantai 2 (loft): di atas sisi belakang, lantainya sejajar puncak dinding lantai 1; naik lewat tangga di kanan.
+  const LOFT = { w: 6.4, d: 4.4, z: 3, h: 2.6 };
   const iso = (x, y, z = 0) => [(x - y) * CX, (x + y) * CY - z * U];
   const pts = (...p) => p.map((q) => iso(...q).map((n) => n.toFixed(1)).join(",")).join(" ");
   function box(x, y, z, w, d, hh, [top, front, side], cls) {
@@ -37,20 +39,23 @@
   // lalu kadang kembali duduk. Gerakan hanya hiasan; status tetap dari catatan kerja nyata.
   const CREW = {};
   const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
-  const SPOTS = { board: [2.0, 0.55], window: [5.0, 0.55], coffee: [8.55, 3.3], sofa1: [0.95, 5.95], sofa2: [0.95, 6.75] };
+  // Tempat singgah karyawan yang sedang tidak bekerja: lantai 1 (papan ide, jendela, dispenser) dan lantai 2 (sofa, kopi, meja rapat).
+  const SPOTS = { board: [2.0, 0.55, 0], window: [5.0, 0.55, 0], air: [8.5, 3.3, 0], sofa1: [0.95, -3.45, 3], sofa2: [0.95, -2.65, 3], coffee: [6.0, -3.35, 3], rapat1: [2.4, -1.3, 3], rapat2: [3.65, -2.0, 3] };
   const GRAPH = (() => {
-    const n = { M0: [3.15, 0.55], M1: [3.15, 3.3], M2: [3.15, 6.15], R1: [6.05, 3.3], R2: [6.05, 6.15], ...SPOTS }, e = [];
+    const n = { M0: [3.15, 0.55, 0], M1: [3.15, 3.3, 0], M2: [3.15, 6.15, 0], R1: [6.05, 3.3, 0], R2: [6.05, 6.15, 0],
+      T1: [8.2, 1.6, 0], SB: [9.25, 0.58, 0], ST: [6.72, 0.58, 3], UL: [6.0, -0.5, 3], U1: [3.2, -0.85, 3], U2: [1.4, -0.85, 3], ...SPOTS }, e = [];
     const link = (a, b) => e.push([a, b]);
     for (const [k, [x, y]] of Object.entries(DESK_POS)) {
-      const ch = "chair:" + k, cx = x + 0.8; n[ch] = [cx, y + 1.5];
-      const ai = (y < 2 ? "A:" : "F:") + k; n[ai] = [cx, y < 2 ? 3.3 : 6.15]; link(ch, ai);
+      const ch = "chair:" + k, cx = x + 0.8; n[ch] = [cx, y + 1.5, 0];
+      const ai = (y < 2 ? "A:" : "F:") + k; n[ai] = [cx, y < 2 ? 3.3 : 6.15, 0]; link(ch, ai);
     }
     const line = (ids) => ids.sort((a, b) => n[a][0] - n[b][0]).forEach((id, i, arr) => { if (i) link(arr[i - 1], id); });
-    line(["A:perencana", "A:periset", "M1", "R1", "coffee"]);
+    line(["A:perencana", "A:periset", "M1", "R1", "air"]);
     line(["F:pemeriksa", "F:penulis", "F:sosmed", "M2", "R2"]);
     line(["board", "M0", "window"]);
-    n["chair:alvino"] = [7.65, 2.8]; link("chair:alvino", "R1"); link("chair:alvino", "coffee");
-    link("M0", "M1"); link("M1", "M2"); link("R1", "R2"); link("sofa1", "F:pemeriksa"); link("sofa2", "F:pemeriksa"); link("sofa1", "sofa2");
+    n["chair:alvino"] = [4.65, -2.5, 3];
+    for (const [a, b] of [["M0", "M1"], ["M1", "M2"], ["R1", "R2"], ["R1", "T1"], ["T1", "SB"], ["SB", "ST"], ["ST", "UL"], ["UL", "U1"], ["UL", "coffee"],
+      ["U1", "U2"], ["U1", "chair:alvino"], ["U1", "rapat2"], ["U2", "rapat1"], ["U2", "sofa2"], ["sofa1", "sofa2"]]) link(a, b);
     const adj = {}; for (const [a, b] of e) { (adj[a] = adj[a] || []).push(b); (adj[b] = adj[b] || []).push(a); }
     return { n, adj };
   })();
@@ -64,17 +69,18 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   function crewState(desk) {
     const home = "chair:" + desk.key;
-    const st = CREW[desk.key] || (CREW[desk.key] = { node: home, x: GRAPH.n[home][0], y: GRAPH.n[home][1], path: [], wait: rnd(1, 5) });
+    const [hx, hy, hz] = GRAPH.n[home];
+    const st = CREW[desk.key] || (CREW[desk.key] = { node: home, x: hx, y: hy, z: hz, path: [], wait: rnd(1, 5) });
     st.working = desk.status === "kerja";
-    if (REDUCED.matches) Object.assign(st, { node: home, x: GRAPH.n[home][0], y: GRAPH.n[home][1], path: [], wait: Infinity });
+    if (REDUCED.matches) Object.assign(st, { node: home, x: hx, y: hy, z: hz, path: [], wait: Infinity });
     return st;
   }
   function stepCrew(st, key, dt) {
     const home = "chair:" + key;
     if (st.path.length) {
-      const [tx, ty] = GRAPH.n[st.path[0]], dx = tx - st.x, dy = ty - st.y, dist = Math.hypot(dx, dy), v = 1.15 * dt;
-      if (dist <= v) { st.x = tx; st.y = ty; st.node = st.path.shift(); if (!st.path.length) st.wait = st.working ? Infinity : st.node === home ? rnd(6, 14) : rnd(3, 8); }
-      else { st.x += (dx / dist) * v; st.y += (dy / dist) * v; }
+      const [tx, ty, tz] = GRAPH.n[st.path[0]], dx = tx - st.x, dy = ty - st.y, dz = tz - st.z, dist = Math.hypot(dx, dy, dz * 0.5), v = 1.15 * dt;
+      if (dist <= v) { st.x = tx; st.y = ty; st.z = tz; st.node = st.path.shift(); if (!st.path.length) st.wait = st.working ? Infinity : st.node === home ? rnd(6, 14) : rnd(3, 8); }
+      else { st.x += (dx / dist) * v; st.y += (dy / dist) * v; st.z += (dz / dist) * v; }
       return;
     }
     if (st.working) { if (st.node !== home) st.path = route(st.node, home); return; }
@@ -188,8 +194,18 @@
   function officeSvg(d, o = {}) {
     const sel = o.sel, pick = o.pick || (() => {});
     const { w: W, d: D, h: H } = ROOM;
-    const [minX] = iso(0, D), [maxX] = iso(W, 0), [, minY] = iso(0, 0, H), [, maxY] = iso(W, D);
+    const { w: LW, d: LD, z: LZ, h: LHT } = LOFT;
+    const [minX] = iso(0, D), maxX = Math.max(iso(W, 0)[0], iso(LW, -LD)[0]), [, minY] = iso(0, -LD, LZ + LHT), [, maxY] = iso(W, D);
     const svg = sv("svg", { viewBox: `${(minX - 6).toFixed(0)} ${(minY - 50).toFixed(0)} ${(maxX - minX + 12).toFixed(0)} ${(maxY - minY + 56).toFixed(0)}`, class: "office", role: "group", "aria-label": "Ruang kantor AI" });
+    // Lantai 2: dinding penyangga (tertutup dinding belakang lantai 1), lantai, dinding kiri & belakang, garis merah.
+    svg.append(
+      sv("polygon", { points: pts([LW, -LD, 0], [LW, 0, 0], [LW, 0, LZ], [LW, -LD, LZ]), fill: "#1c1c24" }),
+      sv("polygon", { class: "floor", points: pts([0, -LD, LZ], [LW, -LD, LZ], [LW, 0, LZ], [0, 0, LZ]), fill: "#26232c" }),
+      sv("polygon", { points: pts([0, -LD, LZ], [0, 0, LZ], [0, 0, LZ + LHT], [0, -LD, LZ + LHT]), fill: "#2b2b36" }),
+      sv("polygon", { points: pts([0, -LD, LZ], [LW, -LD, LZ], [LW, -LD, LZ + LHT], [0, -LD, LZ + LHT]), fill: "#33333f" }),
+      sv("polygon", { points: pts([0, -LD, LZ + LHT], [LW, -LD, LZ + LHT], [LW, -LD, LZ + LHT - 0.12], [0, -LD, LZ + LHT - 0.12]), fill: "#e32636" }));
+    for (let i = 1; i < LW; i++) svg.append(sv("polyline", { points: pts([i, -LD, LZ], [i, 0, LZ]), stroke: "#2e2a35", "stroke-width": 1, fill: "none" }));
+    for (let j = 1; j < LD; j++) svg.append(sv("polyline", { points: pts([0, -j, LZ], [LW, -j, LZ]), stroke: "#2e2a35", "stroke-width": 1, fill: "none" }));
     svg.append(
       sv("polygon", { class: "floor", points: pts([0, 0], [W, 0], [W, D], [0, D]), fill: "#22222a" }),
       sv("polygon", { points: pts([0, 0, 0], [0, D, 0], [0, D, H], [0, 0, H]), fill: "#2b2b36" }),
@@ -222,21 +238,24 @@
       sv("polygon", { points: pts([4.2, 0, 1.0], [5.8, 0, 1.0], [5.8, 0, 2.3], [4.2, 0, 2.3]), fill: "#6fa8dc", "fill-opacity": 0.55 }),
       sv("polyline", { points: pts([5.0, 0, 1.0], [5.0, 0, 2.3]), stroke: "#33333f", "stroke-width": 3, fill: "none" }));
     // ---- dekorasi (hiasan; tidak menghalangi jalur jalan karyawan) ----
-    const wallQ = (x0, x1, z0, z1, fill, y = 0.004) => sv("polygon", { points: pts([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]), fill });
+    const wallQ = (x0, x1, z0, z1, fill, y = -LD + 0.004) => sv("polygon", { points: pts([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]), fill });
     const sideQ = (y0, y1, z0, z1, fill, x = 0.004) => sv("polygon", { points: pts([x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]), fill });
     // karpet depan sofa + karpet tengah
-    svg.append(sv("polygon", { points: pts([0.75, 5.35], [2.55, 5.35], [2.55, 7.0], [0.75, 7.0]), fill: "#3a2f5c" }),
-      sv("polygon", { points: pts([0.9, 5.5], [2.4, 5.5], [2.4, 6.85], [0.9, 6.85]), fill: "none", stroke: "#e0b84a", "stroke-width": 1.5, "stroke-opacity": 0.55 }),
+    svg.append(sv("polygon", { points: pts([0.7, -4.1, LZ], [2.0, -4.1, LZ], [2.0, -2.05, LZ], [0.7, -2.05, LZ]), fill: "#3a2f5c" }),
+      sv("polygon", { points: pts([0.82, -3.98, LZ], [1.88, -3.98, LZ], [1.88, -2.17, LZ], [0.82, -2.17, LZ]), fill: "none", stroke: "#e0b84a", "stroke-width": 1.5, "stroke-opacity": 0.55 }),
       sv("polygon", { points: pts([3.3, 2.75], [6.0, 2.75], [6.0, 3.85], [3.3, 3.85]), fill: "#2c2c3a" }));
     // poster di dinding belakang (kanan) dan dua bingkai foto di dinding kiri
     // poster grafik naik (bukan logo)
-    svg.append(wallQ(8.2, 9.1, 1.0, 2.2, "#f4f4f4"), wallQ(8.27, 9.03, 1.08, 2.12, "#1f2a44"),
-      ...[[8.36, 0.3, "#2fbf71"], [8.54, 0.5, "#f0b429"], [8.72, 0.7, "#3b82f6"], [8.9, 0.85, "#ff8fa3"]].map(([bx, hh, c]) => wallQ(bx, bx + 0.1, 1.2, 1.2 + hh, c, 0.002)),
-      sv("polyline", { points: pts([8.36, 0.002, 1.6], [8.6, 0.002, 1.75], [8.78, 0.002, 1.7], [8.98, 0.002, 2.0]), stroke: "#fff", "stroke-width": 2, fill: "none", "stroke-linejoin": "round" }),
+    const PY = -LD + 0.002, PX = 4.2, PZ = LZ + 0.95;
+    svg.append(wallQ(PX, PX + 0.9, PZ, PZ + 1.2, "#f4f4f4"), wallQ(PX + 0.07, PX + 0.83, PZ + 0.08, PZ + 1.12, "#1f2a44"),
+      ...[[0.16, 0.3, "#2fbf71"], [0.34, 0.5, "#f0b429"], [0.52, 0.7, "#3b82f6"], [0.7, 0.85, "#ff8fa3"]].map(([bx, hh, c]) => wallQ(PX + bx, PX + bx + 0.1, PZ + 0.2, PZ + 0.2 + hh, c, PY)),
+      sv("polyline", { points: pts([PX + 0.16, PY, PZ + 0.6], [PX + 0.4, PY, PZ + 0.75], [PX + 0.58, PY, PZ + 0.7], [PX + 0.78, PY, PZ + 1.0]), stroke: "#fff", "stroke-width": 2, fill: "none", "stroke-linejoin": "round" }),
+      // jendela lantai 2 di atas sofa
+      wallQ(0.5, 1.9, LZ + 0.9, LZ + 2.1, "#6fa8dc"), sv("polyline", { points: pts([1.2, -LD + 0.003, LZ + 0.9], [1.2, -LD + 0.003, LZ + 2.1]), stroke: "#33333f", "stroke-width": 3, fill: "none" }),
       sideQ(0.5, 1.4, 1.2, 1.95, "#d9a86c"), sideQ(0.56, 1.34, 1.26, 1.89, "#8ecae6"), sv("polygon", { points: pts([0.002, 0.6, 1.3], [0.002, 0.95, 1.65], [0.002, 1.3, 1.3]), fill: "#2f8f4e" }),
       sideQ(1.6, 2.2, 1.35, 1.95, "#d9a86c"), sideQ(1.65, 2.15, 1.4, 1.9, "#ffd166"), sv("circle", { cx: iso(0, 1.9, 1.68)[0], cy: iso(0, 1.9, 1.68)[1], r: 5, fill: "#ff8fa3" }));
     // jam dinding: menunjukkan jam asli perangkat
-    const CK = [6.95, 1.95, 0.42], ckPt = (a, r) => iso(CK[0] + Math.cos(a) * r, 0.003, CK[1] + Math.sin(a) * r).map((n) => n.toFixed(1)).join(",");
+    const CK = [2.95, LZ + 1.75, 0.42], ckPt = (a, r) => iso(CK[0] + Math.cos(a) * r, -LD + 0.003, CK[1] + Math.sin(a) * r).map((n) => n.toFixed(1)).join(",");
     const ring = (r, fill, stroke) => sv("polygon", { points: Array.from({ length: 28 }, (_, i) => ckPt((i / 28) * Math.PI * 2, r)).join(" "), fill, stroke, "stroke-width": 2 });
     const hands = sv("g", { class: "clock-hands" });
     const setClock = () => { const n = new Date(), hA = Math.PI / 2 - ((n.getHours() % 12) + n.getMinutes() / 60) * Math.PI / 6, mA = Math.PI / 2 - n.getMinutes() * Math.PI / 30;
@@ -247,22 +266,39 @@
     // meja Alvino (bos) + karakter Alvino 3D: duduk meninjau bila ada draft menunggu, selain itu ikut berkeliling.
     const tapBoss = o.onBoss || (() => pick("alvino"));
     const boss = sv("g", { class: "desk boss", "aria-label": o.onBoss ? `Meja Alvino: ${pending} draft menunggu persetujuan. Buka Kotak Persetujuan.` : "Meja Alvino, pemandu OnivLa", ...act(tapBoss) },
-      box(6.7, 1.35, 0, 1.9, 0.9, 0.75, ["#4a4a58", "#383844", "#2b2b35"]),
-      box(7.35, 1.5, 0.75, 0.6, 0.08, 0.45, DARK),
-      sv("polygon", { class: "screen", points: pts([7.4, 1.58, 0.8], [7.9, 1.58, 0.8], [7.9, 1.58, 1.15], [7.4, 1.58, 1.15]), fill: pending ? "#ffffff" : "#15151b" }),
-      box(7.4, 2.55, 0, 0.5, 0.5, 0.42, DARK));
+      box(3.7, -3.9, LZ, 1.9, 0.9, 0.75, ["#4a4a58", "#383844", "#2b2b35"]),
+      box(4.35, -3.75, LZ + 0.75, 0.6, 0.08, 0.45, DARK),
+      sv("polygon", { class: "screen", points: pts([4.4, -3.67, LZ + 0.8], [4.9, -3.67, LZ + 0.8], [4.9, -3.67, LZ + 1.15], [4.4, -3.67, LZ + 1.15]), fill: pending ? "#ffffff" : "#15151b" }),
+      box(4.4, -2.75, LZ, 0.5, 0.5, 0.42, DARK));
     // adegan: benda diam + karyawan bergerak, diurutkan belakang → depan
     const scene = sv("g", { class: "scene" }), tags = sv("g", { class: "tags" });
     const items = [
-      { el: boss, depth: 7.65 + 1.8 },
+      { el: boss, depth: 4.65 - 3.45 },
       { el: sv("g", {}, box(0, 2.6, 0, 0.35, 1.1, 1.6, ["#6b4b2f", "#57391f", "#3f2814"]),
         ...[0.35, 0.85, 1.3].flatMap((z, r) => ["#e32636", "#3b82f6", "#f0b429", "#2fbf71", "#a855f7", "#ff8fa3"].slice(r, r + 4).map((c, i) => box(0.35, 2.7 + i * 0.22, z, 0.01, 0.15, 0.3 - (i % 2) * 0.06, tri(c))))), depth: 3.3 },
-      { el: sv("g", {}, box(0.2, 4.75, 0, 0.3, 0.3, 0.06, DARK), box(0.32, 4.87, 0.06, 0.06, 0.06, 1.25, DARK), box(0.15, 4.7, 1.3, 0.4, 0.4, 0.28, ["#ffe8a3", "#f6d27a", "#e6bd5e"]),
-        sv("ellipse", { cx: iso(0.35, 4.9, 0)[0], cy: iso(0.35, 4.9, 0)[1], rx: 34, ry: 18, fill: "#ffd166", "fill-opacity": 0.08 })), depth: 0.35 + 4.9 },
+      // lampu berdiri di samping sofa (lantai 2)
+      { el: sv("g", {}, box(0.2, -1.95, LZ, 0.3, 0.3, 0.06, DARK), box(0.32, -1.83, LZ + 0.06, 0.06, 0.06, 1.25, DARK), box(0.15, -2.0, LZ + 1.3, 0.4, 0.4, 0.28, ["#ffe8a3", "#f6d27a", "#e6bd5e"]),
+        sv("ellipse", { cx: iso(0.35, -1.8, LZ)[0], cy: iso(0.35, -1.8, LZ)[1], rx: 34, ry: 18, fill: "#ffd166", "fill-opacity": 0.08 })), depth: 0.35 - 1.8 },
       { el: sv("g", {}, box(0.15, 0.15, 0, 0.45, 0.45, 0.5, ["#c7663a", "#a9532d", "#8a4123"]), sv("circle", { cx: iso(0.38, 0.38, 0.95)[0], cy: iso(0.38, 0.38, 0.95)[1], r: 19, fill: "#2f8f4e" }),
         sv("circle", { cx: iso(0.38, 0.38, 1.25)[0] + 6, cy: iso(0.38, 0.38, 1.25)[1], r: 12, fill: "#3aa35d" })), depth: 0.76 },
-      { el: sv("g", {}, box(8.85, 0.2, 0, 0.4, 0.4, 0.45, ["#d9d9e0", "#b8b8c2", "#9a9aa6"]), sv("circle", { cx: iso(9.05, 0.4, 0.9)[0], cy: iso(9.05, 0.4, 0.9)[1], r: 17, fill: "#2f8f4e" })), depth: 9.45 },
-      { el: sv("g", {}, box(0.1, 5.55, 0, 0.55, 1.6, 0.38, ["#5b5bd6", "#4646b8", "#36369a"]), box(0.1, 5.55, 0.38, 0.18, 1.6, 0.45, ["#6d6de8", "#4f4fc4", "#3c3ca6"])), depth: 0.4 + 5.9 },
+      // printer + tanaman di pojok kiri depan lantai 1
+      { el: sv("g", {}, box(0.15, 6.1, 0, 0.6, 0.7, 0.7, ["#c9c9d2", "#a9a9b4", "#8c8c98"]), box(0.25, 6.2, 0.7, 0.4, 0.5, 0.12, ["#3a3a46", "#2a2a33", "#1f1f27"]), box(0.3, 6.3, 0.82, 0.3, 0.3, 0.02, tri("#ffffff"))), depth: 0.45 + 6.45 },
+      { el: sv("g", {}, box(0.15, 5.4, 0, 0.4, 0.4, 0.45, ["#c7663a", "#a9532d", "#8a4123"]), sv("circle", { cx: iso(0.35, 5.6, 0.85)[0], cy: iso(0.35, 5.6, 0.85)[1], r: 16, fill: "#2f8f4e" })), depth: 0.35 + 5.6 },
+      // tangga ke lantai 2 (menempel dinding belakang, naik ke kiri) + pegangan
+      { el: sv("g", { class: "stairs" }, ...Array.from({ length: 10 }, (_, i) => 9 - i).map((k) => box(9.0 - (k + 1) * 0.24, 0.15, 0, 0.24, 0.85, (k + 1) * 0.3, ["#b08f68", "#83674a", "#66503a"])),
+        sv("polyline", { points: pts([9.0, 0.2, 1.1], [6.6, 0.2, 3.8]), stroke: "#d9d9e0", "stroke-width": 2.5, fill: "none", "stroke-linecap": "round" }),
+        ...[9.0, 8.2, 7.4, 6.6].map((x) => sv("polyline", { points: pts([x, 0.2, (9.0 - x) / 0.24 * 0.3 + 0.3], [x, 0.2, (9.0 - x) / 0.24 * 0.3 + 1.1]), stroke: "#d9d9e0", "stroke-width": 1.8, fill: "none" }))), depth: 0.5 },
+      // lantai 2: sofa, meja rapat + bangku, pojok kopi, tanaman
+      { el: sv("g", {}, box(0.1, -3.95, LZ, 0.55, 1.6, 0.38, ["#5b5bd6", "#4646b8", "#36369a"]), box(0.1, -3.95, LZ + 0.38, 0.18, 1.6, 0.45, ["#6d6de8", "#4f4fc4", "#3c3ca6"])), depth: 0.4 - 3.15 },
+      { el: sv("g", {}, box(1.65, -2.35, LZ, 0.25, 0.25, 0.3, DARK), box(2.0, -2.6, LZ, 1.1, 0.8, 0.5, WOOD), box(2.35, -2.35, LZ + 0.5, 0.18, 0.18, 0.12, tri("#f4f4f4")), box(3.25, -2.35, LZ, 0.25, 0.25, 0.3, DARK)), depth: 2.55 - 2.2 },
+      { el: sv("g", {}, box(5.7, -4.35, LZ, 0.65, 0.55, 0.85, WOOD), box(5.8, -4.3, LZ + 0.85, 0.4, 0.35, 0.45, ["#2a2a33", "#1f1f27", "#15151b"]), box(5.88, -3.98, LZ + 1.0, 0.08, 0.02, 0.08, tri("#e32636")),
+        box(6.05, -3.98, LZ + 0.85, 0.1, 0.1, 0.12, tri("#f4f4f4"))), depth: 6.0 - 4.1 },
+      { el: sv("g", {}, box(0.12, -4.32, LZ, 0.35, 0.35, 0.4, ["#c7663a", "#a9532d", "#8a4123"]), sv("circle", { cx: iso(0.3, -4.15, LZ + 0.78)[0], cy: iso(0.3, -4.15, LZ + 0.78)[1], r: 15, fill: "#2f8f4e" })), depth: 0.3 - 4.15 },
+      // pagar tepi lantai 2 (depan & kanan; pojok kanan depan terbuka untuk tangga)
+      { el: sv("g", { class: "rail" }, sv("polyline", { points: pts([0, 0, LZ + 0.45], [5.6, 0, LZ + 0.45]), stroke: "#d9d9e0", "stroke-width": 2.5, fill: "none" }),
+        sv("polyline", { points: pts([LW, -LD, LZ + 0.45], [LW, -1.0, LZ + 0.45]), stroke: "#d9d9e0", "stroke-width": 2.5, fill: "none" }),
+        ...[0.4, 1.4, 2.4, 3.4, 4.4, 5.4].map((x) => sv("polyline", { points: pts([x, 0, LZ], [x, 0, LZ + 0.45]), stroke: "#d9d9e0", "stroke-width": 1.6, fill: "none" })),
+        ...[-4.2, -3.2, -2.2, -1.2].map((y) => sv("polyline", { points: pts([LW, y, LZ], [LW, y, LZ + 0.45]), stroke: "#d9d9e0", "stroke-width": 1.6, fill: "none" }))), depth: LW },
       { el: sv("g", {}, box(8.9, 2.75, 0, 0.42, 0.42, 0.95, ["#d9d9e0", "#b8b8c2", "#9a9aa6"]), box(8.97, 2.82, 0.95, 0.28, 0.28, 0.35, ["#8ecae6", "#6fb0cf", "#5a98b8"])), depth: 9.1 + 2.95 },
       { el: sv("g", {}, box(8.6, 6.4, 0, 0.45, 0.45, 0.45, ["#c7663a", "#a9532d", "#8a4123"]), sv("circle", { cx: iso(8.82, 6.62, 0.75)[0], cy: iso(8.82, 6.62, 0.75)[1], r: 16, fill: "#2f8f4e" })), depth: 8.8 + 6.6 },
     ];
@@ -289,10 +325,10 @@
     const boardBox = () => { const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(boardTag.getAttribute("transform") || ""), w = Number(boardTag.firstChild && boardTag.firstChild.getAttribute("width")) || 0;
       return m ? { x: Number(m[1]) + w / 2, y: Number(m[2]) + 11, hw: w / 2, hh: 11 } : null; };
     const layoutTags = () => {
-      const want = crew.map((c) => { const [sx, sy] = iso(c.st.x, c.st.y); return { c, x: Math.min(Math.max(sx, vb[0] + c.half), vb[0] + vb[2] - c.half), y: sy - 104, hw: c.half - 4 }; })
+      const want = crew.map((c) => { const [sx, sy] = iso(c.st.x, c.st.y, c.st.z); return { c, x: Math.min(Math.max(sx, vb[0] + c.half), vb[0] + vb[2] - c.half), y: sy - 104, hw: c.half - 4 }; })
         .sort((a, b) => b.y - a.y);
       const placed = [boardBox()].filter(Boolean).map((b) => ({ x: b.x, y: b.y, hw: b.hw, hh: b.hh }));
-      if (talk) { const [tx, ty] = iso(talk.c.st.x, talk.c.st.y); placed.push({ x: Math.min(Math.max(tx, vb[0] + talk.half), vb[0] + vb[2] - talk.half), y: ty - 136 + (talk.c.off || 0), hw: talk.half, hh: 15, own: talk.c }); }
+      if (talk) { const [tx, ty] = iso(talk.c.st.x, talk.c.st.y, talk.c.st.z); placed.push({ x: Math.min(Math.max(tx, vb[0] + talk.half), vb[0] + vb[2] - talk.half), y: ty - 136 + (talk.c.off || 0), hw: talk.half, hh: 15, own: talk.c }); }
       const hit = (x, y, hw, c) => placed.some((p) => p.own !== c && Math.abs(x - p.x) < hw + p.hw + 4 && Math.abs(y - p.y) < LH / 2 + (p.hh || LH / 2) + 3);
       for (const w of want) {
         const ok = (cand) => { const y = w.y + cand; return y - LH / 2 >= vb[1] + 2 && y + LH / 2 <= vb[1] + vb[3] - 2 && !hit(w.x, y, w.hw, w.c); };
@@ -309,7 +345,7 @@
     const place = (dt = 1) => {
       layoutTags();
       for (const c of crew) {
-        const [sx, sy] = iso(c.st.x, c.st.y), t = `translate(${sx.toFixed(1)},${sy.toFixed(1)})`;
+        const [sx, sy] = iso(c.st.x, c.st.y, c.st.z), t = `translate(${sx.toFixed(1)},${sy.toFixed(1)})`;
         c.el.setAttribute("transform", `${t} scale(1.22)`); c.tag.setAttribute("transform", `translate(${c.tx.toFixed(1)},${(sy + c.off).toFixed(1)})`);
         const md = mode(c.st, c.key), cls = `mate ${md}${talk && talk.c === c ? " talk" : ""}`; if (c.el.dataset.cls !== cls) { c.el.dataset.cls = cls; c.el.setAttribute("class", cls); }
         c.depth = c.st.x + c.st.y + (md === "work" || md === "nap" ? 0.01 : 0);
@@ -338,7 +374,7 @@
     };
     const placeBubble = () => {
       if (!talk) return;
-      const [sx, sy] = iso(talk.c.st.x, talk.c.st.y), y = sy - 122 + (talk.c.off || 0), clamp = (v) => Math.min(Math.max(v, vb[0] + talk.half), vb[0] + vb[2] - talk.half);
+      const [sx, sy] = iso(talk.c.st.x, talk.c.st.y, talk.c.st.z), y = sy - 122 + (talk.c.off || 0), clamp = (v) => Math.min(Math.max(v, vb[0] + talk.half), vb[0] + vb[2] - talk.half);
       let x = clamp(sx);
       const bb = boardBox(); // balon tidak boleh menutupi papan: geser ke sisi papan yang muat
       if (bb && Math.abs(x - bb.x) < talk.half + bb.hw + 4 && Math.abs(y - 13 - bb.y) < 14 + bb.hh + 3) {
