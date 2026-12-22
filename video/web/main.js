@@ -245,6 +245,7 @@ function drawActors(list, cam) {
 
 const swapForNd = (on) => {
   scene.traverse((o) => {
+    if (o.isSprite && o.userData.ndSkip) { if (on) { o.userData.vis0 = o.visible; o.visible = false; } else if (o.userData.vis0 !== undefined) { o.visible = o.userData.vis0; delete o.userData.vis0; } return; }
     if (!o.isMesh) return;
     if (on) {
       o.userData.mat0 = o.material;

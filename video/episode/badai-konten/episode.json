@@ -1,0 +1,210 @@
+{
+ "teaser": "Cuma 1 Video?",
+ "segs": [
+  {
+   "ep": "b1",
+   "kind": "badai",
+   "mulai": "Cuma mau",
+   "baju": "jaket",
+   "suby": 1130,
+   "line": "Cuma mau posting satu video,"
+  },
+  {
+   "ep": "b2",
+   "kind": "badai",
+   "mulai": "kerjaannya",
+   "baju": "jaket",
+   "suby": 1200,
+   "line": "kerjaannya sebanyak ini?"
+  },
+  {
+   "ep": "b3",
+   "kind": "badai",
+   "mulai": "Cari ide",
+   "baju": "jaket",
+   "suby": 1500,
+   "line": "Cari ide, riset, nulis, ngecek, bikin caption."
+  },
+  {
+   "ep": "b4",
+   "kind": "badai",
+   "mulai": "Semua sendirian",
+   "baju": "jaket",
+   "suby": 1480,
+   "line": "Semua sendirian."
+  },
+  {
+   "ep": "b5",
+   "kind": "badai",
+   "mulai": "Terus aku",
+   "baju": "jaket",
+   "suby": 800,
+   "line": "Terus aku panggil lima karyawan AI."
+  },
+  {
+   "ep": "c1",
+   "kind": "badai",
+   "mulai": "Satu cari ide",
+   "baju": "jaket",
+   "suby": 1530,
+   "line": "Satu cari ide."
+  },
+  {
+   "ep": "c2",
+   "kind": "badai",
+   "mulai": "Satu riset",
+   "baju": "jaket",
+   "suby": 1520,
+   "line": "Satu riset."
+  },
+  {
+   "ep": "c3",
+   "kind": "badai",
+   "mulai": "Satu nulis",
+   "baju": "jaket",
+   "suby": 1520,
+   "line": "Satu nulis naskah."
+  },
+  {
+   "ep": "c4",
+   "kind": "badai",
+   "mulai": "Satu lagi",
+   "baju": "jaket",
+   "suby": 1520,
+   "line": "Satu lagi ngecek fakta. Angka tanpa sumber? Ditandain."
+  },
+  {
+   "ep": "c5",
+   "kind": "badai",
+   "mulai": "Yang terakhir",
+   "baju": "jaket",
+   "suby": 1520,
+   "line": "Yang terakhir nyiapin caption."
+  },
+  {
+   "ep": "d1",
+   "kind": "badai",
+   "mulai": "Aku tinggal",
+   "baju": "jaket",
+   "suby": 300,
+   "line": "Aku tinggal baca, terus tekan setujui."
+  },
+  {
+   "ep": "d2",
+   "kind": "badai",
+   "mulai": "Namanya",
+   "baju": "jaket",
+   "suby": 1480,
+   "line": "Namanya Kantor AI,"
+  },
+  {
+   "ep": "d3",
+   "kind": "badai",
+   "mulai": "link-nya",
+   "baju": "jaket",
+   "suby": 945,
+   "line": "link-nya di bio."
+  },
+  {
+   "ep": "e1",
+   "kind": "badai",
+   "mulai": "Kamu paling",
+   "baju": "jaket",
+   "suby": 1500,
+   "line": "Kamu paling males yang mana: cari ide, atau nulis?"
+  },
+  {
+   "ep": "e2",
+   "kind": "badai",
+   "mulai": "Soalnya",
+   "baju": "jaket",
+   "suby": 1500,
+   "line": "Soalnya..."
+  }
+ ],
+ "peristiwa": {
+  "kerja": {
+   "saat": "kerjaannya"
+  },
+  "k1": {
+   "saat": "cari ide"
+  },
+  "k2": {
+   "saat": "riset"
+  },
+  "k3": {
+   "saat": "nulis"
+  },
+  "k4": {
+   "saat": "ngecek"
+  },
+  "k5": {
+   "saat": "bikin"
+  },
+  "sendiri": {
+   "saat": "semua"
+  },
+  "terus": {
+   "saat": "terus aku"
+  },
+  "panggil": {
+   "saat": "panggil"
+  },
+  "lima": {
+   "saat": "lima"
+  },
+  "c1": {
+   "saat": "satu cari"
+  },
+  "c2": {
+   "saat": "satu riset"
+  },
+  "c3": {
+   "saat": "satu nulis"
+  },
+  "c4": {
+   "saat": "satu lagi"
+  },
+  "angka": {
+   "saat": "angka"
+  },
+  "tandai": {
+   "saat": "ditandain"
+  },
+  "c5": {
+   "saat": "yang terakhir"
+  },
+  "caption": {
+   "saat": "nyiapin caption",
+   "geser": 15
+  },
+  "baca": {
+   "saat": "aku tinggal"
+  },
+  "tekan": {
+   "saat": "terus tekan"
+  },
+  "setuju": {
+   "saat": "setujui"
+  },
+  "nama": {
+   "saat": "namanya"
+  },
+  "link": {
+   "saat": "link-nya"
+  },
+  "kamu": {
+   "saat": "kamu"
+  },
+  "q1": {
+   "saat": "mana cari ide",
+   "geser": 15
+  },
+  "q2": {
+   "saat": "atau nulis"
+  },
+  "soal": {
+   "saat": "soalnya"
+  }
+ }
+}

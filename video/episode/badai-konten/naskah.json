@@ -1,0 +1,352 @@
+{
+ "id": "badai-konten",
+ "title": "Mau Posting 1 Video, Kerjaannya Kayak Badai?",
+ "company": {
+  "id": "badai-konten",
+  "name": "Kantor AI",
+  "category": "Teknologi",
+  "year": "",
+  "ticker": "",
+  "headquarters": ""
+ },
+ "lines": [
+  "Cuma mau posting satu video, kerjaannya sebanyak ini?",
+  "Cari ide, riset, nulis, ngecek, bikin caption. Semua sendirian.",
+  "Terus aku panggil lima karyawan AI. Satu cari ide. Satu riset. Satu nulis naskah.",
+  "Satu lagi ngecek fakta. Angka tanpa sumber? Ditandain. Yang terakhir nyiapin caption.",
+  "Aku tinggal baca, terus tekan setujui. Namanya Kantor AI, link-nya di bio. Kamu paling males yang mana: cari ide, atau nulis? Soalnya..."
+ ],
+ "narration": "Cuma mau posting satu video, kerjaannya sebanyak ini? Cari ide, riset, nulis, ngecek, bikin caption. Semua sendirian. Terus aku panggil lima karyawan AI. Satu cari ide. Satu riset. Satu nulis naskah. Satu lagi ngecek fakta. Angka tanpa sumber? Ditandain. Yang terakhir nyiapin caption. Aku tinggal baca, terus tekan setujui. Namanya Kantor AI, link-nya di bio. Kamu paling males yang mana: cari ide, atau nulis? Soalnya...",
+ "onscreen": [],
+ "pola": 2,
+ "series": {},
+ "review": true,
+ "privacy": "private",
+ "waktuKata": [
+  {
+   "w": "Cuma",
+   "s": 0,
+   "e": 0.344
+  },
+  {
+   "w": "mau",
+   "s": 0.344,
+   "e": 0.516
+  },
+  {
+   "w": "posting",
+   "s": 0.516,
+   "e": 0.86
+  },
+  {
+   "w": "satu",
+   "s": 0.86,
+   "e": 1.204
+  },
+  {
+   "w": "video,",
+   "s": 1.204,
+   "e": 1.72
+  },
+  {
+   "w": "kerjaannya",
+   "s": 1.88,
+   "e": 2.436
+  },
+  {
+   "w": "sebanyak",
+   "s": 2.436,
+   "e": 2.854
+  },
+  {
+   "w": "ini?",
+   "s": 2.854,
+   "e": 3.132
+  },
+  {
+   "w": "Cari",
+   "s": 3.432,
+   "e": 3.852
+  },
+  {
+   "w": "ide,",
+   "s": 3.852,
+   "e": 4.442
+  },
+  {
+   "w": "riset,",
+   "s": 4.442,
+   "e": 5.282
+  },
+  {
+   "w": "nulis,",
+   "s": 5.282,
+   "e": 5.982
+  },
+  {
+   "w": "ngecek,",
+   "s": 5.982,
+   "e": 6.408
+  },
+  {
+   "w": "bikin",
+   "s": 6.568,
+   "e": 6.869
+  },
+  {
+   "w": "caption.",
+   "s": 6.869,
+   "e": 7.321
+  },
+  {
+   "w": "Semua",
+   "s": 7.561,
+   "e": 8.093
+  },
+  {
+   "w": "sendirian.",
+   "s": 8.093,
+   "e": 8.803
+  },
+  {
+   "w": "Terus",
+   "s": 9.123,
+   "e": 9.448
+  },
+  {
+   "w": "aku",
+   "s": 9.448,
+   "e": 9.773
+  },
+  {
+   "w": "panggil",
+   "s": 9.773,
+   "e": 10.098
+  },
+  {
+   "w": "lima",
+   "s": 10.098,
+   "e": 10.423
+  },
+  {
+   "w": "karyawan",
+   "s": 10.423,
+   "e": 10.911
+  },
+  {
+   "w": "AI.",
+   "s": 10.911,
+   "e": 11.236
+  },
+  {
+   "w": "Satu",
+   "s": 11.536,
+   "e": 11.909
+  },
+  {
+   "w": "cari",
+   "s": 11.909,
+   "e": 12.283
+  },
+  {
+   "w": "ide.",
+   "s": 12.283,
+   "e": 12.656
+  },
+  {
+   "w": "Satu",
+   "s": 12.876,
+   "e": 13.362
+  },
+  {
+   "w": "riset.",
+   "s": 13.362,
+   "e": 13.848
+  },
+  {
+   "w": "Satu",
+   "s": 14.068,
+   "e": 14.503
+  },
+  {
+   "w": "nulis",
+   "s": 14.503,
+   "e": 14.938
+  },
+  {
+   "w": "naskah.",
+   "s": 14.938,
+   "e": 15.373
+  },
+  {
+   "w": "Satu",
+   "s": 15.573,
+   "e": 15.893
+  },
+  {
+   "w": "lagi",
+   "s": 15.893,
+   "e": 16.212
+  },
+  {
+   "w": "ngecek",
+   "s": 16.212,
+   "e": 16.532
+  },
+  {
+   "w": "fakta.",
+   "s": 16.532,
+   "e": 16.852
+  },
+  {
+   "w": "Angka",
+   "s": 17.072,
+   "e": 17.4
+  },
+  {
+   "w": "tanpa",
+   "s": 17.4,
+   "e": 17.728
+  },
+  {
+   "w": "sumber?",
+   "s": 17.728,
+   "e": 18.056
+  },
+  {
+   "w": "Ditandain.",
+   "s": 18.256,
+   "e": 19.071
+  },
+  {
+   "w": "Yang",
+   "s": 19.291,
+   "e": 19.457
+  },
+  {
+   "w": "terakhir",
+   "s": 19.457,
+   "e": 19.955
+  },
+  {
+   "w": "nyiapin",
+   "s": 19.955,
+   "e": 20.453
+  },
+  {
+   "w": "caption.",
+   "s": 20.453,
+   "e": 20.951
+  },
+  {
+   "w": "Aku",
+   "s": 21.171,
+   "e": 21.506
+  },
+  {
+   "w": "tinggal",
+   "s": 21.506,
+   "e": 21.84
+  },
+  {
+   "w": "baca,",
+   "s": 21.84,
+   "e": 22.175
+  },
+  {
+   "w": "terus",
+   "s": 22.335,
+   "e": 22.621
+  },
+  {
+   "w": "tekan",
+   "s": 22.621,
+   "e": 22.908
+  },
+  {
+   "w": "setujui.",
+   "s": 22.908,
+   "e": 23.48
+  },
+  {
+   "w": "Namanya",
+   "s": 23.76,
+   "e": 24.283
+  },
+  {
+   "w": "Kantor",
+   "s": 24.283,
+   "e": 24.631
+  },
+  {
+   "w": "AI,",
+   "s": 24.631,
+   "e": 24.98
+  },
+  {
+   "w": "link-nya",
+   "s": 25.16,
+   "e": 25.504
+  },
+  {
+   "w": "di",
+   "s": 25.504,
+   "e": 25.675
+  },
+  {
+   "w": "bio.",
+   "s": 25.675,
+   "e": 26.019
+  },
+  {
+   "w": "Kamu",
+   "s": 26.349,
+   "e": 26.643
+  },
+  {
+   "w": "paling",
+   "s": 26.643,
+   "e": 26.937
+  },
+  {
+   "w": "males",
+   "s": 26.937,
+   "e": 27.232
+  },
+  {
+   "w": "yang",
+   "s": 27.232,
+   "e": 27.379
+  },
+  {
+   "w": "mana:",
+   "s": 27.379,
+   "e": 27.673
+  },
+  {
+   "w": "cari",
+   "s": 27.873,
+   "e": 28.285
+  },
+  {
+   "w": "ide,",
+   "s": 28.285,
+   "e": 28.696
+  },
+  {
+   "w": "atau",
+   "s": 28.916,
+   "e": 29.282
+  },
+  {
+   "w": "nulis?",
+   "s": 29.282,
+   "e": 29.647
+  },
+  {
+   "w": "Soalnya...",
+   "s": 29.947,
+   "e": 30.803
+  }
+ ]
+}

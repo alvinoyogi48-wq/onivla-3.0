@@ -23,7 +23,7 @@ UNIT = re.compile(r'^(ribu|juta|miliar|triliun|ton|persen|%|km|hektare|negara|ca
 BULAN = re.compile(r'^(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)[.,!?;:]?$', re.I)
 SKIP = {'BANK', 'GRUP', 'GROUP', 'PERUSAHAAN', 'PT', 'TBK', 'PADA', 'DI', 'DAN', 'YANG', 'INI', 'ITU', 'KINI', 'DULU', 'SEJAK', 'NAMANYA', 'ITULAH'}
 # adegan yang punya papan/tanda di dalam dunia setinggi kata kinetik (aula bank, rak toko, papan tambang): tanpa kata kinetik
-SIGNED = {'layanan', 'produk', 'tambang', 'penutup'}  # penutup: papan nama sudah menampilkan nama & tahun (tidak dobel)
+SIGNED = {'badai', 'layanan', 'produk', 'tambang', 'penutup'}  # penutup: papan nama sudah menampilkan nama & tahun (tidak dobel)
 def seg_at(t):
     f = t * 30
     return next((s for s in segs if s['a'] <= f <= s['b']), None)

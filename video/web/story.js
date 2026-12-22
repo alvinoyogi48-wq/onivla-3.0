@@ -81,7 +81,7 @@ const TINT = {
   digital: { day: { skyTop: '#2f8cf0', skyHor: '#c6ecff', fog: '#cdebff', sky: '#c6e4fa', sat: 1.24, vig: 0.15 },
     golden: { skyTop: '#7a62c4', skyHor: '#ffb98a', sat: 1.2 } },
 };
-export const lightFor = (S) => S.ep ? EP.cahaya(S, LIGHTS) : ({ ...LIGHTS[S.light], ...((TINT[TEMA] || {})[S.light] || {}) });
+export const lightFor = (S, f) => S.ep ? EP.cahaya(S, LIGHTS, f) : ({ ...LIGHTS[S.light], ...((TINT[TEMA] || {})[S.light] || {}) });
 
 // ---------- cameras (keys relative to the shot: u in 0..1) ----------
 const SY = SIGN.y, SZ = SIGN.z;

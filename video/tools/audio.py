@@ -162,7 +162,28 @@ for i, sg in enumerate(SEGS):
 
 # episode khusus: bunyi tepat saat peristiwa di gambar (papan muncul, angka naik); yang sudah berbunyi lewat ev tidak diulang
 EVF = [sg["a"] + u * (sg["b"] - sg["a"]) for sg in SEGS for u in (sg.get("ev") or [])]
-for j, fr in enumerate(sorted((JOB.get("peristiwa") or {}).values())):
+P = JOB.get("peristiwa") or {}
+if JOB.get("episode") == "badai-konten":
+    e = lambda k: F(P[k])
+    # badai: deru angin + hujan, mengecil saat kru datang, hilang saat disetujui, kembali di akhir
+    T = np.arange(N) / SR; am = np.interp(T, [0, e("panggil"), e("c5"), e("setuju"), e("setuju") + 1, e("soal") + .1, DUR], [1, 1, .4, .32, 0, 0, 1])
+    deru = lp(noise(DUR + 1)[:N], 420) * (0.75 + 0.25 * np.sin(2 * np.pi * 0.37 * T)); hj = hp(noise(DUR + 1)[:N], 3500) * 0.1
+    sfx += ((deru / np.abs(deru).max() * 0.5 + hj * 0.5) * am * 0.55).astype(np.float32)
+    ombakS = lp(noise(DUR + 1)[:N], 700) * np.sin(np.pi * T * 0.45) ** 2; sfx += (ombakS / np.abs(ombakS).max() * 0.12 * (1 - am)).astype(np.float32)
+    def guntur():
+        d = 1.8; t = np.arange(int(d * SR)) / SR; x = lp(noise(d), 160); return (x / np.abs(x).max() * np.exp(-t * 2.2) * np.minimum(1, t / 0.01)).astype(np.float32)
+    place(sfx, guntur(), e("kerja") + .05, 1.0); place(sfx, guntur(), e("sendiri") + .4, 0.8)
+    for k in ("k1", "k2", "k3", "k4", "k5"): place(sfx, swish(), e(k) - .15, 0.7); place(sfx, pop(), e(k) + .08, 0.7)
+    for j in range(5): place(sfx, pop(), F(P["lima"] + 4 + j * 5), 0.8); place(sfx, ding(784 * 2 ** (j * 2 / 12)), F(P["lima"] + 4 + j * 5), 0.4)
+    place(sfx, ding(1568), F(P["c1"] + 7), 0.6); place(sfx, chime_up(), F(P["c2"] + 6), 0.35)
+    for j in range(4): place(sfx, scratch(), F(P["c3"] + 1 + j * 8), 0.45)
+    place(sfx, pop(), F(P["c4"] + 22), 0.7); place(sfx, sting(), e("tandai"), 0.8); place(sfx, tick(), e("tandai"), 0.8)
+    place(sfx, pop(), F(P["caption"] - 4), 0.8); place(sfx, ding(1318), F(P["caption"] - 4), 0.4)
+    place(sfx, sting(), e("setuju"), 0.5); place(sfx, chime_up(), e("setuju") + .05, 0.7)
+    place(sfx, big_bell(), e("nama"), 0.3); place(sfx, pop(), e("link"), 0.7); place(sfx, ding(1175), e("link"), 0.45)
+    for k in ("q1", "q2"): place(sfx, boing(), e(k), 0.45)
+    place(sfx, whoosh(0.9), e("soal"), 0.8); P = {}
+for j, fr in enumerate(sorted(P.values())):
     if all(abs(fr - e) > 3 for e in EVF): place(sfx, pop(), F(fr), 0.7); place(sfx, ding(1046 * 2 ** (j * 2 / 12)), F(fr), 0.35)
 
 def save(name, x):
