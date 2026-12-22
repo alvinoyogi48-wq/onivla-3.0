@@ -113,7 +113,23 @@
       alv ? line("m-smile", [-0.08, 1.085], [-0.01, 1.07], [0.05, 1.075], [0.09, 1.1]) : line("m-smile", [-0.08, 1.1], [-0.04, 1.075], [0.03, 1.075], [0.07, 1.1]),
       line("m-flat", [-0.05, 1.085], [0.05, 1.085]),
       sv("polygon", { class: "m-open", points: pts([-0.04, FY, 1.06], [0.04, FY, 1.06], [0.04, FY, 1.11], [-0.04, FY, 1.11]), fill: "#5a1f1f" }),
-      line("m-o", [-0.015, 1.08], [0.015, 1.08]));
+      line("m-o", [-0.015, 1.08], [0.015, 1.08]),
+      // alis: datar (biasa), miring ke dalam (fokus bekerja), naik (senang/bicara); pipi merona
+      alv ? null : line("b-n", [L - 0.005, 1.265], [L + 0.07, 1.265]), alv ? null : line("b-n", [R - 0.005, 1.265], [R + 0.07, 1.265]),
+      alv ? null : line("b-f", [L - 0.005, 1.28], [L + 0.07, 1.255]), alv ? null : line("b-f", [R - 0.005, 1.255], [R + 0.07, 1.28]),
+      alv ? null : line("b-u", [L - 0.005, 1.27], [L + 0.035, 1.295], [L + 0.07, 1.27]), alv ? null : line("b-u", [R - 0.005, 1.27], [R + 0.035, 1.295], [R + 0.07, 1.27]),
+      alv ? null : sv("polygon", { class: "blush", points: pts([L - 0.02, FY, 1.1], [L + 0.05, FY, 1.1], [L + 0.05, FY, 1.135], [L - 0.02, FY, 1.135]), fill: "#ff8fa3", "fill-opacity": 0.55 }),
+      alv ? null : sv("polygon", { class: "blush", points: pts([R + 0.03, FY, 1.1], [R + 0.1, FY, 1.1], [R + 0.1, FY, 1.135], [R + 0.03, FY, 1.135]), fill: "#ff8fa3", "fill-opacity": 0.55 }));
+  }
+  // Gaya rambut / penutup kepala khas tiap karyawan (balok seperti badannya).
+  function hairStyle(key, hair) {
+    const H = tri(hair);
+    if (key === "perencana") return [box(-0.13, -0.02, 1.42, 0.26, 0.22, 0.1, H), box(-0.06, 0.08, 1.5, 0.16, 0.12, 0.06, H)];
+    if (key === "periset") return [box(-0.21, -0.21, 1.42, 0.2, 0.42, 0.04, H), box(-0.21, 0.15, 1.24, 0.14, 0.06, 0.12, H)];
+    if (key === "penulis") return [box(-0.08, -0.06, 1.42, 0.1, 0.1, 0.12, H), box(0.03, 0.0, 1.42, 0.09, 0.09, 0.08, H), box(-0.16, 0.05, 1.42, 0.08, 0.08, 0.07, H)];
+    if (key === "pemeriksa") return [box(-0.22, -0.22, 1.36, 0.44, 0.44, 0.12, tri("#2fbf71")), box(-0.16, 0.21, 1.36, 0.32, 0.16, 0.03, tri("#1f8a50")), box(-0.03, -0.03, 1.48, 0.06, 0.06, 0.03, tri("#1f8a50"))];
+    if (key === "sosmed") return [box(-0.23, -0.03, 1.42, 0.46, 0.06, 0.05, tri("#2a2a33")), box(0.19, -0.08, 1.1, 0.06, 0.16, 0.18, tri("#7e3fd0")), box(0.205, -0.05, 1.14, 0.04, 0.1, 0.1, tri("#c084fc"))];
+    return [];
   }
   // Alvino (karakter tetap OnivLa): topi hitam berbendera Merah Putih, rambut hitam, jaket hitam bergaris merah, kaos putih.
   const BLACK = ["#2a2a2e", "#1c1c20", "#121215"], JACKET = ["#26262b", "#1a1a1f", "#111114"], WHITE = ["#f4f4f4", "#e2e2e2", "#cfcfcf"],
@@ -161,13 +177,16 @@
     const color = DESK_COLOR[desk.key], lk = LOOK[desk.key] || LOOK.perencana;
     const part = (cls, ...kids) => sv("g", { class: cls }, ...kids);
     const g = sv("g", { class: "mate", onclick: () => pick(desk.key) },
-      part("leg leg-l", box(-0.17, -0.07, 0, 0.15, 0.15, 0.48, tri(lk.pants))),
+      part("leg leg-l", box(-0.17, -0.07, 0, 0.15, 0.15, 0.48, tri(lk.pants)), box(-0.18, -0.08, 0, 0.17, 0.2, 0.07, tri("#2b2b33"))),
       part("arm arm-l", box(-0.33, -0.06, 0.52, 0.12, 0.12, 0.46, tri(color))),
-      part("leg leg-r", box(0.02, -0.07, 0, 0.15, 0.15, 0.48, tri(lk.pants))),
-      part("torso", box(-0.21, -0.1, 0.48, 0.42, 0.2, 0.52, tri(color))),
+      part("leg leg-r", box(0.02, -0.07, 0, 0.15, 0.15, 0.48, tri(lk.pants)), box(0.01, -0.08, 0, 0.17, 0.2, 0.07, tri("#2b2b33"))),
+      part("torso", box(-0.21, -0.1, 0.48, 0.42, 0.2, 0.52, tri(color)),
+        sv("polygon", { points: pts([-0.1, 0.102, 1.0], [0, 0.102, 0.9], [0.1, 0.102, 1.0]), fill: "#f4f4f4" }),
+        sv("polygon", { points: pts([0.05, 0.103, 0.8], [0.15, 0.103, 0.8], [0.15, 0.103, 0.87], [0.05, 0.103, 0.87]), fill: "#ffffff" }),
+        sv("polygon", { points: pts([0.05, 0.104, 0.85], [0.15, 0.104, 0.85], [0.15, 0.104, 0.87], [0.05, 0.104, 0.87]), fill: shade(color, 0.7) })),
       part("arm arm-r", box(0.21, -0.06, 0.52, 0.12, 0.12, 0.46, tri(color)), ...prop(desk.key)),
       part("headg", box(-0.21, -0.21, 1.1, 0.42, 0.06, 0.26, tri(lk.hair)), box(-0.21, -0.21, 1.1, 0.06, 0.42, 0.26, tri(lk.hair)),
-        box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, tri(SKIN[0])), box(-0.21, -0.21, 1.34, 0.42, 0.42, 0.08, tri(lk.hair)), face(), desk.key === "periset" ? glasses() : null),
+        box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, tri(SKIN[0])), box(-0.21, -0.21, 1.34, 0.42, 0.42, 0.08, tri(lk.hair)), ...hairStyle(desk.key, lk.hair), face(), desk.key === "periset" ? glasses() : null),
       sv("text", { x: 16, y: -66, class: "zz" }, "z"), sv("text", { x: 24, y: -76, class: "zz zz2" }, "z"));
     const tag = sv("g", { class: "tag", onclick: () => pick(desk.key) }, pill(0, -104, desk.name, desk.status === "kerja" ? (desk.doing || desk.label) : (ago(desk.last_at || (desk.last && desk.last.at)) || "Siap kerja"), desk.status === "kerja", color, desk.tasks));
     return { g, tag };
@@ -346,7 +365,7 @@
       layoutTags();
       for (const c of crew) {
         const [sx, sy] = iso(c.st.x, c.st.y, c.st.z), t = `translate(${sx.toFixed(1)},${sy.toFixed(1)})`;
-        c.el.setAttribute("transform", `${t} scale(1.22)`); c.tag.setAttribute("transform", `translate(${c.tx.toFixed(1)},${(sy + c.off).toFixed(1)})`);
+        c.el.setAttribute("transform", `${t} scale(1.34)`); c.tag.setAttribute("transform", `translate(${c.tx.toFixed(1)},${(sy + c.off).toFixed(1)})`);
         const md = mode(c.st, c.key), cls = `mate ${md}${talk && talk.c === c ? " talk" : ""}`; if (c.el.dataset.cls !== cls) { c.el.dataset.cls = cls; c.el.setAttribute("class", cls); }
         c.depth = c.st.x + c.st.y + (md === "work" || md === "nap" ? 0.01 : 0);
       }

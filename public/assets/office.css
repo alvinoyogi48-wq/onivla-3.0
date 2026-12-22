@@ -111,3 +111,9 @@
 /* Kertas terbang ke meja Alvino: denyut kecil saat mendarat */
 .office .paper-pop{transform-box:fill-box;transform-origin:50% 50%;animation:of-paperpop .7s ease-out forwards}
 @keyframes of-paperpop{from{opacity:1;transform:scale(.6)}to{opacity:0;transform:scale(3)}}
+/* Alis: datar biasa, fokus saat kerja, naik saat senang/bicara */
+.office .mate .face .b-n{display:inline}
+.office .mate.work .face .b-n,.office .mate.rest .face .b-n,.office .mate.talk .face .b-n{display:none}
+.office .mate.work .face .b-f{display:inline}
+.office .mate.rest .face .b-u,.office .mate.talk .face .b-u{display:inline}
+.office .mate .face .blush{display:inline}
