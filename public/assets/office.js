@@ -132,6 +132,25 @@
     const tag = sv("g", { class: "tag", onclick: onTap }, pill(0, -104, "Alvino", label, true, "#ffffff", pending));
     return { g, tag };
   }
+  // Label karyawan yang sedang tidak bekerja: kapan tugas terakhirnya beres (dari catatan kerja nyata), bukan sekadar "Istirahat".
+  function ago(at, now = Date.now()) {
+    const t = Date.parse(at || ""); if (!t) return "";
+    const m = Math.max(0, Math.round((now - t) / 60000));
+    return "✓ " + (m < 2 ? "baru saja" : m < 60 ? `${m} mnt lalu` : m < 1440 ? `${Math.round(m / 60)} jam lalu` : m < 2880 ? "kemarin" : `${Math.round(m / 1440)} hari lalu`);
+  }
+  // Ciri khas tiap karyawan (dipegang di tangan kanan / dipakai di wajah), digambar dari balok seperti badannya.
+  function prop(key) {
+    const ring = (x, y, z, r, stroke) => { const [cx, cy] = iso(x, y, z); return sv("circle", { cx: cx.toFixed(1), cy: cy.toFixed(1), r, fill: "rgba(190,230,255,.35)", stroke, "stroke-width": 2.2 }); };
+    if (key === "perencana") return [box(0.2, 0.07, 0.42, 0.22, 0.04, 0.3, tri("#f4f4f4")), box(0.24, 0.1, 0.62, 0.14, 0.01, 0.025, tri("#e32636")), box(0.24, 0.1, 0.55, 0.11, 0.01, 0.025, tri("#9a9aa6")), box(0.24, 0.1, 0.48, 0.13, 0.01, 0.025, tri("#9a9aa6"))];
+    if (key === "penulis") return [box(0.24, 0.08, 0.4, 0.07, 0.07, 0.42, tri("#f0b429")), box(0.25, 0.09, 0.34, 0.05, 0.05, 0.06, tri("#f6d2ad")), box(0.24, 0.08, 0.82, 0.07, 0.07, 0.06, tri("#ff8fa3"))];
+    if (key === "pemeriksa") return [box(0.3, 0.08, 0.4, 0.05, 0.05, 0.24, tri("#7a4a26")), ring(0.4, 0.1, 0.78, 9, "#ffd166")];
+    if (key === "sosmed") return [box(0.19, 0.07, 0.42, 0.2, 0.04, 0.34, ["#111", "#111", "#222"]), sv("polygon", { points: pts([0.205, 0.112, 0.45], [0.375, 0.112, 0.45], [0.375, 0.112, 0.73], [0.205, 0.112, 0.73]), fill: "#c084fc" }), box(0.24, 0.113, 0.6, 0.08, 0.002, 0.06, tri("#ff4a58"))];
+    return [];
+  }
+  function glasses() {
+    const rim = (x) => sv("polygon", { points: pts([x, FY + 0.002, 1.13], [x + 0.1, FY + 0.002, 1.13], [x + 0.1, FY + 0.002, 1.24], [x, FY + 0.002, 1.24]), fill: "none", stroke: "#111", "stroke-width": 1.6 });
+    return sv("g", { class: "glasses" }, rim(-0.14), rim(0.04), sv("polyline", { points: pts([-0.04, FY + 0.002, 1.2], [0.04, FY + 0.002, 1.2]), stroke: "#111", "stroke-width": 1.6, fill: "none" }));
+  }
   function mate(desk, pick) {
     const color = DESK_COLOR[desk.key], lk = LOOK[desk.key] || LOOK.perencana;
     const part = (cls, ...kids) => sv("g", { class: cls }, ...kids);
@@ -140,11 +159,11 @@
       part("arm arm-l", box(-0.33, -0.06, 0.52, 0.12, 0.12, 0.46, tri(color))),
       part("leg leg-r", box(0.02, -0.07, 0, 0.15, 0.15, 0.48, tri(lk.pants))),
       part("torso", box(-0.21, -0.1, 0.48, 0.42, 0.2, 0.52, tri(color))),
-      part("arm arm-r", box(0.21, -0.06, 0.52, 0.12, 0.12, 0.46, tri(color))),
+      part("arm arm-r", box(0.21, -0.06, 0.52, 0.12, 0.12, 0.46, tri(color)), ...prop(desk.key)),
       part("headg", box(-0.21, -0.21, 1.1, 0.42, 0.06, 0.26, tri(lk.hair)), box(-0.21, -0.21, 1.1, 0.06, 0.42, 0.26, tri(lk.hair)),
-        box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, tri(SKIN[0])), box(-0.21, -0.21, 1.34, 0.42, 0.42, 0.08, tri(lk.hair)), face()),
+        box(-0.19, -0.19, 1.0, 0.38, 0.38, 0.36, tri(SKIN[0])), box(-0.21, -0.21, 1.34, 0.42, 0.42, 0.08, tri(lk.hair)), face(), desk.key === "periset" ? glasses() : null),
       sv("text", { x: 16, y: -66, class: "zz" }, "z"), sv("text", { x: 24, y: -76, class: "zz zz2" }, "z"));
-    const tag = sv("g", { class: "tag", onclick: () => pick(desk.key) }, pill(0, -104, desk.name, desk.status === "kerja" && desk.doing ? desk.doing : desk.label, desk.status === "kerja", color, desk.tasks));
+    const tag = sv("g", { class: "tag", onclick: () => pick(desk.key) }, pill(0, -104, desk.name, desk.status === "kerja" ? (desk.doing || desk.label) : (ago(desk.last_at || (desk.last && desk.last.at)) || "Siap kerja"), desk.status === "kerja", color, desk.tasks));
     return { g, tag };
   }
   function worker(desk, selected, pick) {
@@ -156,6 +175,11 @@
     g.append(box(x, y, 0, 1.6, 0.9, 0.72, WOOD));
     g.append(box(x + 0.45, y + 0.15, 0.72, 0.7, 0.08, 0.5, DARK));
     g.append(sv("polygon", { class: "screen", points: pts([x + 0.5, y + 0.23, 0.77], [x + 1.1, y + 0.23, 0.77], [x + 1.1, y + 0.23, 1.17], [x + 0.5, y + 0.23, 1.17]), fill: working ? color : "#15151b" }));
+    // isi mini layar: baris teks (naskah/riset), centang untuk pemeriksa; berkedip pelan saat bekerja
+    const sy = y + 0.225, ln = (z, x0, x1, c, cls) => sv("polyline", { class: cls, points: pts([x0, sy, z], [x1, sy, z]), stroke: c, "stroke-width": 2.2, "stroke-linecap": "round", fill: "none" });
+    const ink = working ? "rgba(17,17,17,.55)" : "rgba(255,255,255,.18)";
+    if (desk.key === "pemeriksa") g.append(sv("polyline", { class: "scr-l", points: pts([x + 0.64, sy, 0.98], [x + 0.75, sy, 0.88], [x + 0.96, sy, 1.08]), stroke: working ? "#111" : "rgba(47,191,113,.6)", "stroke-width": 3, "stroke-linecap": "round", "stroke-linejoin": "round", fill: "none" }));
+    else g.append(ln(1.08, x + 0.57, x + 1.0, ink), ln(1.0, x + 0.57, x + 0.92, ink), ln(0.92, x + 0.57, x + 0.8, ink, "scr-l"));
     g.append(box(x + 0.55, y + 1.25, 0, 0.5, 0.5, 0.42, DARK));
     return g;
   }
@@ -165,7 +189,7 @@
     const [minX] = iso(0, D), [maxX] = iso(W, 0), [, minY] = iso(0, 0, H), [, maxY] = iso(W, D);
     const svg = sv("svg", { viewBox: `${(minX - 10).toFixed(0)} ${(minY - 50).toFixed(0)} ${(maxX - minX + 20).toFixed(0)} ${(maxY - minY + 60).toFixed(0)}`, class: "office", role: "group", "aria-label": "Ruang kantor AI" });
     svg.append(
-      sv("polygon", { points: pts([0, 0], [W, 0], [W, D], [0, D]), fill: "#22222a" }),
+      sv("polygon", { class: "floor", points: pts([0, 0], [W, 0], [W, D], [0, D]), fill: "#22222a" }),
       sv("polygon", { points: pts([0, 0, 0], [0, D, 0], [0, D, H], [0, 0, H]), fill: "#2b2b36" }),
       sv("polygon", { points: pts([0, 0, 0], [W, 0, 0], [W, 0, H], [0, 0, H]), fill: "#33333f" }),
       sv("polygon", { points: pts([0, 0, H], [W, 0, H], [W, 0, H - 0.12], [0, 0, H - 0.12]), fill: "#e32636" }));
@@ -177,7 +201,8 @@
     const board = sv("g", { class: "board" + (o.onBoard ? " tap" : ""), "aria-label": `Papan ide minggu ini: ${fresh} ide baru.${o.onBoard ? " Buka daftar ide." : ""}`, ...act(o.onBoard) },
       sv("polygon", { points: pts([0.9, 0, 0.9], [3.2, 0, 0.9], [3.2, 0, 2.1], [0.9, 0, 2.1]), fill: "#f3f3f3" }));
     const NOTE = ["#ffd166", "#ff8fa3", "#8ecae6", "#b9fbc0", "#ffd166", "#ff8fa3"];
-    for (let i = 0; i < Math.min(fresh, 6); i++) { const nx = 1.1 + (i % 3) * 0.7, nz = 1.95 - Math.floor(i / 3) * 0.5; board.append(sv("polygon", { points: pts([nx, 0, nz - 0.4], [nx + 0.45, 0, nz - 0.4], [nx + 0.45, 0, nz], [nx, 0, nz]), fill: NOTE[i] })); }
+    for (let i = 0; i < Math.min(fresh, 6); i++) { const nx = 1.1 + (i % 3) * 0.7, nz = 1.95 - Math.floor(i / 3) * 0.5; board.append(sv("polygon", { points: pts([nx, 0, nz - 0.4], [nx + 0.45, 0, nz - 0.4], [nx + 0.45, 0, nz], [nx, 0, nz]), fill: NOTE[i] }),
+      ...[0.1, 0.2, 0.3].map((dz, k) => sv("polyline", { points: pts([nx + 0.07, 0, nz - dz], [nx + (k === 2 ? 0.25 : 0.38), 0, nz - dz]), stroke: "rgba(0,0,0,.35)", "stroke-width": 1.4, fill: "none" }))); }
     const [bx] = iso(2.05, 0, 2.1), [, topY] = iso(0.9, 0, 2.1);
     // Papan bergantian: jumlah ide minggu ini ↔ judul yang baru terbit (data nyata).
     const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
@@ -236,9 +261,10 @@
       const want = crew.map((c) => { const [sx, sy] = iso(c.st.x, c.st.y); return { c, x: Math.min(Math.max(sx, vb[0] + c.half), vb[0] + vb[2] - c.half), y: sy - 104, hw: c.half - 4 }; })
         .sort((a, b) => b.y - a.y);
       const placed = [boardBox()].filter(Boolean).map((b) => ({ x: b.x, y: b.y, hw: b.hw, hh: b.hh }));
-      const hit = (x, y, hw) => placed.some((p) => Math.abs(x - p.x) < hw + p.hw + 4 && Math.abs(y - p.y) < LH / 2 + (p.hh || LH / 2) + 3);
+      if (talk) { const [tx, ty] = iso(talk.c.st.x, talk.c.st.y); placed.push({ x: Math.min(Math.max(tx, vb[0] + talk.half), vb[0] + vb[2] - talk.half), y: ty - 136 + (talk.c.off || 0), hw: talk.half, hh: 15, own: talk.c }); }
+      const hit = (x, y, hw, c) => placed.some((p) => p.own !== c && Math.abs(x - p.x) < hw + p.hw + 4 && Math.abs(y - p.y) < LH / 2 + (p.hh || LH / 2) + 3);
       for (const w of want) {
-        const ok = (cand) => { const y = w.y + cand; return y - LH / 2 >= vb[1] + 2 && y + LH / 2 <= vb[1] + vb[3] - 2 && !hit(w.x, y, w.hw); };
+        const ok = (cand) => { const y = w.y + cand; return y - LH / 2 >= vb[1] + 2 && y + LH / 2 <= vb[1] + vb[3] - 2 && !hit(w.x, y, w.hw, w.c); };
         let off = 0;
         if (w.c.slot && ok(w.c.slot) && !ok(0)) off = w.c.slot; // tetap di baris lama selama aman (tidak berkedip)
         else for (let i = 1; i < 14; i++) {
@@ -281,12 +307,32 @@
     };
     const placeBubble = () => {
       if (!talk) return;
-      const [sx, sy] = iso(talk.c.st.x, talk.c.st.y), x = Math.min(Math.max(sx, vb[0] + talk.half), vb[0] + vb[2] - talk.half);
-      talk.g.setAttribute("transform", `translate(${x.toFixed(1)},${(sy - 122 + (talk.c.off || 0)).toFixed(1)})`);
+      const [sx, sy] = iso(talk.c.st.x, talk.c.st.y), y = sy - 122 + (talk.c.off || 0), clamp = (v) => Math.min(Math.max(v, vb[0] + talk.half), vb[0] + vb[2] - talk.half);
+      let x = clamp(sx);
+      const bb = boardBox(); // balon tidak boleh menutupi papan: geser ke sisi papan yang muat
+      if (bb && Math.abs(x - bb.x) < talk.half + bb.hw + 4 && Math.abs(y - 13 - bb.y) < 14 + bb.hh + 3) {
+        const l = bb.x - bb.hw - talk.half - 6, r = bb.x + bb.hw + talk.half + 6;
+        x = l >= vb[0] + talk.half && (sx <= bb.x || r > vb[0] + vb[2] - talk.half) ? l : clamp(r);
+      }
+      talk.g.setAttribute("transform", `translate(${x.toFixed(1)},${y.toFixed(1)})`);
     };
     place(); sortScene();
     svg.append(scene, boardTag, tags, bubbles);
     svg._desks = deskEls;
+    // Perbesar: ketuk lantai/dinding untuk zoom 1,8× ke titik itu, ketuk lagi untuk kembali (berguna di HP).
+    const full = svg.getAttribute("viewBox"), Z = 1.8;
+    const hint = sv("g", { class: "zoom-hint", "aria-hidden": "true" }, sv("rect", { x: vb[0] + 8, y: vb[1] + 8, width: 176, height: 24, rx: 12, fill: "rgba(13,13,16,.8)", stroke: "#3b3b45" }),
+      sv("text", { x: vb[0] + 96, y: vb[1] + 24.5, "text-anchor": "middle", class: "wall-label" }, "🔍 Ketuk lantai: perbesar"));
+    svg.append(hint);
+    let zoomed = false;
+    svg.addEventListener("click", (e) => {
+      if (e.target.closest(".mate,.tag,.desk,.board.tap")) return;
+      if (zoomed) { zoomed = false; svg.setAttribute("viewBox", full); svg.classList.remove("zoomed"); return; }
+      const m = svg.getScreenCTM(); if (!m) return;
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()), w = vb[2] / Z, h = vb[3] / Z;
+      const x = Math.min(Math.max(p.x - w / 2, vb[0]), vb[0] + vb[2] - w), y = Math.min(Math.max(p.y - h / 2, vb[1]), vb[1] + vb[3] - h);
+      zoomed = true; svg.setAttribute("viewBox", `${x.toFixed(0)} ${y.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}`); svg.classList.add("zoomed");
+    });
     // animasi: berhenti saat tab tersembunyi / ruang tidak terlihat / halaman diganti
     if (!REDUCED.matches) {
       let last = 0, acc = 0, seen = true;

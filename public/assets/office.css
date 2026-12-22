@@ -100,3 +100,9 @@
 .kp-jadwal .kp-dot{margin-top:.35em}
 .kp-jadwal-body{flex:1;min-width:0}.kp-jadwal-body small{display:block;margin-top:2px}
 .kp-skel-row{height:2.4em;border:0}
+/* Isi layar, zoom ketuk, petunjuk */
+.office .wk .scr-l{animation:of-glow 1.1s ease-in-out infinite}
+.office .floor{cursor:zoom-in}.office.zoomed .floor{cursor:zoom-out}
+.office.zoomed .zoom-hint{display:none}
+@media (min-width:900px){.office .zoom-hint{display:none}}
+@media (prefers-reduced-motion:reduce){.office .wk .scr-l{animation:none}}
