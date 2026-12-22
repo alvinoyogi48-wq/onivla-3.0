@@ -183,6 +183,27 @@ if JOB.get("episode") == "badai-konten":
     place(sfx, big_bell(), e("nama"), 0.3); place(sfx, pop(), e("link"), 0.7); place(sfx, ding(1175), e("link"), 0.45)
     for k in ("q1", "q2"): place(sfx, boing(), e(k), 0.45)
     place(sfx, whoosh(0.9), e("soal"), 0.8); P = {}
+if JOB.get("episode") == "khong-guan":
+    e = lambda k: F(P[k])
+    # kaleng berputar: gesekan putaran, angin + guntur saat perang, denting rantai, lalu biskuit menyembur
+    T = np.arange(N) / SR; am = np.interp(T, [0, e("perang") - .1, e("perang") + .3, e("habis") + .4, e("pulang") + .6, DUR], [0, 0, 1, 1, 0, 0])
+    deru = lp(noise(DUR + 1)[:N], 420) * (0.75 + 0.25 * np.sin(2 * np.pi * 0.37 * T)); hj = hp(noise(DUR + 1)[:N], 3500) * 0.1
+    sfx += ((deru / np.abs(deru).max() * 0.5 + hj * 0.5) * am * 0.5).astype(np.float32)
+    def guntur():
+        d = 1.8; t = np.arange(int(d * SR)) / SR; x = lp(noise(d), 160); return (x / np.abs(x).max() * np.exp(-t * 2.2) * np.minimum(1, t / 0.01)).astype(np.float32)
+    for k in ("jelas", "perang", "pulang", "rumah", "soal"): place(sfx, whoosh(0.6), e(k) - .15, 0.7)
+    for k in ("kaleng", "pelukis", "ungsi", "tetap", "mesin"): place(sfx, swish(), e(k) - .1, 0.55)
+    place(sfx, boing(), e("nggak"), 0.5)
+    for j in range(2): place(sfx, pop(), F(P["dua"] + 2 + j * 6), 0.8); place(sfx, ding(1046 + 272 * j), F(P["dua"] + 2 + j * 6), 0.4)
+    place(sfx, guntur(), e("perang") + .1, 1.0); place(sfx, guntur(), e("habis") + .05, 0.7); place(sfx, sting(), e("habis"), 0.5)
+    for j in range(5): place(sfx, pop(), F(P["tetap"] + 9 + j * 5), 0.4)
+    place(sfx, pop(), e("rusak"), 0.7); place(sfx, sting(), e("rusak"), 0.45)
+    for j in range(9): place(sfx, tick(), F(P["rantai"] + 4 + j * 1.2), 0.4)
+    for j in range(12): place(sfx, tick(), F(P["rantai"] + 18 + j * 4), 0.35)
+    place(sfx, pop(), e("jadi"), 1.0); place(sfx, big_bell(), e("jadi"), 0.35); place(sfx, chime_up(), e("jadi") + .05, 0.6)
+    for j in range(10): place(sfx, pop(), F(P["jadi"] + 5 + j * 3), 0.25)
+    for k in ("q1", "q2"): place(sfx, pop(), e(k), 0.8); place(sfx, ding(1046 if k == "q1" else 1318), e(k), 0.4)
+    P = {}
 for j, fr in enumerate(sorted(P.values())):
     if all(abs(fr - e) > 3 for e in EVF): place(sfx, pop(), F(fr), 0.7); place(sfx, ding(1046 * 2 ** (j * 2 / 12)), F(fr), 0.35)
 

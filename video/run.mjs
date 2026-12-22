@@ -135,7 +135,7 @@ async function finish(job) {
   fs.writeFileSync(path.join(WORK, 'words_tampil.json'), JSON.stringify(shown));
   sh('python3', [path.join(TOOLS, 'subs.py'), path.join(WORK, 'words_tampil.json'), path.join(WORK, 'subs.ass'), path.join(WORK, 'job.json')]);
   // warna sinematik modern: kontras sedikit naik, bayangan sedikit teal, sorotan hangat, vinyet halus (sebelum subtitle)
-  const GRADE = 'eq=contrast=1.07:saturation=1.1:gamma=0.98,colorbalance=rs=-0.05:gs=-0.01:bs=0.07:rh=0.06:gh=0.01:bh=-0.05,vignette=angle=PI/6';
+  const GRADE = job.warna === 'asli' ? 'eq=contrast=1.03:saturation=1.05:gamma=1.03' : 'eq=contrast=1.07:saturation=1.1:gamma=0.98,colorbalance=rs=-0.05:gs=-0.01:bs=0.07:rh=0.06:gh=0.01:bh=-0.05,vignette=angle=PI/6';
   const vf = [...(SCALE < 1 ? ['scale=1080:1920:flags=lanczos'] : []), GRADE, `ass=${path.join(WORK, 'subs.ass')}:fontsdir=${path.join(HERE, 'fonts')}`].join(',');
   const mp4 = path.join(WORK, `onivla-${job.id}.mp4`);
   sh('ffmpeg', ['-v', 'error', '-y', '-framerate', '30', '-i', path.join(FR, 'f%04d.jpg'), '-i', path.join(WORK, 'mix_raw.wav'), '-af', 'loudnorm=I=-14:TP=-1.5:LRA=7', '-ar', '48000', '-ac', '2',

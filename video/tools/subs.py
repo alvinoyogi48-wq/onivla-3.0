@@ -8,7 +8,7 @@ words, out = json.load(open(sys.argv[1], encoding='utf-8')), sys.argv[2]
 TOP_KINDS = {'sejarah', 'bursa', 'info', 'nama', 'peta', 'peringkat', 'usaha'}
 segs = json.load(open(sys.argv[3], encoding='utf-8')).get('segs', []) if len(sys.argv) > 3 else []
 # judul pembuka tampil 0-2,9 detik (lihat bawah): tidak ada tipografi kinetik di rentang itu
-HOOK_T = min(2.9, segs[0]['b'] / 30) + 0.2 if segs and len(sys.argv) > 3 and (str(json.load(open(sys.argv[3], encoding='utf-8')).get('teaser') or '').strip() or str(json.load(open(sys.argv[3], encoding='utf-8')).get('title') or '').strip()) else 0
+HOOK_T = min(2.9, segs[0]['b'] / 30) + 0.2 if segs and len(sys.argv) > 3 and not json.load(open(sys.argv[3], encoding='utf-8')).get('tanpaJudul') and (str(json.load(open(sys.argv[3], encoding='utf-8')).get('teaser') or '').strip() or str(json.load(open(sys.argv[3], encoding='utf-8')).get('title') or '').strip()) else 0
 def top_at(t):
     f = t * 30
     return any(s['a'] <= f <= s['b'] and (s['kind'] in TOP_KINDS or s.get('board')) for s in segs)
@@ -121,6 +121,7 @@ title = re.sub(r'[{}\\]', '', str(job.get('title') or '')).strip()
 teaser = re.sub(r'[{}\\]', '', str(job.get('teaser') or '')).strip()
 short = bool(teaser)
 if short: title = teaser
+if job.get('tanpaJudul'): title = ''  # gambar pembuka sudah menjelaskan sendiri
 HOOK_END = 2.9
 if title and segs:
     hook_end = min(HOOK_END, segs[0]['b'] / 30)

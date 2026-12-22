@@ -1,0 +1,174 @@
+{
+ "warna": "asli",
+ "tanpaJudul": true,
+ "segs": [
+  {
+   "ep": "a1",
+   "kind": "badai",
+   "mulai": "Ke mana",
+   "baju": "jaket",
+   "suby": 1420,
+   "line": "Ke mana bapaknya,"
+  },
+  {
+   "ep": "a2",
+   "kind": "badai",
+   "mulai": "di kaleng",
+   "baju": "jaket",
+   "suby": 1500,
+   "line": "di kaleng biskuit ini?"
+  },
+  {
+   "ep": "a3",
+   "kind": "badai",
+   "mulai": "Pelukisnya",
+   "baju": "jaket",
+   "suby": 1500,
+   "line": "Pelukisnya aja ngaku nggak tahu pasti."
+  },
+  {
+   "ep": "b1",
+   "kind": "badai",
+   "mulai": "Yang jelas",
+   "baju": "pabrik",
+   "suby": 1500,
+   "line": "Yang jelas, pembuatnya dua bersaudara,"
+  },
+  {
+   "ep": "b2",
+   "kind": "badai",
+   "mulai": "pekerja pabrik",
+   "baju": "pabrik",
+   "suby": 1500,
+   "line": "pekerja pabrik biskuit di Singapura."
+  },
+  {
+   "ep": "c1",
+   "kind": "badai",
+   "mulai": "Perang datang",
+   "baju": "jaket",
+   "suby": 1500,
+   "line": "Perang datang, mereka mengungsi."
+  },
+  {
+   "ep": "c2",
+   "kind": "badai",
+   "mulai": "Tetap bikin",
+   "baju": "jaket",
+   "suby": 1500,
+   "line": "Tetap bikin biskuit, sampai tepungnya habis."
+  },
+  {
+   "ep": "d1",
+   "kind": "badai",
+   "mulai": "Pulang perang",
+   "baju": "jaket",
+   "suby": 1500,
+   "line": "Pulang perang, mereka nemu mesin biskuit rusak."
+  },
+  {
+   "ep": "d2",
+   "kind": "badai",
+   "mulai": "Diakalin",
+   "baju": "pabrik",
+   "suby": 1500,
+   "line": "Diakalin pakai rantai sepeda."
+  },
+  {
+   "ep": "d3",
+   "kind": "badai",
+   "mulai": "Eh",
+   "baju": "pabrik",
+   "suby": 1200,
+   "line": "Eh, jadi Khong Guan!"
+  },
+  {
+   "ep": "e1",
+   "kind": "badai",
+   "mulai": "Di rumahmu",
+   "baju": "jaket",
+   "suby": 1500,
+   "line": "Di rumahmu isinya biskuit, atau rengginang?"
+  },
+  {
+   "ep": "e2",
+   "kind": "badai",
+   "mulai": "Soalnya",
+   "baju": "jaket",
+   "suby": 1250,
+   "line": "Soalnya..."
+  }
+ ],
+ "peristiwa": {
+  "kaleng": {
+   "saat": "di kaleng"
+  },
+  "pelukis": {
+   "saat": "pelukisnya"
+  },
+  "nggak": {
+   "saat": "nggak tahu"
+  },
+  "jelas": {
+   "saat": "yang jelas"
+  },
+  "dua": {
+   "saat": "dua bersaudara"
+  },
+  "pabrik": {
+   "saat": "pekerja pabrik"
+  },
+  "sing": {
+   "saat": "singapura"
+  },
+  "perang": {
+   "saat": "perang datang"
+  },
+  "ungsi": {
+   "saat": "mereka mengungsi"
+  },
+  "tetap": {
+   "saat": "tetap bikin"
+  },
+  "sampai": {
+   "saat": "sampai"
+  },
+  "habis": {
+   "saat": "habis"
+  },
+  "pulang": {
+   "saat": "pulang perang"
+  },
+  "mesin": {
+   "saat": "mereka nemu"
+  },
+  "rusak": {
+   "saat": "rusak"
+  },
+  "rantai": {
+   "saat": "diakalin"
+  },
+  "sepeda": {
+   "saat": "rantai sepeda"
+  },
+  "eh": {
+   "saat": "eh"
+  },
+  "jadi": {
+   "saat": "jadi khong"
+  },
+  "rumah": {
+   "saat": "di rumahmu"
+  },
+  "q1": {
+   "saat": "isinya biskuit",
+   "geser": 10
+  },
+  "q2": {
+   "saat": "rengginang"
+  },
+  "soal": {
+   "saat": "soalnya"
+  }
+ }
+}

@@ -1,6 +1,7 @@
 // Episode khusus: adegan yang dibuat khusus untuk satu perusahaan (video/episode/<id perusahaan>/).
 //   episode.json  klip dan peristiwa, masing-masing ditandai FRASA yang diucapkan narasi (bukan nomor frame),
 //                 jadi waktunya mengikuti suara apa pun yang direkam
+//                 warna: 'asli' = tanpa filter warna akhir; tanpaJudul: true = tanpa teks judul di detik pertama
 //   adegan.js     isi dunianya (lihat web/episode-kosong.js untuk fungsi yang boleh diekspor)
 // Bila satu saja frasa tidak ada di narasi (naskahnya sudah berubah), hasilnya null dan video memakai adegan bawaan.
 import fs from 'node:fs'; import path from 'node:path';
@@ -36,5 +37,5 @@ export function episodeUntuk(akar, companyId, words, frames, log = () => {}) {
   const f = path.join(akar, companyId, 'episode.json'); if (!fs.existsSync(f)) return null;
   const ep = JSON.parse(fs.readFileSync(f, 'utf8')), r = susunEpisode(ep, words, frames);
   if (!r) { log(`episode khusus ${companyId} tidak cocok dengan narasi ini; memakai adegan bawaan`); return null; }
-  return { episode: companyId, ...r, ...(ep.teaser ? { teaser: ep.teaser } : {}), ...(ep.ask ? { ask: ep.ask } : {}) };
+  return { episode: companyId, ...r, ...(ep.teaser ? { teaser: ep.teaser } : {}), ...(ep.ask ? { ask: ep.ask } : {}), ...(ep.warna ? { warna: ep.warna } : {}), ...(ep.tanpaJudul ? { tanpaJudul: true } : {}) };
 }

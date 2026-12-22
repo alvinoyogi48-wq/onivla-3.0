@@ -1,0 +1,304 @@
+{
+ "id": "khong-guan",
+ "title": "Ke Mana Bapaknya di Kaleng Khong Guan?!",
+ "company": {
+  "id": "khong-guan",
+  "name": "Khong Guan",
+  "category": "Makanan",
+  "year": "",
+  "ticker": "",
+  "headquarters": ""
+ },
+ "lines": [
+  "Ke mana bapaknya, di kaleng biskuit ini?",
+  "Pelukisnya aja ngaku nggak tahu pasti.",
+  "Yang jelas, pembuatnya dua bersaudara, pekerja pabrik biskuit di Singapura.",
+  "Perang datang, mereka mengungsi. Tetap bikin biskuit, sampai tepungnya habis.",
+  "Pulang perang, mereka nemu mesin biskuit rusak. Diakalin pakai rantai sepeda.",
+  "Eh, jadi Khong Guan!",
+  "Di rumahmu isinya biskuit, atau rengginang? Soalnya..."
+ ],
+ "narration": "Ke mana bapaknya, di kaleng biskuit ini? Pelukisnya aja ngaku nggak tahu pasti. Yang jelas, pembuatnya dua bersaudara, pekerja pabrik biskuit di Singapura. Perang datang, mereka mengungsi. Tetap bikin biskuit, sampai tepungnya habis. Pulang perang, mereka nemu mesin biskuit rusak. Diakalin pakai rantai sepeda. Eh, jadi Khong Guan! Di rumahmu isinya biskuit, atau rengginang? Soalnya...",
+ "onscreen": [],
+ "pola": 2,
+ "series": {},
+ "review": true,
+ "privacy": "private",
+ "waktuKata": [
+  {
+   "w": "Ke",
+   "s": 0.0,
+   "e": 0.172
+  },
+  {
+   "w": "mana",
+   "s": 0.172,
+   "e": 0.516
+  },
+  {
+   "w": "bapaknya,",
+   "s": 0.516,
+   "e": 1.033
+  },
+  {
+   "w": "di",
+   "s": 1.251,
+   "e": 1.382
+  },
+  {
+   "w": "kaleng",
+   "s": 1.382,
+   "e": 1.645
+  },
+  {
+   "w": "biskuit",
+   "s": 1.645,
+   "e": 2.04
+  },
+  {
+   "w": "ini?",
+   "s": 2.04,
+   "e": 2.302
+  },
+  {
+   "w": "Pelukisnya",
+   "s": 2.757,
+   "e": 3.372
+  },
+  {
+   "w": "aja",
+   "s": 3.372,
+   "e": 3.679
+  },
+  {
+   "w": "ngaku",
+   "s": 3.679,
+   "e": 3.986
+  },
+  {
+   "w": "nggak",
+   "s": 3.986,
+   "e": 4.14
+  },
+  {
+   "w": "tahu",
+   "s": 4.14,
+   "e": 4.447
+  },
+  {
+   "w": "pasti.",
+   "s": 4.447,
+   "e": 4.754
+  },
+  {
+   "w": "Yang",
+   "s": 5.215,
+   "e": 5.397
+  },
+  {
+   "w": "jelas,",
+   "s": 5.397,
+   "e": 5.762
+  },
+  {
+   "w": "pembuatnya",
+   "s": 5.762,
+   "e": 6.491
+  },
+  {
+   "w": "dua",
+   "s": 6.491,
+   "e": 6.855
+  },
+  {
+   "w": "bersaudara,",
+   "s": 6.855,
+   "e": 7.584
+  },
+  {
+   "w": "pekerja",
+   "s": 8.002,
+   "e": 8.423
+  },
+  {
+   "w": "pabrik",
+   "s": 8.423,
+   "e": 8.703
+  },
+  {
+   "w": "biskuit",
+   "s": 8.703,
+   "e": 9.124
+  },
+  {
+   "w": "di",
+   "s": 9.124,
+   "e": 9.264
+  },
+  {
+   "w": "Singapura.",
+   "s": 9.264,
+   "e": 9.825
+  },
+  {
+   "w": "Perang",
+   "s": 10.336,
+   "e": 10.711
+  },
+  {
+   "w": "datang,",
+   "s": 10.711,
+   "e": 11.087
+  },
+  {
+   "w": "mereka",
+   "s": 11.335,
+   "e": 11.819
+  },
+  {
+   "w": "mengungsi.",
+   "s": 11.819,
+   "e": 12.304
+  },
+  {
+   "w": "Tetap",
+   "s": 12.689,
+   "e": 12.983
+  },
+  {
+   "w": "bikin",
+   "s": 12.983,
+   "e": 13.278
+  },
+  {
+   "w": "biskuit,",
+   "s": 13.278,
+   "e": 13.72
+  },
+  {
+   "w": "sampai",
+   "s": 14.004,
+   "e": 14.382
+  },
+  {
+   "w": "tepungnya",
+   "s": 14.382,
+   "e": 14.95
+  },
+  {
+   "w": "habis.",
+   "s": 14.95,
+   "e": 15.328
+  },
+  {
+   "w": "Pulang",
+   "s": 15.836,
+   "e": 16.21
+  },
+  {
+   "w": "perang,",
+   "s": 16.21,
+   "e": 16.584
+  },
+  {
+   "w": "mereka",
+   "s": 16.774,
+   "e": 17.161
+  },
+  {
+   "w": "nemu",
+   "s": 17.161,
+   "e": 17.418
+  },
+  {
+   "w": "mesin",
+   "s": 17.418,
+   "e": 17.676
+  },
+  {
+   "w": "biskuit",
+   "s": 17.676,
+   "e": 18.062
+  },
+  {
+   "w": "rusak.",
+   "s": 18.062,
+   "e": 18.32
+  },
+  {
+   "w": "Diakalin",
+   "s": 18.78,
+   "e": 19.358
+  },
+  {
+   "w": "pakai",
+   "s": 19.358,
+   "e": 19.646
+  },
+  {
+   "w": "rantai",
+   "s": 19.646,
+   "e": 19.935
+  },
+  {
+   "w": "sepeda.",
+   "s": 19.935,
+   "e": 20.368
+  },
+  {
+   "w": "Eh,",
+   "s": 20.703,
+   "e": 20.861
+  },
+  {
+   "w": "jadi",
+   "s": 21.136,
+   "e": 21.464
+  },
+  {
+   "w": "Khong",
+   "s": 21.464,
+   "e": 21.629
+  },
+  {
+   "w": "Guan!",
+   "s": 21.629,
+   "e": 21.957
+  },
+  {
+   "w": "Di",
+   "s": 22.33,
+   "e": 22.459
+  },
+  {
+   "w": "rumahmu",
+   "s": 22.459,
+   "e": 22.847
+  },
+  {
+   "w": "isinya",
+   "s": 22.847,
+   "e": 23.235
+  },
+  {
+   "w": "biskuit,",
+   "s": 23.235,
+   "e": 23.623
+  },
+  {
+   "w": "atau",
+   "s": 23.877,
+   "e": 24.268
+  },
+  {
+   "w": "rengginang?",
+   "s": 24.268,
+   "e": 24.854
+  },
+  {
+   "w": "Soalnya...",
+   "s": 25.167,
+   "e": 26.063
+  }
+ ]
+}
