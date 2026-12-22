@@ -108,3 +108,6 @@
 @media (prefers-reduced-motion:reduce){.office .wk .scr-l{animation:none}}
 /* HP: ruang kantor selebar layar agar karakter dan label lebih besar */
 @media (max-width:640px){.kp-room>.office-wrap{width:100vw;margin-left:calc(50% - 50vw);border-radius:0}}
+/* Kertas terbang ke meja Alvino: denyut kecil saat mendarat */
+.office .paper-pop{transform-box:fill-box;transform-origin:50% 50%;animation:of-paperpop .7s ease-out forwards}
+@keyframes of-paperpop{from{opacity:1;transform:scale(.6)}to{opacity:0;transform:scale(3)}}

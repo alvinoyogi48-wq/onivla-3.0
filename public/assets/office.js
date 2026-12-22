@@ -370,7 +370,8 @@
       const idle = crew.filter((c) => c.st.node === "coffee" && !c.st.path.length);
       if (idle.length && Math.random() < 0.3) return say(idle[0], "☕");
       if (!queue.length) { bubbles.replaceChildren(); talk = null; return; }
-      const b = queue[qi++ % queue.length]; say(crew.find((c) => c.key === b.desk), b.text);
+      const b = queue[qi++ % queue.length], who = crew.find((c) => c.key === b.desk); say(who, b.text);
+      if (who && who.key !== "alvino") fly(who);
     };
     const placeBubble = () => {
       if (!talk) return;
@@ -384,7 +385,28 @@
       talk.g.setAttribute("transform", `translate(${x.toFixed(1)},${y.toFixed(1)})`);
     };
     place(); sortScene();
-    svg.append(scene, boardTag, tags, bubbles);
+    // Kertas terbang: tiap kejadian kerja nyata (balon) mengirim selembar kertas ke meja Alvino (Kotak Persetujuan) di lantai 2.
+    const papers = sv("g", { class: "papers", "aria-hidden": "true" }), flights = [], BOSS_AT = [4.65, -3.45, LOFT.z + 0.85];
+    function fly(c) {
+      if (REDUCED.matches || flights.length > 2) return;
+      const el = sv("g", {}, sv("rect", { x: -9, y: -12, width: 18, height: 24, rx: 2, fill: "#ffffff", stroke: "#c9c9d2", "stroke-width": 1.2 }),
+        ...[-6, -1, 4].map((y, i) => sv("line", { x1: -5, y1: y, x2: i === 2 ? 1 : 5, y2: y, stroke: "#9a9aa6", "stroke-width": 1.5 })));
+      papers.append(el); flights.push({ el, from: [c.st.x, c.st.y, c.st.z + 1.6], t: 0, dur: 1.9 });
+    }
+    function stepPapers(dt) {
+      for (let i = flights.length - 1; i >= 0; i--) {
+        const f = flights[i]; f.t += dt; const p = Math.min(1, f.t / f.dur), e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
+        const x = f.from[0] + (BOSS_AT[0] - f.from[0]) * e, y = f.from[1] + (BOSS_AT[1] - f.from[1]) * e, z = f.from[2] + (BOSS_AT[2] - f.from[2]) * e + Math.sin(Math.PI * p) * 2.4;
+        const [sx, sy] = iso(x, y, z);
+        f.el.setAttribute("transform", `translate(${sx.toFixed(1)},${sy.toFixed(1)}) rotate(${(Math.sin(p * 9) * 18).toFixed(1)}) scale(${(1 - 0.35 * p).toFixed(2)})`);
+        if (p >= 1) {
+          f.el.remove(); flights.splice(i, 1);
+          const [px, py] = iso(...BOSS_AT), ring = sv("circle", { class: "paper-pop", cx: px.toFixed(1), cy: py.toFixed(1), r: 6, fill: "none", stroke: "#ffd166", "stroke-width": 2.5 });
+          papers.append(ring); setTimeout(() => ring.remove(), 700);
+        }
+      }
+    }
+    svg.append(scene, papers, boardTag, tags, bubbles);
     svg._desks = deskEls;
     // Perbesar: ketuk lantai/dinding untuk zoom 1,8× ke titik itu, ketuk lagi untuk kembali (berguna di HP).
     const full = svg.getAttribute("viewBox"), Z = 1.8;
@@ -416,7 +438,7 @@
           talkAt += dt;
           if (talk && talkAt > 3.4) { bubbles.replaceChildren(); talk = null; }
           if (!talk && talkAt > 5.5) { talkAt = 0; nextBubble(); }
-          placeBubble();
+          placeBubble(); stepPapers(dt);
         }
         requestAnimationFrame(frame);
       };
