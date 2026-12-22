@@ -32,7 +32,7 @@ test("setiap episode punya adegan.js lengkap dan frasa berurutan", async () => {
   const wajib = Object.keys(await import("../video/web/episode-kosong.js"));
   for (const id of fs.readdirSync(AKAR)) {
     const ep = JSON.parse(fs.readFileSync(path.join(AKAR, id, "episode.json"), "utf8")), js = fs.readFileSync(path.join(AKAR, id, "adegan.js"), "utf8");
-    for (const f of wajib) assert.match(js, new RegExp(`export const ${f}\\b`), `${id}: ${f}`);
+    for (const f of wajib) assert.match(js, new RegExp(`export (const|function) ${f}\\b`), `${id}: ${f}`);
     for (const s of ep.segs) { assert.ok(s.ep && s.kind && s.mulai && s.line, `${id}: klip lengkap`); for (const e of s.ev || []) assert.ok(ep.peristiwa[e], `${id}: peristiwa ${e}`); }
   }
 });
