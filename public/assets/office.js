@@ -187,7 +187,7 @@
     const sel = o.sel, pick = o.pick || (() => {});
     const { w: W, d: D, h: H } = ROOM;
     const [minX] = iso(0, D), [maxX] = iso(W, 0), [, minY] = iso(0, 0, H), [, maxY] = iso(W, D);
-    const svg = sv("svg", { viewBox: `${(minX - 10).toFixed(0)} ${(minY - 50).toFixed(0)} ${(maxX - minX + 20).toFixed(0)} ${(maxY - minY + 60).toFixed(0)}`, class: "office", role: "group", "aria-label": "Ruang kantor AI" });
+    const svg = sv("svg", { viewBox: `${(minX - 6).toFixed(0)} ${(minY - 50).toFixed(0)} ${(maxX - minX + 12).toFixed(0)} ${(maxY - minY + 56).toFixed(0)}`, class: "office", role: "group", "aria-label": "Ruang kantor AI" });
     svg.append(
       sv("polygon", { class: "floor", points: pts([0, 0], [W, 0], [W, D], [0, D]), fill: "#22222a" }),
       sv("polygon", { points: pts([0, 0, 0], [0, D, 0], [0, D, H], [0, 0, H]), fill: "#2b2b36" }),

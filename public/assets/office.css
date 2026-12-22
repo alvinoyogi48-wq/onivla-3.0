@@ -1,6 +1,6 @@
 /* OnivLa — ruang kantor AI (dipakai Admin Studio dan halaman publik /kantor). */
 .office-wrap{background:radial-gradient(ellipse at 50% 35%,#1d1d2b,#111116 70%);border-radius:12px;overflow:hidden}
-.office{display:block;width:100%;height:auto;max-height:560px}
+.office{display:block;width:100%;height:auto;max-height:760px}
 .office .desk{cursor:pointer;outline:none}
 .office .desk:focus-visible .desk-hit{fill-opacity:.3;fill:#fff}
 .office .board.tap{cursor:pointer}
@@ -106,3 +106,5 @@
 .office.zoomed .zoom-hint{display:none}
 @media (min-width:900px){.office .zoom-hint{display:none}}
 @media (prefers-reduced-motion:reduce){.office .wk .scr-l{animation:none}}
+/* HP: ruang kantor selebar layar agar karakter dan label lebih besar */
+@media (max-width:640px){.kp-room>.office-wrap{width:100vw;margin-left:calc(50% - 50vw);border-radius:0}}
