@@ -7,11 +7,11 @@ import { json, fail, cleanText } from "./util.js";
 import { hasStats, wibDay } from "./stats.js";
 import { askJson, unverifiedNumbers } from "./article.js";
 import { logActivity, readJson, writeJson, suggestions, IDEAS_KEY, SCRIPTS_KEY } from "./kantor.js";
-import { queueEdit, readQueue, tokens } from "./agents.js";
+import { queueEdit, readQueue, tokens, scriptMoments } from "./agents.js";
 import { factCheckPending } from "./factcheck.js";
 import { queueable } from "./mutu.js";
 import { fypScore } from "./fyp.js";
-import { lessons } from "./target.js";
+import { lessons, openings, OPENINGS } from "./target.js";
 import { elevenNarration } from "./narration.js";
 import { autoAudio } from "./tts.js";
 
@@ -162,6 +162,7 @@ Jawab HANYA JSON.`;
 // teks besar detik pertama: maks. 5 kata / 32 huruf (harus terbaca dalam 1 detik)
 export const teaserOf = (t) => cleanText(String(t || "").split(/['"`{}\[\]<>|]/)[0], 60).split(/\s+/).filter(Boolean).slice(0, 5).join(" ").slice(0, 32).trim();
 const ENGLISH = /\b(why|how|what|secret|secrets|facts?|story|the|success|journey)\b/i;
+export const FYP_MIN = 85; // di bawah ini naskah diperbaiki sekali lagi sebelum disimpan
 export const MIN_SCRIPT_WORDS = 48; // ±25-30 detik narasi (naskah lama yang lebih panjang tetap sah)
 export const MAX_SCRIPT_WORDS = 75; // batas di perintah penulis (tidak memicu tulis ulang)
 const REGIONS = "Asia|Eropa|Afrika|Timur Tengah|Oseania|Amerika Latin|Asia Tenggara";
@@ -182,8 +183,8 @@ export function scriptIssues(s) {
 }
 const SCHEMA_SCRIPT = { type: "object", properties: { title: { type: "string" }, hook: { type: "string" }, points: { type: "array", items: { type: "string" } }, closing: { type: "string" }, onscreen: { type: "array", items: { type: "string" } }, caption: { type: "string" }, teaser: { type: "string" } }, required: ["title", "hook", "points", "closing"] };
 
-const materialOf = (c) => [["Perusahaan", c.name], ["Kategori", c.category], ["Ringkasan", c.description], ["Tahun berdiri", c.year], ["Pendiri", c.founder], ["Kantor pusat", c.headquarters],
-  ["Kode saham", c.ticker], ["Induk usaha", c.parent], ["Merek", c.brands], ["Produk", c.products], ["Model bisnis", c.business_model], ["Kisah", c.story], ["Fakta kunci", c.key_facts]]
+const materialOf = (c, moments = []) => [["Perusahaan", c.name], ["Kategori", c.category], ["Ringkasan", c.description], ["Tahun berdiri", c.year], ["Pendiri", c.founder], ["Kantor pusat", c.headquarters],
+  ["Kode saham", c.ticker], ["Induk usaha", c.parent], ["Merek", c.brands], ["Produk", c.products], ["Model bisnis", c.business_model], ["Kisah", c.story], ["Fakta kunci", c.key_facts], ["Momen menegangkan (kutipan dari sumber)", moments.join("\n")]]
   .filter(([, v]) => cleanText(v, 6000)).map(([k, v]) => `${k}:\n${cleanText(v, 6000)}`).join("\n\n");
 
 /** Admin menyunting naskah (judul, hook, poin, penutup, teks layar, caption). Teks ucapan ElevenLabs dihitung ulang,
@@ -206,7 +207,7 @@ export async function editScript(env, id, b) {
   const narration = [doc.hook, ...doc.points, doc.closing].filter(Boolean).join("\n"), words = narration.split(/\s+/).filter(Boolean).length;
   const c = doc.company_id ? await env.DB.prepare("SELECT * FROM companies WHERE id=?").bind(doc.company_id).first() : null;
   Object.assign(doc, { words, short: words < MIN_SCRIPT_WORDS, issues: scriptIssues(doc), edited_at: new Date().toISOString(),
-    unverified: c ? unverifiedNumbers(`${doc.title}\n${narration}\n${(doc.onscreen || []).join("\n")}\n${doc.caption || ""}`, materialOf(c)) : doc.unverified || [] });
+    unverified: c ? unverifiedNumbers(`${doc.title}\n${narration}\n${(doc.onscreen || []).join("\n")}\n${doc.caption || ""}`, materialOf(c, doc.moments)) : doc.unverified || [] });
   const spoken = elevenNarration(doc), changed = spoken !== doc.eleven;
   doc.eleven = spoken;
   if (changed) { // ucapan berubah: audio dibuat ulang dari teks baru (masa tinjau 24 jam dihitung lagi)
@@ -229,7 +230,7 @@ export async function shortenScript(env, id, { save = false } = {}) {
   const count = (x) => [x.hook, ...(x.points || []), x.closing].join(" ").split(/\s+/).filter(Boolean).length;
   let best = null;
   for (let tries = 0; tries < 3; tries++) {
-    const j = await askJson(env, SCRIPT_SYSTEM, `${best ? `Percobaan sebelumnya ${count(best)} kata (harus 55-65). ` : ""}PADATKAN naskah berikut menjadi 55-65 kata total, MINIMAL 55 kata (hook maks. 12 kata; 3 poin, tiap poin 1 kalimat utuh 12-18 kata yang enak dibacakan; penutup 1-2 kalimat yang menyambung ke hook dan diakhiri pertanyaan pilihan). Pertahankan fakta yang sama persis; JANGAN menambah fakta di luar SUMBER dan JANGAN membalik hubungan kepemilikan (siapa induk, siapa anak usaha). Lengkapi teaser 2-5 kata. Judul diawali nama merek.\nNaskah lama: ${JSON.stringify(old)}${c ? `\n\nSUMBER:\n${materialOf(c)}` : ""}`, { max: 1200, temperature: 0.4, schema: SCHEMA_SCRIPT });
+    const j = await askJson(env, SCRIPT_SYSTEM, `${best ? `Percobaan sebelumnya ${count(best)} kata (harus 55-65). ` : ""}PADATKAN naskah berikut menjadi 55-65 kata total, MINIMAL 55 kata (hook maks. 12 kata; 3 poin, tiap poin 1 kalimat utuh 12-18 kata yang enak dibacakan; penutup 1-2 kalimat yang menyambung ke hook dan diakhiri pertanyaan pilihan). Pertahankan fakta yang sama persis; JANGAN menambah fakta di luar SUMBER dan JANGAN membalik hubungan kepemilikan (siapa induk, siapa anak usaha). Lengkapi teaser 2-5 kata. Judul diawali nama merek.\nNaskah lama: ${JSON.stringify(old)}${c ? `\n\nSUMBER:\n${materialOf(c, doc.moments)}` : ""}`, { max: 1200, temperature: 0.4, schema: SCHEMA_SCRIPT });
     const x = { title: cleanText(String(j.title || ""), 90) || doc.title, hook: cleanText(String(j.hook || ""), 300), points: (Array.isArray(j.points) ? j.points : []).map((p) => cleanText(String(p), 500)).filter(Boolean).slice(0, 4),
       closing: cleanText(String(j.closing || ""), 300), onscreen: (Array.isArray(j.onscreen) ? j.onscreen : old.onscreen).map((t) => cleanText(String(t), 60)).filter(Boolean).slice(0, 5), caption: cleanText(String(j.caption || ""), 300) || old.caption, teaser: teaserOf(j.teaser) || old.teaser };
     if (!x.hook || x.points.length < 2) continue;
@@ -240,7 +241,7 @@ export async function shortenScript(env, id, { save = false } = {}) {
     throw Object.assign(new Error(`AI belum berhasil memadatkan dengan pas${best ? ` (${count(best)} kata, target 55-65)` : ""}; naskah tidak diubah. Coba lagi atau sunting manual.`), { status: 502 });
   if (ENGLISH.test(best.title)) best.title = doc.title;
   // usulan dulu: admin membaca hasilnya, baru disimpan (AI bisa salah menangkap fakta)
-  if (!save) return { draft: true, id: doc.id, ...best, words: count(best), unverified: c ? unverifiedNumbers(`${best.title}\n${[best.hook, ...best.points, best.closing].join("\n")}`, materialOf(c)) : [] };
+  if (!save) return { draft: true, id: doc.id, ...best, words: count(best), unverified: c ? unverifiedNumbers(`${best.title}\n${[best.hook, ...best.points, best.closing].join("\n")}`, materialOf(c, doc.moments)) : [] };
   const out = await editScript(env, doc.id, best);
   await logActivity(env, "penulis", `Naskah "${out.title}" dipadatkan: ${count(old)} → ${out.words} kata.`).catch(() => {});
   return out;
@@ -255,15 +256,19 @@ export async function sharpen(env, s, material, company, past = "") {
 Buat 5 paket pembuka BERBEDA untuk NASKAH, masing-masing dengan jenis ketegangan lain: (1) hampir gagal atau krisis, (2) keputusan yang terlihat tidak masuk akal, (3) asal-usul yang bertolak belakang dengan keadaan sekarang, (4) hal sehari-hari penonton yang ternyata terkait, (5) angka yang mengejutkan.
 ATURAN: hanya fakta yang tertulis di SUMBER; bila SUMBER tidak mendukung satu jenis, pakai jenis lain. Jangan mengarang krisis, angka, atau tuduhan. Bukan saran investasi. Bahasa Indonesia santai.
 hook: maks. 12 kata, langsung ke kejadiannya, tanpa sapaan kosong. teaser: 2-5 kata. title: maks. 70 huruf, sebut merek yang dikenal, berisi masalah atau perubahan, bukan gelar seperti "terbesar" atau "Kisah X". closing: 1-2 kalimat yang menjawab hook dan mengulang kata kuncinya, diakhiri pertanyaan dua pilihan.
-Jawab HANYA JSON {"options":[{"hook":"","teaser":"","title":"","closing":""}]}.`,
+Jawab HANYA JSON {"options":[{"jenis":1,"hook":"","teaser":"","title":"","closing":""}]}. jenis = nomor 1-5 di atas.`,
     `${past ? past + "\n\n" : ""}NASKAH:\n${JSON.stringify({ title: s.title, hook: s.hook, points: s.points, closing: s.closing })}\n\nSUMBER:\n${material}`,
-    { max: 1200, temperature: 0.8, schema: { type: "object", properties: { options: { type: "array", items: { type: "object", properties: { hook: { type: "string" }, teaser: { type: "string" }, title: { type: "string" }, closing: { type: "string" } }, required: ["hook", "teaser", "title", "closing"] } } }, required: ["options"] } });
+    { max: 1200, temperature: 0.8, schema: { type: "object", properties: { options: { type: "array", items: { type: "object", properties: { jenis: { type: "number" }, hook: { type: "string" }, teaser: { type: "string" }, title: { type: "string" }, closing: { type: "string" } }, required: ["hook", "teaser", "title", "closing"] } } }, required: ["options"] } });
   const count = (x) => [x.hook, ...x.points, x.closing].join(" ").split(/\s+/).filter(Boolean).length;
   const cands = (Array.isArray(j.options) ? j.options : []).slice(0, 5).map((o) => {
     const x = { ...s, hook: cleanText(String(o?.hook || ""), 200), teaser: teaserOf(o?.teaser) || s.teaser, title: cleanText(String(o?.title || ""), 90) || s.title, closing: cleanText(String(o?.closing || ""), 300) || s.closing };
+    if (OPENINGS[Number(o?.jenis)]) x.opening = OPENINGS[Number(o.jenis)];
     x.words = count(x); return x;
   }).filter((x) => x.hook && x.hook.split(/\s+/).length <= 14 && x.words >= MIN_SCRIPT_WORDS && x.words <= MAX_SCRIPT_WORDS && !ENGLISH.test(x.title) && scriptIssues(x).length <= scriptIssues(s).length
-    && !unverifiedNumbers(`${x.title}\n${x.hook}\n${x.teaser}\n${x.closing}`, material).length).map((x) => ({ x, n: score(x) })).filter((c) => c.n > base).sort((a, b) => b.n - a.n).slice(0, 2);
+    && !unverifiedNumbers(`${x.title}\n${x.hook}\n${x.teaser}\n${x.closing}`, material).length).map((x) => ({ x, n: score(x) })).filter((c) => c.n > base);
+  // Jenis pembuka yang terbukti lebih banyak ditonton didahulukan; yang belum pernah dicoba diberi kesempatan supaya ada pembanding.
+  const op = await openings(env).catch(() => []), bonus = (c) => { const o = op.find((y) => y.name === c.x.opening); return !c.x.opening ? 0 : !o ? 5 : o.best ? 8 : 0; };
+  cands.sort((a, b) => b.n + bonus(b) - a.n - bonus(a)); cands.splice(2);
   for (const { x } of cands) {
     const c = await askJson(env, `Kamu pemeriksa fakta redaksi OnivLa. Daftar klaim dalam DRAF yang TIDAK didukung atau dilebih-lebihkan dibanding BUKTI. Jawab JSON {"issues":[{"claim":"","reason":""}]}. Jika semua didukung, issues = [].`,
       `DRAF:\n${[x.title, x.teaser, x.hook, x.closing].join("\n")}\n\nBUKTI:\n${material}`, { max: 500, temperature: 0.1, schema: { type: "object", properties: { issues: { type: "array", items: { type: "object", properties: { claim: { type: "string" }, reason: { type: "string" } }, required: ["claim", "reason"] } } }, required: ["issues"] } });
@@ -272,11 +277,31 @@ Jawab HANYA JSON {"options":[{"hook":"","teaser":"","title":"","closing":""}]}.`
   return s;
 }
 
+/** Tedy membaca SELURUH naskah (bukan hanya angkanya). Ada temuan atau skor FYP masih rendah → Bagong memperbaiki sekali, lalu dicek lagi.
+ *  Versi baru hanya dipakai bila temuannya tidak bertambah dan skornya tidak turun; sisa temuan ditampilkan ke admin. */
+async function verifyScript(env, s, material, company) {
+  const text = (x) => [x.title, x.teaser, x.hook, ...x.points, x.closing, ...(x.onscreen || [])].filter(Boolean).join("\n");
+  const check = async (x) => { const r = await askJson(env, `Kamu pemeriksa fakta redaksi OnivLa. Daftar klaim dalam DRAF NASKAH yang TIDAK didukung, dilebih-lebihkan, atau bertentangan dengan BUKTI (nama, urutan kejadian, siapa pemilik siapa, sebab-akibat). Abaikan pertanyaan ke penonton dan gaya bahasa. Maks. 5. Jawab JSON {"issues":[{"claim":"","reason":""}]}. Jika semua didukung, issues = [].`,
+    `DRAF NASKAH:\n${text(x)}\n\nBUKTI:\n${material}`, { max: 700, temperature: 0.1, schema: { type: "object", properties: { issues: { type: "array", items: { type: "object", properties: { claim: { type: "string" }, reason: { type: "string" } }, required: ["claim", "reason"] } } }, required: ["issues"] } });
+    return (Array.isArray(r.issues) ? r.issues : []).map((i) => ({ claim: cleanText(String(i?.claim || ""), 160), reason: cleanText(String(i?.reason || ""), 160) })).filter((i) => i.claim).slice(0, 5); };
+  const claims = await check(s), fyp = fypScore(s, { company });
+  if (!claims.length && fyp.score >= FYP_MIN) return { s, claims };
+  const tips = fyp.score >= FYP_MIN ? [] : fyp.parts.filter((p) => p.tip).map((p) => p.tip);
+  const j = await askJson(env, SCRIPT_SYSTEM, `PERBAIKI NASKAH ini. Temuan:\n${[...claims.map((x) => `- Hapus atau betulkan "${x.claim}": ${x.reason}`), ...tips.map((t) => `- ${t}`)].join("\n")}\nPertahankan yang sudah benar, total 55-65 kata, tetap 3 poin.\n\nNASKAH:\n${JSON.stringify({ title: s.title, teaser: s.teaser, hook: s.hook, points: s.points, closing: s.closing, onscreen: s.onscreen, caption: s.caption })}\n\nSUMBER:\n${material}`, { max: 1400, temperature: 0.4, schema: SCHEMA_SCRIPT });
+  const pts = (Array.isArray(j.points) ? j.points : []).map((p) => cleanText(String(p), 500)).filter(Boolean).slice(0, 4);
+  const x = { ...s, title: cleanText(String(j.title || ""), 90) || s.title, hook: cleanText(String(j.hook || ""), 300), points: pts, closing: cleanText(String(j.closing || ""), 300) || s.closing, teaser: teaserOf(j.teaser) || s.teaser, caption: cleanText(String(j.caption || ""), 300) || s.caption };
+  const n = [x.hook, ...pts, x.closing].join(" ").split(/\s+/).filter(Boolean).length;
+  if (!x.hook || pts.length < 2 || n < MIN_SCRIPT_WORDS || n > MAX_SCRIPT_WORDS || ENGLISH.test(x.title) || unverifiedNumbers(text(x), material).length > unverifiedNumbers(text(s), material).length || scriptIssues(x).length > scriptIssues(s).length) return { s, claims };
+  const after = await check(x);
+  return after.length <= claims.length && fypScore(x, { company }).score >= fyp.score ? { s: x, claims: after } : { s, claims };
+}
+
 export async function writeScript(env, { company, angle = "", idea = "" }) {
   if (!env.AI || typeof env.AI.run !== "function") throw Object.assign(new Error("Workers AI belum aktif (binding AI di wrangler.toml)"), { status: 503 });
   const c = await env.DB.prepare("SELECT * FROM companies WHERE id=?").bind(cleanText(company, 120)).first();
   if (!c) throw Object.assign(new Error("Pilih profil perusahaan"), { status: 400 });
-  const material = materialOf(c);
+  const moments = await scriptMoments(c).catch(() => []);
+  const material = materialOf(c, moments);
   const ang = cleanText(angle, 300);
   const list = (v, n, max) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((x) => cleanText(String(x).replace(/^\s*[-•*]+\s*|^\s*\d+[.)]\s+/, ""), max)).filter(Boolean).slice(0, n);
   const shape = (j) => ({ title: cleanText(String(j.title || ""), 90) || `Kisah ${c.name}`, hook: cleanText(String(j.hook || ""), 300), points: list(j.points, 4, 500),
@@ -284,7 +309,7 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
   const count = (x) => [x.hook, ...x.points, x.closing].join(" ").split(/\s+/).filter(Boolean).length;
   const recent = (await readJson(env, SCRIPTS_KEY, [])).slice(-5).map((x) => x.hook).filter(Boolean);
   const past = await lessons(env).catch(() => "");
-  const ask = `${past ? past + "\n\n" : ""}${ang ? `Sudut cerita yang diminta: ${ang}\n\n` : ""}${recent.length ? `Pembuka video sebelumnya (JANGAN mirip pola kalimatnya):\n${recent.map((h) => `- ${h}`).join("\n")}\n\n` : ""}SUMBER:\n${material}`;
+  const ask = `${past ? past + "\n\n" : ""}${moments.length ? "Pakai minimal satu dari \"Momen menegangkan\" di SUMBER sebagai inti cerita.\n\n" : ""}${ang ? `Sudut cerita yang diminta: ${ang}\n\n` : ""}${recent.length ? `Pembuka video sebelumnya (JANGAN mirip pola kalimatnya):\n${recent.map((h) => `- ${h}`).join("\n")}\n\n` : ""}SUMBER:\n${material}`;
   let s = shape(await askJson(env, SCRIPT_SYSTEM, ask, { max: 1400, temperature: 0.5, schema: SCHEMA_SCRIPT }));
   // terlalu panjang (> MAX) juga ditulis ulang: video > 32 detik jarang ditonton sampai habis
   const bad = (x) => (count(x) < MIN_SCRIPT_WORDS ? 10 : 0) + (count(x) > MAX_SCRIPT_WORDS ? 3 : 0) + (ENGLISH.test(x.title) ? 5 : 0) + scriptIssues(x).length;
@@ -298,9 +323,11 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
   if (!s.hook || s.points.length < 2) throw Object.assign(new Error("Naskah dari AI tidak lengkap; coba lagi."), { status: 502 });
   if (ENGLISH.test(s.title)) s.title = `Kisah ${c.name}`;
   try { s = await sharpen(env, s, material, c, past); } catch (e) { console.warn("pembuka", e && e.message); } // gagal → naskah asli dipakai
+  let claims = [];
+  try { ({ s, claims } = await verifyScript(env, s, material, c)); } catch (e) { console.warn("cek naskah", e && e.message); }
   const narration = [s.hook, ...s.points, s.closing].filter(Boolean).join("\n");
   const doc = { id: `n-${Date.now().toString(36)}`, at: new Date().toISOString(), company: c.name, company_id: c.id, angle: ang, idea: cleanText(idea, 40), ...s,
-    words: narration.split(/\s+/).filter(Boolean).length, short: narration.split(/\s+/).filter(Boolean).length < MIN_SCRIPT_WORDS, unverified: unverifiedNumbers(`${s.title}\n${narration}\n${s.onscreen.join("\n")}\n${s.caption}`, material), source: "profil OnivLa (bersumber)", issues: scriptIssues(s) };
+    words: narration.split(/\s+/).filter(Boolean).length, short: narration.split(/\s+/).filter(Boolean).length < MIN_SCRIPT_WORDS, unverified: unverifiedNumbers(`${s.title}\n${narration}\n${s.onscreen.join("\n")}\n${s.caption}`, material), source: "profil OnivLa (bersumber)", ...(moments.length ? { moments } : {}), issues: [...scriptIssues(s), ...claims.map((x) => `Tedy: "${x.claim}" ${x.reason}`)] };
   doc.eleven = elevenNarration(doc);
   const all = await readJson(env, SCRIPTS_KEY, []);
   await writeJson(env, SCRIPTS_KEY, [...all, doc].slice(-20));

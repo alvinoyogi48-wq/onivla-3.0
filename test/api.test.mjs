@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.52"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.53"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1399,7 +1399,7 @@ test("Bagong otomatis: naskah tiap hari 08.17 WIB (ide berprofil dulu, lalu prof
   const written = [];
   const AI = { run: async (m, input) => {
     const sys = input.messages[0].content;
-    if (sys.includes("Penulis naskah")) { const name = /Perusahaan:\n(.+)/.exec(input.messages[1].content)[1]; written.push(name); const long = "kalimat panjang yang enak dibacakan narator dengan tenang ".repeat(2); return { response: { title: `Kisah ${name}`, hook: "Tahu nggak?", points: [long, "Lalu " + long, "Kini " + long], closing: "Ikuti.", onscreen: [], caption: "" } }; }
+    if (sys.includes("Penulis naskah")) { const name = /Perusahaan:\n(.+)/.exec(input.messages[1].content)[1]; if (!input.messages[1].content.startsWith("PERBAIKI")) written.push(name); const long = "kalimat panjang yang enak dibacakan narator dengan tenang ".repeat(2); return { response: { title: `Kisah ${name}`, hook: "Tahu nggak?", points: [long, "Lalu " + long, "Kini " + long], closing: "Ikuti.", onscreen: [], caption: "" } }; }
     if (sys.includes("Perencana konten")) return { response: { ideas: [] } };
     return { response: { issues: [] } };
   } };
@@ -1453,7 +1453,7 @@ test("Bagong: naskah terlalu pendek / judul bahasa Inggris → ditulis ulang", a
   const env = createEnv({ AI });
   await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Bank", description: "Bank swasta.", story: "BCA berdiri 1957.", sources: SRC, status: "published" });
   const sc = (await j(await post(env, "/api/admin/kantor/script", { company: "bca" }))).data;
-  assert.equal(prompts.length, 3); assert.match(prompts[1], /DITOLAK: hanya \d+ kata; judulnya memakai bahasa Inggris/);
+  assert.equal(prompts.filter((p) => /DITOLAK/.test(p)).length, 1); assert.match(prompts[1], /DITOLAK: hanya \d+ kata; judulnya memakai bahasa Inggris/);
   assert.equal(sc.title, "Kisah Bank yang Bertahan"); assert.ok(sc.words >= 48 && sc.words <= 75, `${sc.words} kata`); assert.equal(sc.short, false);
   // AI tetap gagal → judul Inggris diganti, naskah ditandai pendek
   const env2 = createEnv({ AI: { run: async () => ({ response: replies[0] }) } });
@@ -1898,7 +1898,7 @@ test("Evaluasi karyawan: Bagong menulis ulang hook definisi & kalimat pengisi, a
   const env = createEnv({ AI: { run: async (m, input) => { prompts.push(input.messages[1].content); return { response: replies[Math.min(prompts.length - 1, 1)] }; } } });
   await post(env, "/api/admin/companies", { id: "indf", name: "PT Indofood Sukses Makmur Tbk", category: "Makanan", description: "Produsen makanan.", story: "Berdiri 1990.", sources: SRC, status: "published" });
   const sc = (await j(await post(env, "/api/admin/kantor/script", { company: "indf" }))).data;
-  assert.equal(prompts.length, 3, "tulis, tulis ulang, lalu 5 pembuka"); assert.match(prompts[1], /DITOLAK: .*Hook masih berupa definisi.*Kalimat pengisi.*kawasan/);
+  assert.equal(prompts.filter((p) => /DITOLAK/.test(p)).length, 1); assert.match(prompts[1], /DITOLAK: .*Hook masih berupa definisi.*Kalimat pengisi.*kawasan/);
   assert.equal(sc.hook, "Tahu nggak, Indofood dulu bernama lain?"); assert.deepEqual(sc.issues, []);
   // artikel < 250 kata → diminta sekali lagi, versi lebih panjang dipakai
   const asks = [];
@@ -2794,4 +2794,40 @@ test("Target FYP: penonton dicatat per umur video, mentok dikenali, Bagong belaj
   await e2.MEDIA.put("_system/video-settings.json", JSON.stringify({ auto_video: true }));
   await e2.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "lemah", ...base, words: 60, unverified: [], audio: au }, { id: "kuat", ...s, id2: 1, words: 60, audio: au }].map((x, i) => ({ ...x, id: ["lemah", "kuat"][i] }))));
   assert.equal((await nextJob(e2, { now, peek: true })).job.id, "kuat");
+});
+
+test("Naskah FYP: Pragos menyalin momen menegangkan, Tedy membaca seluruh naskah, jenis pembuka dibandingkan", async () => {
+  const { tenseMoments } = await import("../src/mutu.js");
+  const { openings, fypTarget, recordViews } = await import("../src/target.js");
+  const wiki = "PT Contoh Jaya Tbk adalah perusahaan kopi di Indonesia. Perusahaan ini berkantor pusat di Jakarta dan punya banyak gerai. Pada 1998, Contoh Jaya hampir bangkrut karena krisis moneter melanda negara. Direkturnya menjadi tersangka korupsi setelah perusahaan bangkrut pada tahun itu juga. Perusahaan ini semula bernama Warung Kopi Bu Sri di Bandung.";
+  assert.deepEqual(tenseMoments(wiki), ["Pada 1998, Contoh Jaya hampir bangkrut karena krisis moneter melanda negara.", "Perusahaan ini semula bernama Warung Kopi Bu Sri di Bandung."], "paling dramatis dulu; perkara hukum tidak dipakai");
+  const real = globalThis.fetch; let title = "Contoh Jaya";
+  globalThis.fetch = async (u) => String(u).includes("action=raw") ? new Response("") : Response.json({ query: { pages: [{ title, extract: (title === "Contoh Jaya" ? wiki : wiki.replaceAll("Contoh Jaya", "Usaha Lain")) }] } });
+  try {
+    const mk = (extra) => ({ title: "Contoh Jaya: Ternyata Pernah Hampir Bangkrut", teaser: "Hampir Bangkrut?", hook: "Kedai kopi ini ternyata pernah hampir bangkrut tahun 1998?", points: ["Awalnya usaha ini cuma warung kecil bernama Warung Kopi Bu Sri di Bandung.", extra, "Sekarang kantor pusatnya ada di Jakarta dan gerainya sudah banyak di mana-mana."], closing: "Ternyata kedai kopi yang hampir bangkrut itu selamat. Kamu tim kopi susu atau kopi hitam?", onscreen: [], caption: "Kamu tim kopi susu atau kopi hitam?" });
+    const asks = [];
+    const AI = { run: async (m, input) => { const sys = input.messages[0].content, u = input.messages[1].content; asks.push(u);
+      if (sys.includes("penyunting pembuka")) return { response: { options: [] } };
+      if (sys.includes("pemeriksa fakta")) return { response: { issues: /diselamatkan Jepang/.test(u.split("BUKTI")[0]) ? [{ claim: "diselamatkan Jepang", reason: "tidak ada di bukti" }] : [] } };
+      return { response: mk(u.startsWith("PERBAIKI") ? "Lalu krisis moneter datang dan usahanya nyaris habis dalam waktu singkat sekali." : "Lalu krisis moneter datang dan usahanya diselamatkan Jepang dalam waktu singkat sekali.") }; } };
+    const env = createEnv({ AI });
+    await post(env, "/api/admin/companies", { id: "contoh", name: "PT Contoh Jaya Tbk", category: "Kopi", description: "Perusahaan kopi.", sources: [{ title: "W", url: "https://id.wikipedia.org/wiki/Contoh_Jaya" }], status: "published" });
+    const s = (await j(await post(env, "/api/admin/kantor/script", { company: "contoh" }))).data;
+    assert.match(asks[0], /Momen menegangkan[\s\S]*hampir bangkrut/); assert.equal(s.moments.length, 2);
+    assert.doesNotMatch(s.points.join(" "), /Jepang/, "klaim karangan tanpa angka pun dibetulkan"); assert.deepEqual(s.issues, []);
+    assert.deepEqual(s.unverified, [], "1998 ada di momen sumber");
+    const ed = (await j(await call(env, "/api/admin/kantor/script", { method: "POST", headers: { ...bearer, "content-type": "application/json" }, body: JSON.stringify({ id: s.id, teaser: "Nyaris Tutup?" }) }))).data;
+    assert.deepEqual(ed.unverified, [], "disunting: angka dari momen tetap dikenal");
+    title = "Usaha Lain"; asks.length = 0;
+    const s2 = (await j(await post(env, "/api/admin/kantor/script", { company: "contoh" }))).data;
+    assert.equal(s2.moments, undefined, "sumber perusahaan lain tidak dipakai");
+    // jenis pembuka: baru disebut terbaik bila buktinya cukup
+    const now = Date.now(), old = new Date(now - 100 * 3600e3).toISOString();
+    const sc = (n) => Array.from({ length: n * 2 }, (_, i) => ({ id: "s" + i, title: "x", hook: "h", points: [], opening: i % 2 ? "hampir gagal" : "angka mengejutkan", video: { state: "terunggah", youtube_id: "Y" + i } }));
+    const e2 = createEnv(); await recordViews(e2, Array.from({ length: 6 }, (_, i) => ({ id: "Y" + i, title: "x", publishedAt: old, views: i % 2 ? 3000 : 1200 })), now);
+    await e2.MEDIA.put("_system/kantor-scripts.json", JSON.stringify(sc(2)));
+    assert.ok(!(await openings(e2, now)).some((o) => o.best), "2 video per jenis belum cukup");
+    await e2.MEDIA.put("_system/kantor-scripts.json", JSON.stringify(sc(3)));
+    const t = await fypTarget(e2, now); assert.deepEqual([t.openings[0].name, t.openings[0].best], ["hampir gagal", true]); assert.match(t.tips[0], /hampir gagal/); assert.equal(t.next, null);
+  } finally { globalThis.fetch = real; }
 });

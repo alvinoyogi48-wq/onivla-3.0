@@ -9,7 +9,7 @@ import { askJson, unverifiedNumbers } from "./article.js";
 import { logActivity } from "./kantor.js";
 import { factCheck } from "./factcheck.js";
 import { readSource, htmlToText, wikiTicker, tickerLine } from "./sources.js";
-import { sourceFit, rankTitles, tidyCategory } from "./mutu.js";
+import { sourceFit, rankTitles, tidyCategory, wikiSources, profileFit, tenseMoments } from "./mutu.js";
 export { htmlToText };
 
 const MAX_URLS = 3;
@@ -288,6 +288,17 @@ export async function findSources(name) {
     } catch (e) { notes.push(`Wikidata tidak terbaca (${String(e && e.message || e).slice(0, 80)})`); }
   }
   return { preread: pre, urls, notes, title: best.title };
+}
+
+/** Pragos membuka lagi sumber Wikipedia profil dan menyalin kalimat paling menegangkan untuk bahan naskah Bagong. [] bila sumber tidak terbaca atau salah perusahaan. */
+export async function scriptMoments(row, max = 6) {
+  const out = [];
+  for (const s of wikiSources(row).slice(0, 2)) {
+    try { const r = await readSource(s.url, 14000); if (!profileFit(row, r.title, r.text).ok) continue;
+      for (const m of tenseMoments(r.text, max)) if (!out.includes(m)) out.push(m); } catch { /* sumber sibuk: naskah tetap ditulis dari profil */ }
+    if (out.length >= max) break;
+  }
+  return out.slice(0, max);
 }
 
 /** Jalankan antrean: maks. `max` nama per putaran. Hasil selalu draft; gagal dicatat dan tidak diulang otomatis. */

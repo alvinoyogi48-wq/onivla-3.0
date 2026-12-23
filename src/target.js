@@ -1,7 +1,7 @@
 // Target FYP: karyawan belajar dari penonton video yang SUDAH tayang, bukan dari tebakan.
 // Petrok mencatat penonton tiap jam → Giman menilai target → Bagong menghindari pola yang mentok.
 // "Tembus" = video diteruskan YouTube melewati penonton percobaan. FYP sendiri ditentukan algoritma; ini alat ukur, bukan jaminan.
-import { readJson, writeJson, logActivity } from "./kantor.js";
+import { readJson, writeJson, logActivity, SCRIPTS_KEY } from "./kantor.js";
 
 export const TARGET_KEY = "_system/fyp-target.json";
 export const TARGET_VIEWS = 5000;      // ±3× penonton percobaan kanal saat ini (1.100–1.700)
@@ -38,11 +38,12 @@ export function targetReport(st, now = Date.now()) {
   const since = lastHit ? ms(lastHit) : all.length ? ms(all[all.length - 1]) : now;
   const median = s.length ? s[Math.floor(s.length / 2)] : 0, max = s.length ? s[s.length - 1] : 0;
   const close = all.slice(0, 10).some((v, i, a) => a[i + 1] && ms(v) - ms(a[i + 1]) < SPACING && now - ms(v) < 72 * H && String(v.at).length > 10 && String(a[i + 1].at).length > 10);
+  const newest = all.find((v) => String(v.at).length > 10), next = newest && now - ms(newest) < SPACING ? new Date(ms(newest) + SPACING).toISOString() : null;
   const row = (v) => ({ title: v.title, views: v.views, likes: v.likes ?? null });
   const by = old.slice().sort((a, b) => b.views - a.views);
   // Semua berhenti di angka mirip = berhenti di penonton percobaan; perbedaan kecil antar video tidak berarti apa-apa.
   const flat = old.length >= 5 && !hits.length && max < Math.max(1, median) * 2;
-  return { target: TARGET_VIEWS, judged: old.length, hits: hits.length, days: Math.max(0, Math.floor((now - since) / 86400e3)), median, max, flat, close,
+  return { target: TARGET_VIEWS, judged: old.length, hits: hits.length, days: Math.max(0, Math.floor((now - since) / 86400e3)), median, max, flat, close, next,
     top: by.slice(0, 3).map(row), low: by.slice(-3).reverse().map(row), winners: hits.slice(0, 3).map(row) };
 }
 
@@ -64,4 +65,24 @@ export async function lessons(env, now = Date.now()) {
   return r.hits ? `JUDUL YANG TEMBUS DI KANAL INI (tiru jenis ketegangannya, jangan disalin):\n${list(r.winners)}`
     : `JUDUL YANG SUDAH DICOBA DAN MENTOK (jangan pakai pola seperti ini lagi; cari ketegangan yang lebih kuat):\n${list([...r.top, ...r.low])}`;
 }
-export const fypTarget = async (env, now = Date.now()) => { const r = targetReport(await readJson(env, TARGET_KEY, {}), now); return { ...r, tips: targetTips(r) }; };
+
+/** Jenis pembuka yang dicoba Bagong (nomor = nomor di perintahnya). */
+export const OPENINGS = { 1: "hampir gagal", 2: "keputusan aneh", 3: "asal-usul terbalik", 4: "dekat keseharian", 5: "angka mengejutkan" };
+/** Hasil tiap jenis pembuka dari video yang sudah berumur 48 jam. `best` hanya bila bukti cukup: ≥3 video per jenis, ada pembanding, dan unggul ≥25%. */
+export async function openings(env, now = Date.now()) {
+  const [st, scripts] = await Promise.all([readJson(env, TARGET_KEY, {}), readJson(env, SCRIPTS_KEY, [])]);
+  let changed = false;
+  for (const s of scripts) { const v = s.opening && s.video && st.videos && st.videos[s.video.youtube_id]; if (v && v.opening !== s.opening) { v.opening = s.opening; changed = true; } } // naskah lama dipangkas, catatan video tidak
+  if (changed) await writeJson(env, TARGET_KEY, st);
+  const g = new Map();
+  for (const v of Object.values(st.videos || {})) if (v.opening && ms(v) && now - ms(v) >= 48 * H && Number.isFinite(v.views)) g.set(v.opening, [...(g.get(v.opening) || []), v.views]);
+  const out = [...g].map(([name, a]) => { a.sort((x, y) => x - y); return { name, n: a.length, median: a[Math.floor(a.length / 2)] }; }).sort((a, b) => b.median - a.median);
+  const solid = out.filter((o) => o.n >= 3);
+  if (solid.length >= 2 && solid[0].median >= solid[1].median * 1.25) solid[0].best = true;
+  return out;
+}
+export const fypTarget = async (env, now = Date.now()) => {
+  const r = targetReport(await readJson(env, TARGET_KEY, {}), now), op = await openings(env, now).catch(() => []), tips = targetTips(r), best = op.find((o) => o.best);
+  if (best) tips.unshift(`Pembuka "${best.name}" paling banyak ditonton (nilai tengah ${num(best.median)} dari ${best.n} video); Bagong memakainya lebih sering.`);
+  return { ...r, openings: op, tips };
+};

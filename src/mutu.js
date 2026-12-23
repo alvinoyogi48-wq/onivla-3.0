@@ -110,6 +110,22 @@ export function repeatedSentences(text) {
   return out;
 }
 
+// ---------- Momen menegangkan ----------
+const TENSE = [[/\b(hampir|nyaris) (bangkrut|tutup|runtuh|gagal)|bangkrut|pailit|kolaps|runtuh|likuidasi/i, 5], [/krisis|diselamatkan|gulung tikar|terpuruk|kebakaran|dinasionalisasi/i, 4],
+  [/merugi|kerugian|\brugi\b|gagal|ditolak|berhenti (memproduksi|beroperasi)|menutup|ditutup|terlilit|utang/i, 3], [/diambil alih|mengambil alih|diakuisisi|mengakuisisi|dijual (kepada|ke)|menjual (saham|seluruh)|berpisah|batal/i, 2],
+  [/(berganti|mengganti|mengubah|berubah) nama|sebelumnya bernama|semula|awalnya|berawal dari|bermula dari|pertama di (indonesia|asia)/i, 1]];
+// Perkara hukum dan tuduhan tidak dijadikan bahan sensasi.
+const SENSITIVE = /korupsi|tersangka|terdakwa|suap|pidana|pencucian uang|dugaan|diduga|penipuan|penggelapan|kpk\b|pembunuhan|pelecehan|tewas/i;
+/** Kalimat sumber yang berisi masalah atau titik balik, disalin apa adanya (paling dramatis dulu). */
+export function tenseMoments(text, max = 6) {
+  const list = String(text || "").replace(/^=+.*=+$/gm, "").replace(/\b(PT|Tbk|Rp|No|Jl|Dr|Ir)\./g, "$1").split(/(?<=[.!?])\s+(?=[A-Z0-9"])|\n+/).map((s) => s.trim()), out = [];
+  for (const [i, s] of list.entries()) {
+    const n = s.split(/\s+/).length; if (n < 7 || n > 45 || SENSITIVE.test(s) || !/[.!?]$/.test(s)) continue;
+    const hit = TENSE.find(([re]) => re.test(s)); if (hit && !out.some((o) => o.s === s)) out.push({ s, i, w: hit[1] });
+  }
+  return out.sort((a, b) => b.w - a.w || a.i - b.i).slice(0, max).map((x) => x.s);
+}
+
 // ---------- Judul ----------
 export const titleKey = (t) => plain(String(t || "").split("|")[0].replace(/#[\p{L}\p{N}_]+/gu, " ")).replace(/[.!?]/g, "").replace(/\s+/g, " ").trim();
 const MONTH = "januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|january|february|march|may|june|july|august|october|december";

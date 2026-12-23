@@ -541,6 +541,8 @@
       inBox.before(h("div", { class: "panel", id: "kantor-fyp" }, h("h3", {}, "Target FYP ", h("span", { class: "badge " + (ft.hits ? "published" : "draft"), text: `${ft.hits} tembus` })),
         h("div", { class: "kpis" }, ...[["Target per video", N(ft.target), "penonton"], ["Biasanya berhenti di", N(ft.median), `${ft.judged} video dinilai`], ["Tertinggi", N(ft.max), ft.hits ? "" : `${ft.days} hari belum tembus`]]
           .map(([k, v, s]) => h("div", { class: "kpi" }, h("span", { class: "muted small", text: k }), h("b", { text: v }), h("span", { class: "muted small", text: s })))),
+        ft.next ? h("p", { class: "small warn-text", text: `Unggah video berikutnya setelah pukul ${new Date(ft.next).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} (jarak 6 jam).` }) : null,
+        ft.openings && ft.openings.length ? h("p", { class: "small", text: "Hasil jenis pembuka: " + ft.openings.map((o) => `${o.name} ${N(o.median)} (${o.n} video)`).join(" · ") }) : null,
         h("ul", {}, ...ft.tips.map((t) => h("li", { class: "small", text: t }))))); }
     growthView(growBox, d);
     ideasView(ideaBox, d);
