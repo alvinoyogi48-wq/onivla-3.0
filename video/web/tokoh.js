@@ -29,9 +29,9 @@ const INDO = {
   // pedagang: kaos oblong + celemek + topi
   pedagang: { tunic: "#f0a040", skin: "#b97f57", cap: "#3c5a8a", apron: "#e8e0cc", pants: "#4a4038", moustache: "#2a1d16" },
   // nenek berkerudung
-  // Alvino (karakter OnivLa): topi hitam dengan tempelan bendera merah-putih, rambut hitam berponi, jaket hitam terbuka
+  // Alvino (karakter OnivLa): rambut hitam acak, ikat kepala merah putih, jaket hitam terbuka, bendera merah-putih di dada, sepatu merah (tanpa topi)
   // dengan garis merah, kaos putih, bendera kecil di dada, celana hitam. Mengikuti lembar karakter resmi.
-  alvino: { tunic: "#1d1d24", sleeve: "#1d1d24", skin: "#f2cfa6", hair: "#141418", cap: "#16161b", pants: "#1a1a20", shoes: "#2a2a30", alv: true },
+  alvino: { tunic: "#1d1d24", sleeve: "#1d1d24", skin: "#f2cfa6", hair: "#141418", cap: "#16161b", pants: "#1a1a20", shoes: "#e5322d", alv: true, gaya: "wolf", ikat: true },
   // pekerja tambang: topi proyek kuning/putih + rompi oranye (tanpa logo)
   penambang: { tunic: "#2c4a6e", skin: "#c4895e", cap: "#f2c13a", apron: "#f2862e", pants: "#2c3446", shoes: "#3a2a22" },
   penambang2: { tunic: "#f2862e", skin: "#e2b08a", cap: "#f6f6f2", pants: "#3a3f4a", shoes: "#3a2a22", moustache: "#2a1d16" },
@@ -54,7 +54,7 @@ export const OUTFITS = {
   workB: { tunic: "#3f6a6f", skin: "#ecd0b6", cap: "#5b4a8a", moustache: "#4a3020" },
   ...INDO,
 };
-// Baju Alvino (alvino:kantor, alvino:pabrik, ...): wajah, rambut, topi, dan bendera di dada tetap; yang berganti hanya baju, celana, sepatu.
+// Baju Alvino (alvino:kantor, alvino:pabrik, ...): wajah, rambut, ikat kepala, dan bendera di dada tetap; yang berganti hanya baju, celana, sepatu.
 // Dipilih otomatis per klip oleh tools/baju.mjs.
 const BAJU = {
   kantor: { tunic: "#2b3a5c", sleeve: "#2b3a5c", pants: "#222d48", shoes: "#1c1c22", sabuk: "#222d48" },
@@ -71,6 +71,8 @@ const BAJU = {
 };
 for (const [k, b] of Object.entries(BAJU)) OUTFITS[`alvino:${k}`] = { ...INDO.alvino, ...b, baju: k };
 OUTFITS["alvino:jaket"] = INDO.alvino;
+// Alvino lama (topi hitam) tetap disimpan.
+OUTFITS.alvinoLama = { ...INDO.alvino, gaya: undefined, ikat: undefined, shoes: "#2a2a30" };
 
 /** galea: iron bowl, brass brow band, cheek guards, transverse red crest */
 const galea = (p, H, cx, hc, light, thick, ow, old, u) => {
@@ -114,10 +116,46 @@ const cobweb = (p, cx, cy, r, u) => {
   g.restore();
 };
 
+/** Rambut Alvino (acak berlapis) dan ikat kepala merah putih: ciri khasnya sejak Desember 2026. */
+const rambutBaru = (p, O, H, cx, hc, light, ow, u, facing) => {
+  const a = H.a, b = H.b, P = (l) => l.map(([x, y]) => [cx + x * a, hc + y * b]);
+  if (O.gaya === "wolf") { // rambut acak berlapis: siluet disederhanakan dari desain pemilik OnivLa
+    const lem = (v, k, n = 9) => { const o = []; for (let i = 1; i < v.length; i++) { const [x0, y0] = v[i - 1], [x1, y1] = v[i], dx = x1 - x0, dy = y1 - y0, s = (i % 2 ? k : -k) , cx0 = (x0 + x1) / 2 + dy * s, cy0 = (y0 + y1) / 2 - dx * s; for (let j = 0; j < n; j++) { const q = j / n; o.push([(1 - q) ** 2 * x0 + 2 * q * (1 - q) * cx0 + q * q * x1, (1 - q) ** 2 * y0 + 2 * q * (1 - q) * cy0 + q * q * y1]); } } o.push(v[v.length - 1]); return o; };
+    // lembah, ujung, lembah, ujung ... dari kiri bawah memutar ke kanan bawah
+    const luar = lem([[-0.96, 0.02], [-1.1, 0.3], [-1.08, -0.06], [-1.32, 0.02], [-1.12, -0.32], [-1.42, -0.42], [-1.1, -0.7], [-1.3, -0.98], [-0.88, -1.06], [-0.86, -1.4], [-0.42, -1.3], [-0.12, -1.5], [0.12, -1.38], [0.48, -1.68], [0.5, -1.32], [0.98, -1.32], [0.96, -0.98], [1.34, -0.92], [1.12, -0.64], [1.44, -0.4], [1.12, -0.28], [1.32, 0.04], [1.06, -0.04], [1.1, 0.3], [0.96, 0.02]], 0.2);
+    const poni = lem([[0.96, 0.02], [0.85, -0.06], [0.8, -0.58], [0.56, -0.44], [0.44, -0.78], [0.08, -0.4], [-0.06, -0.78], [-0.34, -0.46], [-0.5, -0.74], [-0.74, -0.3], [-0.82, -0.56], [-0.87, -0.04], [-0.96, 0.02]], -0.1);
+    const h = P([...luar, ...poni]); p.shadedFill(h, "#1b1a20", "#08080b", light, a, 0.35); p.poly(h, null, ow * 0.8);
+    for (const l of [[[-0.1, -1.36], [-0.5, -1.16], [-0.72, -0.78]], [[0.1, -1.3], [-0.14, -1.0], [-0.2, -0.7]], [[0.3, -1.34], [0.6, -1.08], [0.7, -0.74]], [[-0.95, -0.72], [-1.0, -0.5], [-0.98, -0.3]], [[1.0, -0.66], [1.02, -0.46], [0.98, -0.28]]]) { const q = P(l); p.stroke(curve(q[0], q[1], q[2]), 3.2 * u, "#44424e"); }
+  }
+};
+const ikatKepala = (p, O, H, cx, hc, u) => {
+  const a = H.a, b = H.b, P = (l) => l.map(([x, y]) => [cx + x * a, hc + (y - 0.05) * b]);
+  if (O.ikat) { // ikat kepala merah putih melingkar mengikuti dahi, simpul dan dua ujung kain di samping
+    const M = "#e02a2a", K = "#ffffff", L = (dy) => Array.from({ length: 25 }, (_, i) => { const x = -1.12 + 2.24 * i / 24; return [x, dy - 0.24 * (1 - (x / 1.12) ** 2)]; });
+    p.poly(P([[1.04, -0.5], [1.5, -0.34], [1.62, 0.02], [1.34, -0.1], [1.08, -0.36]]), K, 2.6 * u); p.poly(P([[1.04, -0.62], [1.5, -0.86], [1.78, -0.62], [1.5, -0.5], [1.08, -0.44]]), M, 2.6 * u);
+    p.poly(P([...L(-0.78), ...L(-0.38).reverse()]), K, 3 * u); p.poly(P([...L(-0.78), ...L(-0.58).reverse()]), M, 0); p.poly(P([...L(-0.78), ...L(-0.38).reverse()]), null, 3 * u);
+    p.ell(cx + 1.12 * a, hc - 0.55 * b, 0.13 * a, 0.17 * b, M, 2.8 * u);
+  }
+};
+/** Garis tepi terang tipis di sekeliling Alvino supaya tetap menonjol di latar gelap dan layar kecil. */
+let kanvasTepi = null;
+const denganTepi = (p, gambar) => {
+  const g = p.g, c = g.canvas, m = g.getTransform(), w = 6 * Math.hypot(m.a, m.b);
+  kanvasTepi ??= [document.createElement("canvas"), document.createElement("canvas")];
+  for (const k of kanvasTepi) { k.width = c.width; k.height = c.height; }
+  const [A, B] = kanvasTepi, ga = A.getContext("2d"), gb = B.getContext("2d");
+  ga.setTransform(m); gambar(new p.constructor(ga));
+  gb.drawImage(A, 0, 0); gb.globalCompositeOperation = "source-in"; gb.fillStyle = "#fff6df"; gb.fillRect(0, 0, B.width, B.height);
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+  for (let i = 0; i < 20; i++) g.drawImage(B, Math.cos(i * Math.PI / 10) * w, Math.sin(i * Math.PI / 10) * w);
+  g.drawImage(A, 0, 0); g.restore();
+};
 /** front-facing Roman-era character. opts: expr, blink, look, facing, seed, L/R arm poses, tilt, headTilt, bob, nohelmet, light */
 export const tokoh = (p, key, opts = {}) => romanFront(p, key, opts);
 export const romanFront = (p, key, opts = {}) => {
   const O = typeof key === "string" ? OUTFITS[key] : key;
+  if (O.gaya && !opts.tepi) return denganTepi(p, (q) => romanFront(q, O, { ...opts, tepi: true }));
+  const lapang = !!O.gaya; // rambut mengembang: tangan di dekat kepala digeser keluar
   const { expr = "neutral", blink = 0, look = 0, facing = 0, seed = 3, L = "hang", R = O.spear ? "spear" : "hang", tilt = 0, headTilt = 0,
     bob = 0, nohelmet = false, light = rad(-120), web = false, step = 0 } = opts;
   const lid = lidOf(blink), skin = O.skin ?? SKIN;
@@ -154,20 +192,20 @@ export const romanFront = (p, key, opts = {}) => {
     switch (pose) {
       case "spear": return { pts: [s, [X(6), s[1] + 0.42 * HH], [X(10), s[1] + 0.2 * HH]], front: false };
       case "point": return { pts: [s, [X(28), s[1] - 0.02 * HH], [X(62), s[1] - 0.1 * HH]], front: false, finger: true };
-      case "up": return { pts: [s, [X(14), s[1] - 0.3 * HH], [X(22), s[1] - 0.75 * HH]], front: false };
-      case "wave": return { pts: [s, [X(16), s[1] - 0.2 * HH], [X(30 + 10 * Math.sin(opts.wv || 0)), s[1] - 0.62 * HH]], front: false };
+      case "up": if (lapang) return { pts: [s, [X(38), s[1] - 0.16 * HH], [X(44), s[1] - 0.78 * HH]], front: false }; return { pts: [s, [X(14), s[1] - 0.3 * HH], [X(22), s[1] - 0.75 * HH]], front: false };
+      case "wave": if (lapang) return { pts: [s, [X(36), s[1] - 0.06 * HH], [X(50 + 10 * Math.sin(opts.wv || 0)), s[1] - 0.6 * HH]], front: false }; return { pts: [s, [X(16), s[1] - 0.2 * HH], [X(30 + 10 * Math.sin(opts.wv || 0)), s[1] - 0.62 * HH]], front: false };
       case "hip": return { pts: [s, [X(22), s[1] + 0.3 * HH], [tcx + side * T.a * 0.95, torsoBot - 0.3 * HH]], front: false };
       case "belly": return { pts: [s, [X(8), s[1] + 0.45 * HH], [tcx + side * 0.25 * T.a, torsoBot - 0.35 * HH]], front: true };
       case "temple": return { pts: [s, [X(26), s[1] + 0.05 * HH], [cx + side * (H.a + 16 * u), hc - 0.1 * HH]], front: false, swirl: true };
-      case "lift": return { pts: [s, [X(20), s[1] - 0.25 * HH], [X(4), s[1] - 0.82 * HH]], front: false };
+      case "lift": if (lapang) return { pts: [s, [X(38), s[1] - 0.14 * HH], [X(38), s[1] - 0.8 * HH]], front: false }; return { pts: [s, [X(20), s[1] - 0.25 * HH], [X(4), s[1] - 0.82 * HH]], front: false };
       case "shield": return { pts: [s, [X(4), s[1] + 0.4 * HH], [tcx + side * 0.6 * T.a, torsoBot - 0.1 * HH]], front: true };
       case "cross": return { pts: [s, [X(2), s[1] + 0.38 * HH], [tcx - side * 0.45 * T.a, s[1] + 0.32 * HH]], front: true };
       case "reach": { const lf = (opts.lift || 0) * 0.62 * HH; return { pts: [s, [X(42), s[1] - 0.12 * HH - lf * 0.6], [X(82), s[1] - 0.5 * HH - lf]], front: false }; }
-      case "cheek": return { pts: [s, [X(16), s[1] + 0.05 * HH], [cx + side * (H.a + 2 * u), hc + 0.25 * H.b]], front: false };
+      case "cheek": if (lapang) return { pts: [s, [X(22), s[1] + 0.14 * HH], [cx + side * H.a * 0.74, hc + 0.66 * H.b]], front: false, atas: true }; return { pts: [s, [X(16), s[1] + 0.05 * HH], [cx + side * (H.a + 2 * u), hc + 0.25 * H.b]], front: false };
       case "phone": return { pts: [s, [X(10), s[1] + 0.3 * HH], [tcx + side * 0.25 * T.a, chin + 0.42 * HH]], front: true, phone: true };
       case "selfie": return { pts: [s, [X(30), s[1] - 0.2 * HH], [X(46), s[1] - 0.62 * HH]], front: false, phone: true };
-      case "finger": { const wg = opts.wag || 0; return { pts: [s, [X(14), s[1] + 0.1 * HH], [cx + side * (H.a + 12 * u) + wg * 10 * u, hc + 0.1 * HH]], front: false, fingerUp: true }; }
-      case "head": return { pts: [s, [X(26), s[1] - 0.05 * HH], [cx + side * (H.a * 0.6), hc - 0.7 * H.b]], front: false };
+      case "finger": { const wg = opts.wag || 0; return { pts: [s, [X(14), s[1] + 0.1 * HH], [cx + side * (H.a + (lapang ? 34 : 12) * u) + wg * 10 * u, hc + (lapang ? 0.3 : 0.1) * HH]], front: false, fingerUp: true }; }
+      case "head": if (lapang) return { pts: [s, [X(34), s[1] - 0.12 * HH], [cx + side * H.a * 0.98, hc + 0.36 * H.b]], front: false, atas: true }; return { pts: [s, [X(26), s[1] - 0.05 * HH], [cx + side * (H.a * 0.6), hc - 0.7 * H.b]], front: false };
       case "thumb": return { pts: [s, [X(20), s[1] + 0.12 * HH], [X(44), s[1] - 0.12 * HH]], front: false, thumb: true };
       default: return { pts: [s, [X(4), s[1] + 0.48 * HH], [X(3), chin + 1.04 * HH]], front: false };
     }
@@ -190,7 +228,7 @@ export const romanFront = (p, key, opts = {}) => {
     p.poly(tip, old ? "#8b7c6a" : "#c9cfd6", 2 * u);
     if (web) cobweb(p, s1[0] - 2 * u, s1[1] + 60 * u, 70 * u, u);
   }
-  for (const a of arms) if (!a.front) drawArm(a);
+  for (const a of arms) if (!a.front && !a.atas) drawArm(a);
   // torso
   if (dress) {
     const D = { a: 0.5 * W * 0.98, b: 0.5 * ((sole - 0.35 * HH) - (chin - 0.2 * HH)), nTop: 2.0, nBot: 3.0, egg: 0.35, asym: 0, rot: 0, noise: 0.006, seed: seed + 9 };
@@ -288,7 +326,8 @@ export const romanFront = (p, key, opts = {}) => {
     p.poly(rrect(cx - 4 * u, bandY - 0.55 * H.b, cx + 4 * u, bandY - 3 * u, 2 * u), old ? "#a88a4a" : BRASS, 1.5 * u);
     cheeks(p, H, cx, hc, light, ow, old, u);
   } else if (O.cap && !O.alv) hatOn(p, { hat: "cap", cap: O.cap, jacket: O.tunic }, hp, H, cx, hc, light, seed, facing, false);
-  if (O.alv) { // black cap (dome + short brim) with red/white patch, spiky fringe peeking out to the brows
+  if (O.gaya) rambutBaru(p, O, H, cx, hc, light, ow, u, facing);
+  else if (O.alv) { // black cap (dome + short brim) with red/white patch, spiky fringe peeking out to the brows
     const by = hc - 0.36 * H.b;
     const sp = [[cx - 1.06 * H.a, by + 0.62 * H.b]];
     for (let i = 0; i <= 9; i++) { const x = cx - 1.0 * H.a + i * 0.222 * H.a; sp.push([x, by + 0.05 * H.b], [x + 0.11 * H.a, by + (0.3 + 0.1 * ((i * 5) % 3)) * H.b]); }
@@ -316,12 +355,16 @@ export const romanFront = (p, key, opts = {}) => {
     p.clip(bd, () => { for (let i = -3; i <= 3; i++) p.stroke([[cx + i * 9 * u, hc + 0.45 * H.b], [cx + i * 7 * u, hc + 1.35 * H.b]], 1.2 * u, "#c9c4bb"); });
     p.inkRing(bd, ow * 0.8, thick);
   }
-  faceFront(p, cx, hc, W, expr, facing, look, lid, helmet, skin, O.beard ? O.beard : O.moustache, !!O.stout);
+  if (O.gaya) for (const s of [-1, 1]) p.ell(cx + 7 * u * facing + s * 30 * u, hc + 15 * u, 7.5 * u, 4.2 * u, "#f0837a77", 0); // pipi merona
+  faceFront(p, cx, hc + (O.gaya ? 2 * u : 0), O.gaya ? W * 1.2 : W, expr, facing, look, lid, helmet, skin, O.beard ? O.beard : O.moustache, !!O.stout);
   if (O.brows) for (const s of [-1, 1]) p.ell(cx + 7 * u * facing + s * 14 * u, hc - 20 * u, 11 * u, 5 * u, O.brows, 2 * u);
   if (O.beard) { // re-draw the mouth over the beard for open mouths
     if (expr === "shock" || expr === "snore") p.ell(cx + 8 * u * facing, hc + 22 * u, 6 * u, 7 * u, "#5a1e28", 2 * u);
   }
+  if (O.gaya && !lid) { const F = FACE[expr] || FACE.neutral, v = 1.2 * u; for (const s of [-1, 1]) if (F.eye[(facing ? s === facing : s > 0) ? 1 : 0] === "dot") p.ell(cx + 7 * v * facing + s * 13 * v + look * 3 * v + 1.2 * v, hc + 2 * u - 2 * v, 1.4 * v, 1.9 * v, "#ffffff", 0); } // kilau mata
+  if (O.ikat) ikatKepala(p, O, H, cx, hc, u); // setelah wajah, supaya alis kaget tidak menimpa kain
   p.rot = null;
+  for (const a of arms) if (a.atas) drawArm(a);
   if (arms.some((a) => a.swirl)) { // cuckoo swirl next to the temple
     const a = arms.find((x) => x.swirl), [hx, hy] = a.pts[2], ph = opts.swirl || 0, pts = [];
     for (let i = 0; i < 40; i++) { const t = i / 40 * Math.PI * 4 + ph, r = (4 + i * 0.7) * u; pts.push([hx + Math.cos(t) * r, hy - 40 * u + Math.sin(t) * r]); }

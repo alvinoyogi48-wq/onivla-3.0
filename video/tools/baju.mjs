@@ -1,4 +1,4 @@
-// Baju Alvino per klip, dipilih dari tempat adegan dan isi kalimat. Hanya bajunya yang berganti: wajah, rambut, topi, dan tempelan
+// Baju Alvino per klip, dipilih dari tempat adegan dan isi kalimat. Hanya bajunya yang berganti: wajah, rambut, ikat kepala, dan tempelan
 // merah-putih selalu sama (gambarnya di web/tokoh.js, BAJU). Klip pembuka dan penutup memakai jaket hitam khasnya, supaya Alvino
 // langsung dikenali dan bingkai akhir menyambung ke bingkai awal.
 export const DAFTAR_BAJU = ['jaket', 'kantor', 'pabrik', 'tambang', 'proyek', 'kedai', 'batik', 'jadul', 'hoodie', 'lab', 'tani', 'santai'];
