@@ -37,11 +37,13 @@ import { jadwalPublik } from "./src/jadwal.js";
 import { siteOpsAdmin, backupDatabase, isMonthlySlot, serveGoogleVerification } from "./src/siteops.js";
 import { factCheck, factCheckPending } from "./src/factcheck.js";
 import { queueEdit, runResearchQueue } from "./src/agents.js";
+import { bursaPublik, bursaAdmin, hasBursa, bursaCache } from "./src/bursa.js";
+import { MIGRASI_0007 } from "./src/bursa-tabel.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { kartuAdmin, kartuAuto, autoCards } from "./src/kartu.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.0.53";
+const VERSION = "4.0.54";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -85,6 +87,7 @@ const writableCols = (type, v4, tt = true) => Object.keys(SPECS[type].fields)
 /** POST /api/admin/migrate {name:"0006_video_tiktok.sql"} — migrasi aman (hanya menambah kolom) dari Admin, tanpa D1 Console. */
 const SAFE_MIGRATIONS = {
   "0006_video_tiktok.sql": { done: hasTikTok, sql: "ALTER TABLE videos ADD COLUMN tiktok_url TEXT NOT NULL DEFAULT ''", cache: tiktokCache },
+  "0007_game_bursa.sql": { done: hasBursa, sql: MIGRASI_0007, cache: bursaCache },
 };
 async function runMigration(request, env) {
   const b = await bodyJson(request);
@@ -92,7 +95,7 @@ async function runMigration(request, env) {
   if (!m) return fail("Migrasi tidak dikenal. Yang tersedia: " + Object.keys(SAFE_MIGRATIONS).join(", "), 422);
   m.cache.delete(env.DB);
   if (await m.done(env)) return json({ ok: true, name: b.name, applied: false, note: "sudah dijalankan sebelumnya" });
-  await env.DB.prepare(m.sql).run();
+  for (const q of [].concat(m.sql)) await env.DB.prepare(q).run();
   m.cache.delete(env.DB);
   try { await env.DB.prepare("INSERT INTO d1_migrations (name) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM d1_migrations WHERE name=?)").bind(b.name, b.name).run(); } catch { /* tabel d1_migrations tidak ada: lewati */ }
   return json({ ok: await m.done(env), name: b.name, applied: true });
@@ -314,6 +317,7 @@ async function adminApi(request, env, url, path, method) {
 
   if (path === "/api/admin/stats" && method === "GET") return adminStats(env, url);
   if (path === "/api/admin/kantor" || path === "/api/admin/kantor/report") return kantorAdmin(request, env, path);
+  if (path === "/api/admin/game") return bursaAdmin(request, env, method);
   if (path === "/api/admin/kantor/hold") return holdAdmin(request, env);
   if (path === "/api/admin/kantor/auto-articles" && method === "POST") return json({ ok: true, data: await autoArticles(env, { max: 1 }) });
   if (path === "/api/admin/kantor/whatsapp") return whatsappAdmin(request, env);
@@ -485,9 +489,10 @@ async function route(request, env) {
       let db = false;
       try { await env.DB.prepare("SELECT 1").first(); db = true; } catch (e) { console.error("health: db", e); }
       const schema = db ? ((await hasV4(env)) ? 4 : 3) : 0;
-      return json({ ok: true, service: "onivla-api", version: VERSION, db, schema, stats: db ? await hasStats(env) : false, tiktok: db ? await hasTikTok(env) : false, admin_configured: secretConfigured(env) });
+      return json({ ok: true, service: "onivla-api", version: VERSION, db, schema, stats: db ? await hasStats(env) : false, tiktok: db ? await hasTikTok(env) : false, game: db ? await hasBursa(env) : false, admin_configured: secretConfigured(env) });
     }
     if (path === "/api/hit") return method === "POST" ? recordHit(request, env, url) : fail("Method not allowed", 405);
+    if (path.startsWith("/api/game/")) return bursaPublik(request, env, url, path, method);
     if (path.startsWith("/api/admin/") || path === "/api/admin") return adminApi(request, env, url, path, method);
     if (method === "GET" || method === "HEAD") {
       const r = await publicApi(env, url, path);

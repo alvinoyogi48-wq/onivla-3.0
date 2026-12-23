@@ -10,7 +10,7 @@ export const PUBLIC = join(ROOT, "public");
 export const TOKEN = "t".repeat(8) + "-test-admin-token-0123456789";
 
 class Stmt {
-  constructor(db, sql) { this.s = db.prepare(sql); this.args = []; }
+  constructor(db, sql) { this.sql = sql; this.s = db.prepare(sql); this.args = []; }
   bind(...a) { this.args = a.map((v) => (v === undefined ? null : v)); return this; }
   async all() { return { results: this.s.all(...this.args).map((r) => ({ ...r })), success: true, meta: {} }; }
   async first() { const r = this.s.get(...this.args); return r ? { ...r } : null; }
@@ -22,7 +22,9 @@ export function migrate(db, files) { for (const f of files) db.exec(readFileSync
 export function createDB(upTo = "") {
   const db = new DatabaseSync(":memory:");
   migrate(db, MIGRATIONS.filter((f) => !upTo || f.slice(0, 4) <= upTo));
-  return { prepare: (sql) => new Stmt(db, sql), raw: db };
+  // batch D1 = satu transaksi: gagal satu, batal semua.
+  const batch = async (L) => { db.exec("BEGIN"); try { const out = []; for (const s of L) out.push(/^\s*SELECT/i.test(s.sql) ? await s.all() : await s.run()); db.exec("COMMIT"); return out; } catch (e) { db.exec("ROLLBACK"); throw e; } };
+  return { prepare: (sql) => new Stmt(db, sql), batch, raw: db };
 }
 
 export function createR2() {

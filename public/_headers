@@ -5,6 +5,14 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   X-Frame-Options: DENY
 
+# Game Juragan Saham: skrip tetap hanya dari situs ini; gaya sebaris diizinkan untuk grafik dan animasinya.
+/juragan
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+/juragan-aset/*
+  Cache-Control: public, max-age=86400
+
 /assets/*
   Cache-Control: public, max-age=86400
 

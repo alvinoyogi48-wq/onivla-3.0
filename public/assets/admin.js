@@ -116,6 +116,7 @@
     const statsBox = h("div", { class: "panel stats-panel" }, h("h3", { text: "Statistik pengunjung" }), h("p", { class: "muted small", text: "Memuat…" }));
     const ytBox = h("div", { class: "panel yt-panel" }, h("h3", { text: "YouTube otomatis" }), h("p", { class: "muted small", text: "Memuat…" }));
     const bakBox = h("div", { class: "panel" }, h("h3", { text: "Cadangan database" }), h("p", { class: "muted small", text: "Memuat…" }));
+    const gameBox = h("div", { class: "panel" }, h("h3", { text: "Game Juragan Saham" }), h("p", { class: "muted small", text: "Memuat…" }));
     const gscBox = h("div", { class: "panel" }, h("h3", { text: "Google Search Console" }), h("p", { class: "muted small", text: "Memuat…" }));
     const todoBox = h("div", { class: "panel todo-panel" }, h("h3", { text: "Perlu tindakan" }), h("p", { class: "muted small", text: "Memuat…" }));
     view().replaceChildren(
@@ -129,7 +130,7 @@
           h("button", { class: "btn ghost sm", type: "button", text: "Buka pustaka", onclick: openMedia })),
         h("div", { class: "panel vid-note" }, h("div", {}, h("h3", { text: "Kategori" }), h("p", { class: "muted small", text: "Kategori artikel, video, dan industri perusahaan: perbaiki ejaan atau gabungkan kategori yang dobel." })),
           h("button", { class: "btn ghost sm", type: "button", text: "Kelola kategori", onclick: openCategories })),
-        bakBox, gscBox,
+        bakBox, gscBox, gameBox,
         ...(state.schema >= 4 ? [companyGaps()] : []),
       h("div", { class: "panel" }, h("h3", { text: "Alur kerja konten" }),
         h("ul", {}, h("li", { text: "Simpan sebagai Draft → periksa fakta dan sumber → ubah ke Published." }),
@@ -143,6 +144,7 @@
     renderYouTube(ytBox);
     renderBackup(bakBox);
     renderSearchConsole(gscBox);
+    renderGame(gameBox);
   }
 
   // ---------- Perlu tindakan (ringkas, dari Kantor AI) ----------
@@ -188,6 +190,26 @@
     box.replaceChildren(title,
       h("p", { class: "muted small", text: `${d.schedule}. Disimpan pribadi di R2 (_system/backups/), tidak bisa dibuka publik. Ketuk tanggal untuk mengunduh. Data tidak pernah dihapus atau diubah oleh cadangan.` }),
       rows, h("div", { class: "toolbar" }, btn));
+  }
+
+  // ---------- game Juragan Saham: Bursa Pemain ----------
+  async function renderGame(box) {
+    const title = h("h3", { text: "Game Juragan Saham" });
+    let d;
+    try { d = (await api("/api/admin/game")).data; } catch (e) { box.replaceChildren(title, h("p", { class: "err", text: e.message })); return; }
+    if (!d.siap) {
+      const buka = h("button", { class: "btn sm", type: "button", text: "Buka Bursa Pemain" });
+      buka.onclick = async () => { buka.disabled = true; try { await api("/api/admin/migrate", "POST", { name: "0007_game_bursa.sql" }); toast("Bursa Pemain dibuka."); renderGame(box); } catch (e) { toast(e.message); buka.disabled = false; } };
+      box.replaceChildren(title, h("p", { class: "small", text: "Gamenya sudah bisa dimainkan. Bursa antar pemain dan papan skor belum dibuka. Tombol ini hanya menambah tabel baru, data lama tidak berubah." }), h("div", { class: "toolbar" }, buka));
+      return;
+    }
+    const baris = (jenis, x, ket) => { const b = h("button", { class: "btn sm", type: "button", text: x.sembunyi ? "Tampilkan" : "Sembunyikan" });
+      b.onclick = async () => { b.disabled = true; try { await api("/api/admin/game", "POST", { jenis, id: x.id, sembunyi: !x.sembunyi }); renderGame(box); } catch (e) { toast(e.message); b.disabled = false; } };
+      return h("li", {}, `${x.nama}${ket ? ` (${ket})` : ""} `, b); };
+    box.replaceChildren(title, h("p", { class: "small", text: `${d.jumlah} pemain terdaftar. Sembunyikan nama yang tidak pantas; pemainnya langsung hilang dari papan skor.` }),
+      h("h4", { text: "Papan skor minggu ini" }), d.papan.length ? h("ol", { class: "small" }, ...d.papan.map((x) => h("li", { text: `${x.nama}, Rp${x.nilai.toLocaleString("id-ID")}` }))) : h("p", { class: "small", text: "Belum ada pemain yang masuk papan skor." }),
+      h("h4", { text: "Pemain terbaru" }), d.pemain.length ? h("ul", { class: "small" }, ...d.pemain.slice(0, 12).map((x) => baris("pemain", x))) : h("p", { class: "small", text: "Belum ada pemain." }),
+      h("h4", { text: "Perusahaan pemain" }), d.usaha.length ? h("ul", { class: "small" }, ...d.usaha.slice(0, 12).map((x) => baris("usaha", x, `${x.kode}, milik ${x.pemilik}`))) : h("p", { class: "small", text: "Belum ada perusahaan pemain." }));
   }
 
   // ---------- Google Search Console (verifikasi file HTML) ----------

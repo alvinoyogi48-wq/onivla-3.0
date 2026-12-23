@@ -21,7 +21,7 @@ export async function backupDatabase(env, { trigger = "admin", now = Date.now() 
   const out = { app: "OnivLa", kind: "d1-backup", created_at: new Date(now).toISOString(), trigger, tables: {} };
   const counts = {};
   for (const t of tables || []) {
-    if (SKIP.has(t.name) || !/^[A-Za-z0-9_]+$/.test(t.name)) continue;
+    if (SKIP.has(t.name) || t.name.startsWith("game_") || !/^[A-Za-z0-9_]+$/.test(t.name)) continue;
     const rows = [];
     for (let off = 0; ; off += PAGE) {
       const { results } = await env.DB.prepare(`SELECT * FROM "${t.name}" LIMIT ? OFFSET ?`).bind(PAGE, off).all();
