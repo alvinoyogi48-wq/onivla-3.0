@@ -7,6 +7,7 @@
 // Status disimpan di R2 (_system/youtube-sync.json; tidak dapat diakses publik), jadi tidak perlu migrasi D1.
 import { json, fail, cleanText, slug } from "./util.js";
 import { draftArticle } from "./article.js";
+import { recordViews } from "./target.js";
 import { logActivity, readJson, SCRIPTS_KEY } from "./kantor.js";
 import { titleKey, emptyTitle, titleFromText, nameWords, isCommon } from "./mutu.js";
 
@@ -34,8 +35,9 @@ export function parseFeed(xml) {
     const id = tag(e, "yt:videoId");
     if (!VID_RE.test(id)) continue;
     const link = (/<link[^>]*rel="alternate"[^>]*href="([^"]+)"/.exec(e) || [])[1] || "";
+    const at = tag(e, "published"), likes = /<media:starRating[^>]*\bcount="(\d+)"/.exec(e);
     const views = /<media:statistics[^>]*\bviews="(\d+)"/.exec(e);
-    out.push({ id, title: tag(e, "title"), published: tag(e, "published").slice(0, 10), description: tag(e, "media:description"), shortsLink: /\/shorts\//.test(link), ...(views ? { views: Number(views[1]) } : {}) });
+    out.push({ id, title: tag(e, "title"), published: tag(e, "published").slice(0, 10), description: tag(e, "media:description"), shortsLink: /\/shorts\//.test(link), ...(views ? { views: Number(views[1]) } : {}), ...(views && Date.parse(at) ? { publishedAt: at } : {}), ...(likes ? { likes: Number(likes[1]) } : {}) });
   }
   return out;
 }
@@ -162,7 +164,8 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
     const { source, feed } = await fetchVideos(env, result.channelId);
     result.source = source;
     result.checked = feed.length;
-    if (feed.some((v) => Number.isFinite(v.views))) { state.feed = feed.map((v) => ({ yt: v.id, title: v.title, published: v.published, views: v.views })); state.feedAt = result.at; }
+    if (feed.some((v) => Number.isFinite(v.views))) { state.feed = feed.map((v) => ({ yt: v.id, title: v.title, published: v.published, views: v.views })); state.feedAt = result.at;
+      try { await recordViews(env, feed); } catch (e) { console.warn("target FYP", e && e.message); } }
     const seen = new Set(state.seen || []);
     const companies = (await env.DB.prepare("SELECT * FROM companies").all()).results || [];
     // video buatan OnivLa sendiri: perusahaannya sudah pasti dari naskah (judul seperti "Gedung di Cibitung..." tidak menyebut nama perusahaan)

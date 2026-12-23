@@ -128,7 +128,9 @@ export async function nextJob(env, { now = Date.now(), force = "", peek = false,
     // Jadwal cadangan GitHub tidak jalan bila render baru saja dimulai (oleh pemicu Cloudflare).
     if (slot && all.some((s) => s.video && s.video.at && ["render", "terunggah", "gagal"].includes(s.video.state) && now - Date.parse(s.video.at) < SLOT_GAP_MS))
       return { job: null, reason: "Render sudah dimulai pemicu Cloudflare dalam 3 jam terakhir; jadwal cadangan GitHub tidak dipakai." };
-    pick = all.find((s) => videoState(s, now).state === "siap") || null;
+    // Yang siap dan skornya tertinggi dibuat lebih dulu (skor sama → yang lebih lama menunggu).
+    const ready = all.filter((s) => videoState(s, now).state === "siap"), sc = ready.length > 1 ? await fypFor(env, ready) : null;
+    pick = sc ? ready.slice().sort((a, b) => sc.get(b.id).score - sc.get(a.id).score)[0] : ready[0] || null;
     if (!pick) return { job: null, reason: "Tidak ada naskah yang siap (butuh audio, lolos masa tinjau 24 jam, dan tidak ditahan)." };
   }
   const job = await jobFor(env, pick, settings);

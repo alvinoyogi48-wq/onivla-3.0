@@ -114,7 +114,7 @@ export function repeatedSentences(text) {
 export const titleKey = (t) => plain(String(t || "").split("|")[0].replace(/#[\p{L}\p{N}_]+/gu, " ")).replace(/[.!?]/g, "").replace(/\s+/g, " ").trim();
 const MONTH = "januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|january|february|march|may|june|july|august|october|december";
 /** Judul yang hanya berisi tanggal/jam/nama berkas (judul bawaan aplikasi unggah). */
-export const emptyTitle = (t) => { const s = titleKey(t); return !s || new RegExp(`^(\\d{1,2} (${MONTH}) \\d{4}|(${MONTH}) \\d{1,2} \\d{4}|[\\d ]+|(vid|img|video|mov|export|untitled|tanpa judul)[ \\d]*)$`, "i").test(s.replace(/[_-]/g, " ")); };
+export const emptyTitle = (t) => { const s = titleKey(t); return !s || (String(t).match(/,/g) || []).length >= 3 && !/[.!?:]/.test(t) /* deretan kata kunci, bukan judul */ || new RegExp(`^(\\d{1,2} (${MONTH}) \\d{4}|(${MONTH}) \\d{1,2} \\d{4}|[\\d ]+|(vid|img|video|mov|export|untitled|tanpa judul)[ \\d]*)$`, "i").test(s.replace(/[_-]/g, " ")); };
 /** Judul dari kalimat pertama deskripsi (dipotong di batas kata). "" bila deskripsi kosong. */
 export function titleFromText(desc, max = 80) {
   const s = (String(desc || "").replace(/#[\p{L}\p{N}_]+/gu, "").split(/(?<=[.!?])\s|\n/).map((x) => x.trim()).find((x) => x.split(/\s+/).length >= 4) || "").replace(/[.\s]+$/, "");

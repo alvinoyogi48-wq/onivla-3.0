@@ -10,6 +10,8 @@ import { logActivity, readJson, writeJson, suggestions, IDEAS_KEY, SCRIPTS_KEY }
 import { queueEdit, readQueue, tokens } from "./agents.js";
 import { factCheckPending } from "./factcheck.js";
 import { queueable } from "./mutu.js";
+import { fypScore } from "./fyp.js";
+import { lessons } from "./target.js";
 import { elevenNarration } from "./narration.js";
 import { autoAudio } from "./tts.js";
 
@@ -107,7 +109,7 @@ export async function buildIdeas(env, { trigger = "admin", now = Date.now() } = 
       const data = forAi.map(({ c, i }) => `IDE ${i + 1}: ${c.company}\nAlasan: ${c.reason}\nBahan:\n${c.material}`).join("\n\n---\n\n");
       const j = await askJson(env,
         `Kamu Perencana konten OnivLa (edukasi bisnis Indonesia: YouTube Shorts dan TikTok). Untuk tiap IDE, usulkan judul video pendek yang memancing rasa ingin tahu (maks. 70 huruf) dan sudut cerita 1 kalimat.
-ATURAN: hanya pakai fakta di Bahan; jangan mengarang angka, tahun, atau nama; bukan saran investasi; tanpa clickbait palsu.
+ATURAN: judul harus berisi masalah, perubahan, atau pertentangan (apa yang hampir gagal, berubah, atau tidak masuk akal), bukan gelar seperti "terbesar" atau "Kisah X"; hanya pakai fakta di Bahan; jangan mengarang angka, tahun, atau nama; bukan saran investasi; tanpa clickbait palsu.
 Jawab JSON {"ideas":[{"no":1,"title":"","angle":""}]}.`,
         data, { max: 900, temperature: 0.5, schema: { type: "object", properties: { ideas: { type: "array", items: { type: "object", properties: { no: { type: "number" }, title: { type: "string" }, angle: { type: "string" } }, required: ["no", "title", "angle"] } } }, required: ["ideas"] } });
       for (const x of Array.isArray(j.ideas) ? j.ideas : []) {
@@ -245,6 +247,31 @@ export async function shortenScript(env, id, { save = false } = {}) {
 }
 
 /** Penulis: naskah Shorts/TikTok ±30 detik dari profil perusahaan bersumber. */
+/** Bagong menulis 5 pembuka berbeda untuk naskah yang sama, lalu dipilih yang skornya tertinggi. Pembuka baru dibuang bila
+ *  memuat angka di luar bahan atau ditolak pemeriksa fakta; naskah asli selalu jadi cadangan. */
+export async function sharpen(env, s, material, company, past = "") {
+  const score = (x) => fypScore(x, { company }).score, base = score(s);
+  const j = await askJson(env, `Kamu penyunting pembuka video pendek OnivLa. Penonton memutuskan menggeser atau menonton dalam 1-2 detik.
+Buat 5 paket pembuka BERBEDA untuk NASKAH, masing-masing dengan jenis ketegangan lain: (1) hampir gagal atau krisis, (2) keputusan yang terlihat tidak masuk akal, (3) asal-usul yang bertolak belakang dengan keadaan sekarang, (4) hal sehari-hari penonton yang ternyata terkait, (5) angka yang mengejutkan.
+ATURAN: hanya fakta yang tertulis di SUMBER; bila SUMBER tidak mendukung satu jenis, pakai jenis lain. Jangan mengarang krisis, angka, atau tuduhan. Bukan saran investasi. Bahasa Indonesia santai.
+hook: maks. 12 kata, langsung ke kejadiannya, tanpa sapaan kosong. teaser: 2-5 kata. title: maks. 70 huruf, sebut merek yang dikenal, berisi masalah atau perubahan, bukan gelar seperti "terbesar" atau "Kisah X". closing: 1-2 kalimat yang menjawab hook dan mengulang kata kuncinya, diakhiri pertanyaan dua pilihan.
+Jawab HANYA JSON {"options":[{"hook":"","teaser":"","title":"","closing":""}]}.`,
+    `${past ? past + "\n\n" : ""}NASKAH:\n${JSON.stringify({ title: s.title, hook: s.hook, points: s.points, closing: s.closing })}\n\nSUMBER:\n${material}`,
+    { max: 1200, temperature: 0.8, schema: { type: "object", properties: { options: { type: "array", items: { type: "object", properties: { hook: { type: "string" }, teaser: { type: "string" }, title: { type: "string" }, closing: { type: "string" } }, required: ["hook", "teaser", "title", "closing"] } } }, required: ["options"] } });
+  const count = (x) => [x.hook, ...x.points, x.closing].join(" ").split(/\s+/).filter(Boolean).length;
+  const cands = (Array.isArray(j.options) ? j.options : []).slice(0, 5).map((o) => {
+    const x = { ...s, hook: cleanText(String(o?.hook || ""), 200), teaser: teaserOf(o?.teaser) || s.teaser, title: cleanText(String(o?.title || ""), 90) || s.title, closing: cleanText(String(o?.closing || ""), 300) || s.closing };
+    x.words = count(x); return x;
+  }).filter((x) => x.hook && x.hook.split(/\s+/).length <= 14 && x.words >= MIN_SCRIPT_WORDS && x.words <= MAX_SCRIPT_WORDS && !ENGLISH.test(x.title) && scriptIssues(x).length <= scriptIssues(s).length
+    && !unverifiedNumbers(`${x.title}\n${x.hook}\n${x.teaser}\n${x.closing}`, material).length).map((x) => ({ x, n: score(x) })).filter((c) => c.n > base).sort((a, b) => b.n - a.n).slice(0, 2);
+  for (const { x } of cands) {
+    const c = await askJson(env, `Kamu pemeriksa fakta redaksi OnivLa. Daftar klaim dalam DRAF yang TIDAK didukung atau dilebih-lebihkan dibanding BUKTI. Jawab JSON {"issues":[{"claim":"","reason":""}]}. Jika semua didukung, issues = [].`,
+      `DRAF:\n${[x.title, x.teaser, x.hook, x.closing].join("\n")}\n\nBUKTI:\n${material}`, { max: 500, temperature: 0.1, schema: { type: "object", properties: { issues: { type: "array", items: { type: "object", properties: { claim: { type: "string" }, reason: { type: "string" } }, required: ["claim", "reason"] } } }, required: ["issues"] } });
+    if (Array.isArray(c.issues) && !c.issues.length) { const { words, ...rest } = x; return rest; }
+  }
+  return s;
+}
+
 export async function writeScript(env, { company, angle = "", idea = "" }) {
   if (!env.AI || typeof env.AI.run !== "function") throw Object.assign(new Error("Workers AI belum aktif (binding AI di wrangler.toml)"), { status: 503 });
   const c = await env.DB.prepare("SELECT * FROM companies WHERE id=?").bind(cleanText(company, 120)).first();
@@ -256,7 +283,8 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
     closing: cleanText(String(j.closing || ""), 300), onscreen: list(j.onscreen, 5, 60), caption: cleanText(String(j.caption || ""), 300), teaser: teaserOf(j.teaser) });
   const count = (x) => [x.hook, ...x.points, x.closing].join(" ").split(/\s+/).filter(Boolean).length;
   const recent = (await readJson(env, SCRIPTS_KEY, [])).slice(-5).map((x) => x.hook).filter(Boolean);
-  const ask = `${ang ? `Sudut cerita yang diminta: ${ang}\n\n` : ""}${recent.length ? `Pembuka video sebelumnya (JANGAN mirip pola kalimatnya):\n${recent.map((h) => `- ${h}`).join("\n")}\n\n` : ""}SUMBER:\n${material}`;
+  const past = await lessons(env).catch(() => "");
+  const ask = `${past ? past + "\n\n" : ""}${ang ? `Sudut cerita yang diminta: ${ang}\n\n` : ""}${recent.length ? `Pembuka video sebelumnya (JANGAN mirip pola kalimatnya):\n${recent.map((h) => `- ${h}`).join("\n")}\n\n` : ""}SUMBER:\n${material}`;
   let s = shape(await askJson(env, SCRIPT_SYSTEM, ask, { max: 1400, temperature: 0.5, schema: SCHEMA_SCRIPT }));
   // terlalu panjang (> MAX) juga ditulis ulang: video > 32 detik jarang ditonton sampai habis
   const bad = (x) => (count(x) < MIN_SCRIPT_WORDS ? 10 : 0) + (count(x) > MAX_SCRIPT_WORDS ? 3 : 0) + (ENGLISH.test(x.title) ? 5 : 0) + scriptIssues(x).length;
@@ -269,6 +297,7 @@ export async function writeScript(env, { company, angle = "", idea = "" }) {
   }
   if (!s.hook || s.points.length < 2) throw Object.assign(new Error("Naskah dari AI tidak lengkap; coba lagi."), { status: 502 });
   if (ENGLISH.test(s.title)) s.title = `Kisah ${c.name}`;
+  try { s = await sharpen(env, s, material, c, past); } catch (e) { console.warn("pembuka", e && e.message); } // gagal → naskah asli dipakai
   const narration = [s.hook, ...s.points, s.closing].filter(Boolean).join("\n");
   const doc = { id: `n-${Date.now().toString(36)}`, at: new Date().toISOString(), company: c.name, company_id: c.id, angle: ang, idea: cleanText(idea, 40), ...s,
     words: narration.split(/\s+/).filter(Boolean).length, short: narration.split(/\s+/).filter(Boolean).length < MIN_SCRIPT_WORDS, unverified: unverifiedNumbers(`${s.title}\n${narration}\n${s.onscreen.join("\n")}\n${s.caption}`, material), source: "profil OnivLa (bersumber)", issues: scriptIssues(s) };
@@ -425,7 +454,7 @@ export async function autoQueue(env, { max, now = Date.now(), force = false, dry
 /** Tulis maks. `max` naskah: dulu ide "baru" yang profilnya sudah terbit, lalu profil terbit yang belum punya video
  * maupun naskah (paling ramai dibaca di Wikipedia dulu). Naskah hanya teks; tidak ada yang terbit otomatis. */
 /** Sudut cerita untuk video kedua dst. bila semua profil terbit sudah punya video. */
-export const SCRIPT_ANGLES = ["merek dan produk yang paling dikenal masyarakat", "cara perusahaan ini menghasilkan uang", "titik balik penting dalam sejarahnya"];
+export const SCRIPT_ANGLES = ["masa paling sulit atau keputusan paling berisiko yang tertulis di sumber, dan akibatnya", "merek dan produk yang paling dikenal masyarakat", "cara perusahaan ini menghasilkan uang", "titik balik penting dalam sejarahnya"];
 export async function autoScripts(env, { max, now = Date.now(), force = false } = {}) {
   const st = await readSettings(env);
   if ((st.auto_scripts === false && !force) || !env.AI) return [];

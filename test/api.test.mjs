@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.51"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.52"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1425,7 +1425,7 @@ test("Bagong otomatis: naskah tiap hari 08.17 WIB (ide berprofil dulu, lalu prof
 
     // tombol manual: tidak menulis ulang perusahaan yang sudah punya naskah
     const r = (await j(await post(env, "/api/admin/kantor/auto-scripts", {}))).data;
-    assert.deepEqual(r.map((x) => [x.company, x.why]), [["PT Bank Central Asia Tbk", "profil tanpa video"], ["PT Astra International Tbk", "sudut baru: merek dan produk yang paling dikenal masyarakat"]],
+    assert.deepEqual(r.map((x) => [x.company, x.why]), [["PT Bank Central Asia Tbk", "profil tanpa video"], ["PT Astra International Tbk", "sudut baru: masa paling sulit atau keputusan paling berisiko yang tertulis di sumber, dan akibatnya"]],
       "cadangan: profil terbit tanpa video & naskah; lalu sudut baru untuk perusahaan yang sudah punya video (yang naskahnya belum jadi video ditunggu)");
     assert.equal(written.filter((x) => x === "PT Astra International Tbk").length, 1);
     // hari biasa (Selasa) juga menulis; jam lain tidak
@@ -1453,7 +1453,7 @@ test("Bagong: naskah terlalu pendek / judul bahasa Inggris → ditulis ulang", a
   const env = createEnv({ AI });
   await post(env, "/api/admin/companies", { id: "bca", name: "PT Bank Central Asia Tbk", category: "Bank", description: "Bank swasta.", story: "BCA berdiri 1957.", sources: SRC, status: "published" });
   const sc = (await j(await post(env, "/api/admin/kantor/script", { company: "bca" }))).data;
-  assert.equal(prompts.length, 2); assert.match(prompts[1], /DITOLAK: hanya \d+ kata; judulnya memakai bahasa Inggris/);
+  assert.equal(prompts.length, 3); assert.match(prompts[1], /DITOLAK: hanya \d+ kata; judulnya memakai bahasa Inggris/);
   assert.equal(sc.title, "Kisah Bank yang Bertahan"); assert.ok(sc.words >= 48 && sc.words <= 75, `${sc.words} kata`); assert.equal(sc.short, false);
   // AI tetap gagal → judul Inggris diganti, naskah ditandai pendek
   const env2 = createEnv({ AI: { run: async () => ({ response: replies[0] }) } });
@@ -1898,7 +1898,7 @@ test("Evaluasi karyawan: Bagong menulis ulang hook definisi & kalimat pengisi, a
   const env = createEnv({ AI: { run: async (m, input) => { prompts.push(input.messages[1].content); return { response: replies[Math.min(prompts.length - 1, 1)] }; } } });
   await post(env, "/api/admin/companies", { id: "indf", name: "PT Indofood Sukses Makmur Tbk", category: "Makanan", description: "Produsen makanan.", story: "Berdiri 1990.", sources: SRC, status: "published" });
   const sc = (await j(await post(env, "/api/admin/kantor/script", { company: "indf" }))).data;
-  assert.equal(prompts.length, 2); assert.match(prompts[1], /DITOLAK: .*Hook masih berupa definisi.*Kalimat pengisi.*kawasan/);
+  assert.equal(prompts.length, 3, "tulis, tulis ulang, lalu 5 pembuka"); assert.match(prompts[1], /DITOLAK: .*Hook masih berupa definisi.*Kalimat pengisi.*kawasan/);
   assert.equal(sc.hook, "Tahu nggak, Indofood dulu bernama lain?"); assert.deepEqual(sc.issues, []);
   // artikel < 250 kata → diminta sekali lagi, versi lebih panjang dipakai
   const asks = [];
@@ -2752,4 +2752,46 @@ test("Evaluasi karyawan 3 (Petrok & Pragos): unggahan ulang jadi draft, tautan d
     const v = fillFromLead({}, { url: "https://id.wikipedia.org/wiki/X", text: "PT Contoh Jaya (Persero) adalah badan usaha milik negara yang didirikan oleh Budi Santoso pada 1990. Perusahaan ini berkantor pusat di Jakarta Selatan, Indonesia. Lalu tumbuh." });
     assert.deepEqual(v, { headquarters: "Jakarta Selatan, Indonesia", founder: "Budi Santoso", ownership: "bumn" });
   } finally { globalThis.fetch = real; }
+});
+
+test("Target FYP: penonton dicatat per umur video, mentok dikenali, Bagong belajar dan memilih pembuka terkuat yang bersumber", async () => {
+  const { recordViews, targetReport, targetTips, lessons, TARGET_VIEWS } = await import("../src/target.js");
+  const { parseFeed } = await import("../src/youtube.js");
+  const { emptyTitle } = await import("../src/mutu.js");
+  const { nextJob } = await import("../src/video.js");
+  const now = Date.parse("2026-12-23T06:00:00Z"), ago = (h) => new Date(now - h * 3600e3).toISOString();
+  const p = parseFeed('<entry><yt:videoId>AAAAAAAAAAA</yt:videoId><title>A</title><published>2026-12-20T10:00:00+00:00</published><media:starRating count="7" average="5"/><media:statistics views="1200"/></entry>')[0];
+  assert.deepEqual([p.published, p.publishedAt, p.views, p.likes], ["2026-12-20", "2026-12-20T10:00:00+00:00", 1200, 7]);
+  assert.equal(emptyTitle("sejarah alfamart, alfamart, djoko susanto, kisah sukses"), true, "deretan kata kunci"); assert.equal(emptyTitle("Gojek, Grab, dan Maxim: Siapa Menang?"), false);
+  const env = createEnv();
+  const feed = [1705, 1484, 1462, 1443, 1152].map((views, i) => ({ id: "V" + i, title: `Kisah ${i}`, publishedAt: ago(100 + i * 24), views })).concat([{ id: "N1", title: "Baru", publishedAt: ago(25), views: 900 }, { id: "N2", title: "Baru 2", publishedAt: ago(24.5), views: 800 }]);
+  const st = await recordViews(env, feed, now);
+  assert.equal(st.videos.N1.h24, 900); assert.equal(st.videos.V0.h24, undefined, "video lama tidak diberi angka 24 jam karangan");
+  const r = targetReport(st, now);
+  assert.deepEqual([r.judged, r.hits, r.median, r.max, r.flat, r.close], [5, 0, 1462, 1705, true, true]);
+  assert.match(targetTips(r).join(" "), /tidak meneruskan.*6 jam/); assert.match(await lessons(env, now), /MENTOK[\s\S]*Kisah 0/);
+  const k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data; assert.equal(k.fyp_target.target, TARGET_VIEWS);
+  assert.doesNotMatch(JSON.stringify(await j(await call(env, "/api/kantor"))), /fyp_target|MENTOK/, "tidak tampil publik");
+  await recordViews(env, [{ ...feed[0], views: 6000 }], now + 3600e3);
+  assert.match(await lessons(env, now + 3600e3), /TEMBUS/);
+
+  // Bagong: pembuka berangka karangan dibuang, yang ditolak pemeriksa dilewati, sisanya yang terkuat dipakai
+  const pts = ["Allo Bank lahir dengan nama Bank Arta Griya di Jakarta dan melayani banyak nasabah kecil.", "Namanya lalu berganti lagi menjadi Bank Harda Internasional sebelum pemiliknya ikut berganti juga.", "Sekarang bank itu melayani nasabahnya lewat aplikasi dan menjadi bagian dari CT Corp."];
+  const base = { title: "Kisah Allo Bank", hook: "Allo Bank melayani nasabah lewat aplikasi di ponsel.", points: pts, closing: "Itulah cerita Allo Bank. Kamu sudah pakai atau belum?", onscreen: [], caption: "Kamu pakai Allo Bank atau bank lain?", teaser: "Allo Bank" };
+  const opt = (hook, title) => ({ hook, title, teaser: "Dulu Bukan Ini?", closing: "Ternyata bank digital itu dulu bernama lain. Kamu sudah tahu atau belum?" });
+  const seen = [];
+  const AI = { run: async (m, input) => { const sys = input.messages[0].content, u = input.messages[1].content;
+    if (sys.includes("penyunting pembuka")) return { response: { options: [opt("Bank ini ternyata rugi 900 miliar, tapi malah bertahan?", "Allo Bank: Ternyata Rugi 900 Miliar"), opt("Bank digital ini ternyata hampir bangkrut dulu?", "Allo Bank: Ternyata Hampir Bangkrut"), opt("Bank digital ini ternyata dulu bernama lain.", "Allo Bank: Ternyata Dulu Bernama Lain")] } };
+    if (sys.includes("pemeriksa fakta")) { seen.push(u); return { response: { issues: /hampir bangkrut/i.test(u.split("BUKTI")[0]) ? [{ claim: "hampir bangkrut", reason: "tidak ada" }] : [] } }; }
+    return { response: base }; } };
+  const e2 = createEnv({ AI });
+  await post(e2, "/api/admin/companies", { id: "allo", name: "PT Allo Bank Indonesia Tbk", category: "Perbankan", description: pts.join(" "), sources: SRC, status: "published" });
+  const s = (await j(await post(e2, "/api/admin/kantor/script", { company: "allo" }))).data;
+  assert.equal(s.hook, "Bank digital ini ternyata dulu bernama lain."); assert.deepEqual(s.points, pts); assert.deepEqual(s.unverified, []);
+  assert.ok(seen.every((x) => !/900 miliar/.test(x)), "angka karangan tidak pernah sampai tahap akhir");
+  // render: naskah siap berskor tertinggi lebih dulu
+  const au = { at: ago(30) };
+  await e2.MEDIA.put("_system/video-settings.json", JSON.stringify({ auto_video: true }));
+  await e2.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "lemah", ...base, words: 60, unverified: [], audio: au }, { id: "kuat", ...s, id2: 1, words: 60, audio: au }].map((x, i) => ({ ...x, id: ["lemah", "kuat"][i] }))));
+  assert.equal((await nextJob(e2, { now, peek: true })).job.id, "kuat");
 });

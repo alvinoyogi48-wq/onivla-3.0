@@ -10,6 +10,10 @@ const keyWords = (t) => new Set(words(String(t).toLowerCase().replace(/[^\p{L}\p
 const DEKAT = /makan|minum|pangan|ritel|minimarket|supermarket|bank|keuangan|digital|teknologi|aplikasi|e-?commerce|transport|ojek|logistik|telekomunikasi|seluler|kosmetik|kecantikan|otomotif|motor|mobil|rokok|farmasi|kesehatan|properti|media|hiburan|fashion|pakaian|kopi|restoran/i;
 const ENGLISH = /\b(why|how|what|secret|secrets|facts?|story|the|success|journey)\b/i;
 
+// Ketegangan: ada masalah, perubahan, atau pertentangan yang bikin orang ingin tahu kelanjutannya.
+export const TEGANG = /\b(hampir|nyaris|bangkrut|tutup|ditutup|runtuh|krisis|rugi|gagal|ditolak|kalah|padahal|malah|justru|ternyata|tapi|kenapa|mengapa|dulu|dijual|dibeli|direbut|diam-diam|bukan|tidak boleh|nggak boleh|turun|jatuh|hilang|dilarang|berubah)\b/i;
+// Judul label: menyebut gelar tanpa cerita ("Produsen Nikel Terbesar", "Kisah X"). Aturan redaksi, belum terbukti dari data kanal.
+const LABEL = /\b(terbesar|raja|raksasa|salah satu|kisah|sejarah|profil)\b/i;
 /** s: naskah (title, hook, points, closing, caption, words, unverified). company: { name, category, ticker, brands }.
  * checks: hasil cek video [{name, ok}] (kosong = belum dirender). seconds: durasi audio/video bila diketahui. */
 export function fypScore(s = {}, { company = {}, checks = null, seconds = 0 } = {}) {
@@ -28,6 +32,9 @@ export function fypScore(s = {}, { company = {}, checks = null, seconds = 0 } = 
     "Tambahkan janji di awal yang baru dijawab di akhir, misalnya \"…dan pemiliknya ternyata bukan orang sembarangan.\"");
   const hk = keyWords(hook), same = [...keyWords(s.closing)].filter((w) => hk.has(w)).length;
   add("Penutup menyambung ke awal", same >= 2 ? 5 : same === 1 ? 3 : 0, 5, "Ulang kata kunci hook di penutup agar video terasa berputar dan ditonton ulang.");
+  const label = LABEL.test(title) && !TEGANG.test(title);
+  add("Ketegangan cerita", (TEGANG.test(hook) ? 7 : 0) + (label ? 0 : TEGANG.test(title) ? 5 : 2) + (TEGANG.test((s.points || []).join(" ")) ? 3 : 0), 15,
+    label ? "Judul hanya label (\"terbesar\", \"kisah\"); ganti dengan masalah atau perubahannya, misalnya \"Hampir Tutup, Aqua Malah Naikin Harga\"." : "Tunjukkan masalah atau pertentangannya sejak kalimat pertama: apa yang hampir gagal, berubah, atau tidak masuk akal.");
   const cap = String(s.caption || "").trim();
   add("Ajakan komentar", (/\?\s*$/.test(cap) ? 5 : 0) + (/\?\s*$/.test(cap) && /\batau\b/i.test(cap) ? 5 : 0), 10,
     !/\?\s*$/.test(cap) ? "Caption sebaiknya pertanyaan pilihan, misalnya \"Kamu pakai A atau B?\" (jadi kartu pertanyaan di akhir video)." : "Jadikan pertanyaan dua pilihan (\"… atau …?\") supaya gampang dijawab di komentar.");
@@ -43,7 +50,7 @@ export function fypScore(s = {}, { company = {}, checks = null, seconds = 0 } = 
   const unv = (s.unverified || []).length;
   if (unv) parts.push({ name: "Angka belum terverifikasi", got: -10, max: 0, tip: "Fakta keliru memancing komentar negatif dan laporan; cek angka sebelum diunggah." });
   const score = Math.max(1, Math.min(100, Math.round(got / max * 100) - (unv ? 10 : 0)));
-  return { score, label: score >= 80 ? "Siap FYP" : score >= 60 ? "Cukup" : "Perlu diperbaiki", estimate: !vid, parts };
+  return { score, label: score >= 80 ? "Siap diuji" : score >= 60 ? "Cukup" : "Perlu diperbaiki", estimate: !vid, parts };
 }
 
 /** Skor FYP untuk beberapa naskah sekaligus (satu kueri D1 untuk data perusahaan). → Map id → hasil fypScore. */
