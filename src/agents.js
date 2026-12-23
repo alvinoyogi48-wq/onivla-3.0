@@ -9,6 +9,7 @@ import { askJson, unverifiedNumbers } from "./article.js";
 import { logActivity } from "./kantor.js";
 import { factCheck } from "./factcheck.js";
 import { readSource, htmlToText, wikiTicker, tickerLine } from "./sources.js";
+import { sourceFit, rankTitles, tidyCategory } from "./mutu.js";
 export { htmlToText };
 
 const MAX_URLS = 3;
@@ -35,6 +36,18 @@ ATURAN WAJIB:
    ticker (kode saham BEI 4 huruf bila tercatat), sector (sektor IDX-IC, salah satu: ${SECTORS.map((s) => s.slug).join(", ")}; isi HANYA bila sumber jelas menyebut sektornya, jika ragu ""), parent (induk usaha), brands (merek milik perusahaan, dipisah koma; jangan mengulang isi products).
 Tulis bentuk badan usaha tanpa titik: "PT", bukan "P.T.". Kolom name HANYA nama perusahaan: tanpa kata seperti "Emiten", "Profil", "Perusahaan", atau huruf lepas di depannya.
 Jawab HANYA dengan JSON berisi kolom-kolom di atas.`;
+
+/** Lengkapi kolom kosong dari pembuka artikel Wikipedia perusahaan itu sendiri (tertulis di sumber, bukan tebakan AI). */
+export function fillFromLead(v, src) {
+  if (!src || !/^https:\/\/[a-z]+\.wikipedia\.org\/wiki\//.test(src.url || "")) return v;
+  const lead = String(src.text || "").slice(0, 1500), first = (/^[\s\S]*?[a-z0-9)]\.(?=\s+[A-Z]|$)/.exec(lead.replace(/^Kode saham[^\n]*\n/, "").replace(/\b(PT|Tbk|Ir|Dr)\./g, "$1")) || [lead.slice(0, 400)])[0];
+  const NAME = "[A-Z][\\p{L}'’-]+(?:\\s+[A-Z][\\p{L}'’-]+){0,3}";
+  if (!v.headquarters) { const m = new RegExp(`(?:[Bb]erkantor pusat|[Bb]erpusat|[Bb]ermarkas) di (${NAME}(?:, ${NAME})?)`, "u").exec(lead); if (m) v.headquarters = m[1]; }
+  if (!v.founder) { const m = new RegExp(`didirikan(?: pada[^.,]{0,40})? oleh (${NAME})`, "u").exec(first) || new RegExp(`Perusahaan ini didirikan(?: pada[^.,]{0,40})? oleh (${NAME})`, "u").exec(lead); if (m && !/^(PT|Pemerintah|Keluarga)\b/.test(m[1])) v.founder = m[1]; }
+  // BUMN hanya bila kalimat pertama menyebutnya langsung tentang perusahaan ini (bukan "anak usaha BUMN").
+  if (!v.ownership && (/\(Persero\)/.test(first.slice(0, 160)) || /(adalah|merupakan)\s+(sebuah\s+)?(badan usaha milik negara|BUMN|perusahaan milik negara)/i.test(first))) v.ownership = "bumn";
+  return v;
+}
 
 /**
  * Agen Periset: baca tautan sumber → draft profil perusahaan.
@@ -65,6 +78,9 @@ export async function researchCompany(env, { name, urls, preread = [] }, cols) {
   // Nama yang diminta (antrean/form) diutamakan; AI kadang menambah kata ("Eksisting PT …").
   const asked = legal(want), got = cleanName(legal(v.name), asked);
   v.name = /^PT\s|\bTbk$/.test(asked) || !got || !tokens(got).some((t) => tokens(asked).includes(t)) ? asked : got;
+  // "Tbk" di nama yang diminta hanya dipertahankan bila sumber memang menyebut perusahaan ini tercatat di bursa.
+  const all = read.map((x) => x.text).join("\n");
+  if (/\bTbk$/.test(v.name) && !/\bTbk\b|Bursa Efek|\bIDX\b|Indonesia Stock Exchange/i.test(all)) v.name = v.name.replace(/\s+Tbk$/, "");
   v.parent = legal(v.parent);
   // Kolom pendek kadang diawali sisa label (": Sudono Salim") → buang tanda baca di awal/akhir.
   for (const k of ["founder", "country", "founded_city", "headquarters", "category"]) v[k] = String(v[k] || "").replace(/^[^\p{L}\p{N}]+/u, "").replace(/[\s:;,\-–—]+$/u, "").trim();
@@ -76,6 +92,8 @@ export async function researchCompany(env, { name, urls, preread = [] }, cols) {
   v.sector = SECTORS.some((s) => s.slug === v.sector.toLowerCase()) ? v.sector.toLowerCase() : "";
   v.website = /^https:\/\//.test(v.website) ? v.website : "";
   v.year = /^\d{4}$/.test(v.year) ? v.year : "";
+  fillFromLead(v, read[0]);
+  v.category = tidyCategory(v.category, ((await env.DB.prepare("SELECT category, COUNT(*) AS n FROM companies WHERE COALESCE(category,'')<>'' GROUP BY category ORDER BY n DESC, category").all()).results || []).map((r) => r.category));
   // Tahun kosong padahal ringkasan/kisah menyebut "didirikan pada (tanggal) YYYY" → pakai tahun itu (sudah dari sumber).
   if (!v.year) { const m = `${v.description}\n${v.story}`.match(/didirikan(?:\s+pada)?(?:\s+(?:tahun|tanggal))?(?:\s+\d{1,2}\s+\p{L}+)?\s+(1[89]\d\d|20[0-2]\d)\b/iu); if (m) v.year = m[1]; }
   // Fakta kunci minimal 3: lengkapi dari kolom yang sudah diambil dari sumber (tanpa klaim baru).
@@ -217,20 +235,38 @@ export async function queueEdit(env, { name, remove = false }) {
 
 export const tokens = (s) => String(s).toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !LEGAL.has(w));
 
-/** Cari sumber untuk sebuah nama: artikel Wikipedia Indonesia (teks bersih) + situs resmi dari Wikidata. */
+/** Gangguan sementara (dibatasi, server sibuk, waktu habis) ditandai `retry` supaya nama tidak dianggap gagal. */
+async function wikiJson(url, headers) {
+  let r;
+  try { r = await fetch(url, { headers, signal: AbortSignal.timeout(10000) }); }
+  catch (e) { throw Object.assign(new Error(`Wikipedia tidak terjangkau (${String(e && e.message || e).slice(0, 80)})`), { retry: true }); }
+  if (r.status === 429 || r.status >= 500) throw Object.assign(new Error(`Wikipedia sedang membatasi permintaan (HTTP ${r.status})`), { retry: true });
+  if (!r.ok) throw new Error(`Wikipedia menjawab HTTP ${r.status}`);
+  return r.json();
+}
+
+/** Cari sumber untuk sebuah nama: artikel Wikipedia Indonesia (teks bersih) + situs resmi dari Wikidata.
+ *  Artikel hanya dipakai bila memang tentang perusahaan itu (lihat sourceFit); lebih baik gagal daripada salah perusahaan. */
 export async function findSources(name) {
   const H = { "user-agent": WIKI_UA, accept: "application/json" };
   const api = "https://id.wikipedia.org/w/api.php?format=json&formatversion=2&origin=*";
-  const sr = await (await fetch(`${api}&action=query&list=search&srlimit=5&srsearch=${encodeURIComponent(name)}`, { headers: H, signal: AbortSignal.timeout(10000) })).json();
-  const want = tokens(name);
-  const hit = (sr?.query?.search || []).find((x) => { const t = tokens(x.title); return want.some((w) => t.includes(w)); });
-  if (!hit) throw new Error(`Tidak ditemukan di Wikipedia Indonesia untuk "${name}"`);
-  const pg = await (await fetch(`${api}&action=query&prop=extracts|pageprops&explaintext=1&redirects=1&titles=${encodeURIComponent(hit.title)}`, { headers: H, signal: AbortSignal.timeout(10000) })).json();
-  const page = pg?.query?.pages?.[0] || {};
-  const text = cleanText(page.extract || "", 9000);
-  if (text.length < 200) throw new Error(`Artikel Wikipedia "${hit.title}" terlalu pendek`);
-  const wikiUrl = `https://id.wikipedia.org/wiki/${encodeURIComponent(String(page.title || hit.title).replace(/ /g, "_"))}`;
-  const pre = [{ url: wikiUrl, title: `${page.title || hit.title} — Wikipedia bahasa Indonesia`, text: tickerLine(await wikiTicker("id.wikipedia.org", page.title || hit.title)) + text }];
+  const query = cleanText(name, 120).replace(/^\s*P\.?\s?T\.?\s+/i, "").replace(/\s*\(Persero\)/i, "").replace(/\s+Tbk\.?\s*$/i, "");
+  const sr = await wikiJson(`${api}&action=query&list=search&srlimit=5&srsearch=${encodeURIComponent(query)}`, H);
+  const titles = rankTitles(name, (sr?.query?.search || []).map((x) => x.title)).slice(0, 4), why = [];
+  let best = null;
+  for (const t of titles) {
+    const pg = await wikiJson(`${api}&action=query&prop=extracts|pageprops&explaintext=1&redirects=1&titles=${encodeURIComponent(t)}`, H);
+    const page = pg?.query?.pages?.[0] || {}, text = cleanText(page.extract || "", 9000), title = page.title || t;
+    const fit = sourceFit(name, title, text);
+    if (!fit.ok) { why.push(fit.reason); continue; }
+    if (text.length < 200) { why.push(`artikel "${title}" terlalu pendek`); continue; }
+    if (!best || fit.score > best.score) best = { page, text, title, score: fit.score };
+    if (best.score >= 2) break; // judulnya persis sama: tidak perlu membuka yang lain
+  }
+  if (!best) throw new Error(`Tidak ditemukan di Wikipedia Indonesia untuk "${name}"${why.length ? `: ${[...new Set(why)].slice(0, 2).join("; ")}` : ""}`);
+  const { page, text } = best;
+  const wikiUrl = `https://id.wikipedia.org/wiki/${encodeURIComponent(best.title.replace(/ /g, "_"))}`;
+  const pre = [{ url: wikiUrl, title: `${best.title} — Wikipedia bahasa Indonesia`, text: tickerLine(await wikiTicker("id.wikipedia.org", best.title)) + text }];
   const urls = [], notes = [];
   const qid = page.pageprops?.wikibase_item;
   if (qid && /^Q\d+$/.test(qid)) {
@@ -251,7 +287,7 @@ export async function findSources(name) {
       }
     } catch (e) { notes.push(`Wikidata tidak terbaca (${String(e && e.message || e).slice(0, 80)})`); }
   }
-  return { preread: pre, urls, notes, title: page.title || hit.title };
+  return { preread: pre, urls, notes, title: best.title };
 }
 
 /** Jalankan antrean: maks. `max` nama per putaran. Hasil selalu draft; gagal dicatat dan tidak diulang otomatis. */
@@ -270,6 +306,8 @@ export async function runResearchQueue(env, { max = 1, cols } = {}) {
       if (env.AI) { try { await factCheck(env, "companies", r.id); } catch (e) { console.warn("cek fakta langsung", e && e.message); } }
     } catch (e) {
       const msg = String(e && e.message || e).slice(0, 200);
+      // Gangguan sementara: tetap di antrean dan dicoba lagi putaran berikutnya (maks. 3 kali).
+      if (e && e.retry && (it.tries || 0) < 2) { it.tries = (it.tries || 0) + 1; it.result = `${msg}; dicoba lagi otomatis`; done.push({ name: it.name, ok: false, error: msg, retry: true }); continue; }
       Object.assign(it, { status: "gagal", at: new Date().toISOString(), result: msg });
       done.push({ name: it.name, ok: false, error: msg });
       await logActivity(env, "periset", `Gagal meriset ${it.name}: ${msg}`);

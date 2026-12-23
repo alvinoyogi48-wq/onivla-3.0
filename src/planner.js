@@ -9,6 +9,7 @@ import { askJson, unverifiedNumbers } from "./article.js";
 import { logActivity, readJson, writeJson, suggestions, IDEAS_KEY, SCRIPTS_KEY } from "./kantor.js";
 import { queueEdit, readQueue, tokens } from "./agents.js";
 import { factCheckPending } from "./factcheck.js";
+import { queueable } from "./mutu.js";
 import { elevenNarration } from "./narration.js";
 import { autoAudio } from "./tts.js";
 
@@ -409,7 +410,7 @@ export async function autoQueue(env, { max, now = Date.now(), force = false, dry
   const added = [];
   for (const c of mixed) {
     if (added.length >= limit) break;
-    if (known(c.name)) continue;
+    if (known(c.name) || !queueable(c.name)) continue;
     if (dry) { added.push(c); seen.add(low(c.name)); continue; }
     try { await queueEdit(env, { name: c.name }); added.push(c); seen.add(low(c.name)); } catch { /* sudah ada / penuh: lewati */ }
   }

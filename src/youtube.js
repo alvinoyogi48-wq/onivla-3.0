@@ -8,6 +8,7 @@
 import { json, fail, cleanText, slug } from "./util.js";
 import { draftArticle } from "./article.js";
 import { logActivity, readJson, SCRIPTS_KEY } from "./kantor.js";
+import { titleKey, emptyTitle, titleFromText, nameWords, isCommon } from "./mutu.js";
 
 const STATE_KEY = "_system/youtube-sync.json";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -56,7 +57,7 @@ export function videoSlug(title) {
 export function companyKeys(c) {
   const words = String(c.name || "").split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}&.-]/gu, "")).filter((w) => w && !LEGAL.test(w));
   const keys = new Set();
-  if (words.length) { keys.add(words.join(" ")); if (words[0].length >= 4) keys.add(words[0]); }
+  if (words.length) { keys.add(words.join(" ")); if (words[0].length >= 4 && !isCommon(words[0])) keys.add(words[0]); /* "Bank" bukan penanda satu perusahaan */ }
   for (const b of String(c.brands || "").split(/[,\n]/)) { const t = b.trim(); if (t.length >= 3) keys.add(t); }
   return [...keys];
 }
@@ -69,6 +70,16 @@ export function matchCompany(title, companies) {
     if (k.length > bestLen) { best = c; bestLen = k.length; tie = false; } else if (k.length === bestLen && best && best.id !== c.id) tie = true;
   }
   return tie ? null : best;
+}
+
+/** Perusahaan dari deskripsi: tautan profil OnivLa, $KODE/#KODE saham, atau nama lengkapnya. Hanya bila tepat satu perusahaan yang cocok. */
+export function matchDescription(desc, companies) {
+  const d = String(desc || ""), one = (list) => { const u = [...new Set(list)]; return u.length === 1 ? u[0] : null; };
+  const ids = new Set([...d.matchAll(/\/companies\/([a-z0-9-]+)/gi)].map((m) => m[1].toLowerCase()));
+  const byLink = companies.filter((c) => ids.has(c.id)); if (byLink.length) return one(byLink);
+  const byTicker = companies.filter((c) => /^[A-Z]{4}$/.test(c.ticker || "") && new RegExp(`[$#]${c.ticker}\\b`).test(d)); if (byTicker.length) return one(byTicker);
+  const text = ` ${nameWords(d).join(" ")} `;
+  return one(companies.filter((c) => { const w = nameWords(c.name); return w.length >= 2 && text.includes(` ${w.join(" ")} `); }));
 }
 
 /** Usulan nama perusahaan dari judul video (hanya untuk mengisi formulir; tetap diperiksa admin). */
@@ -153,7 +164,7 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
     result.checked = feed.length;
     if (feed.some((v) => Number.isFinite(v.views))) { state.feed = feed.map((v) => ({ yt: v.id, title: v.title, published: v.published, views: v.views })); state.feedAt = result.at; }
     const seen = new Set(state.seen || []);
-    const companies = (await env.DB.prepare("SELECT id, name, category, brands FROM companies").all()).results || [];
+    const companies = (await env.DB.prepare("SELECT * FROM companies").all()).results || [];
     // video buatan OnivLa sendiri: perusahaannya sudah pasti dari naskah (judul seperti "Gedung di Cibitung..." tidak menyebut nama perusahaan)
     const ytCo = new Map((await readJson(env, SCRIPTS_KEY, [])).filter((x) => x.video && x.video.youtube_id && x.company_id)
       .map((x) => [x.video.youtube_id, companies.find((c) => c.id === x.company_id)]).filter(([, c]) => c));
@@ -168,14 +179,29 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
       seen.add(v.id);
       const shorts = await isShortsVideo(v);
       v.title = siteTitle(v.title); // "#Shorts" dan tagar lain tidak ikut ke judul di situs
-      const co = ytCo.get(v.id) || matchCompany(v.title, companies);
+      if (emptyTitle(v.title)) v.title = titleFromText(cleanDescription(v.description)) || v.title; // judul bawaan aplikasi ("16 Desember 2026")
+      const co = ytCo.get(v.id) || matchCompany(v.title, companies) || matchDescription(v.description, companies);
+      // Unggahan ulang: judul sama dengan video yang sudah ada → draft (admin memilih mana yang dipakai), tanpa artikel kedua.
+      const twin = emptyTitle(v.title) ? null : ((await env.DB.prepare("SELECT id, title FROM videos WHERE status!='archived'").all()).results || []).find((x) => titleKey(x.title) === titleKey(v.title));
+      const status = publish && !twin && !emptyTitle(v.title) ? "published" : "draft";
       let id = videoSlug(v.title);
       if (RESERVED.has(id)) id += "-video";
       for (let n = 2; await env.DB.prepare("SELECT 1 FROM videos WHERE id=?").bind(id).first(); n++) id = `${videoSlug(v.title)}-${n}`;
       await env.DB.prepare("INSERT INTO videos (id, title, company, category, description, url, thumbnail_url, duration, published_at, featured, status) VALUES (?,?,?,?,?,?,?,?,?,0,?)")
         .bind(id, cleanText(v.title, 180), co ? co.name : "", co ? cleanText(co.category, 80) : "", cleanDescription(v.description),
-          shorts ? `https://www.youtube.com/shorts/${v.id}` : `https://www.youtube.com/watch?v=${v.id}`, "", "", v.published, publish ? "published" : "draft").run();
-      result.imported.push({ id, yt: v.id, title: v.title, company: co ? co.name : "", status: publish ? "published" : "draft", shorts });
+          shorts ? `https://www.youtube.com/shorts/${v.id}` : `https://www.youtube.com/watch?v=${v.id}`, "", "", v.published, status).run();
+      result.imported.push({ id, yt: v.id, title: v.title, company: co ? co.name : "", status, shorts, ...(twin ? { twin: twin.id } : {}) });
+    }
+
+    // Judul di situs yang masih bawaan aplikasi diganti begitu judul YouTube (atau deskripsinya) memberi judul yang jelas.
+    result.retitled = [];
+    for (const v of feed) {
+      const row = await env.DB.prepare("SELECT id, title, description FROM videos WHERE instr(url, ?) > 0 LIMIT 1").bind(v.id).first();
+      if (!row || !emptyTitle(row.title)) continue;
+      const t = v.title && !emptyTitle(siteTitle(v.title)) ? siteTitle(v.title) : titleFromText(row.description || cleanDescription(v.description));
+      if (!t || emptyTitle(t)) continue;
+      await env.DB.prepare("UPDATE videos SET title=?, updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(cleanText(t, 180), row.id).run();
+      result.retitled.push({ id: row.id, title: t });
     }
 
     // Deskripsi video yang masih kosong diisi dari YouTube (yang sudah ada tidak ditimpa).
@@ -192,9 +218,9 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
     // Video impor yang belum bertaut: coba tautkan lagi (mis. profil perusahaannya baru dibuat).
     const auto = new Set([...(state.importedIds || []), ...result.imported.map((x) => x.id)]);
     for (const id of auto) {
-      const row = await env.DB.prepare("SELECT id, title, company, url FROM videos WHERE id=?").bind(id).first();
+      const row = await env.DB.prepare("SELECT id, title, company, url, description FROM videos WHERE id=?").bind(id).first();
       if (!row || row.company) continue;
-      const co = ytCo.get(ytOf(row.url)) || matchCompany(row.title, companies);
+      const co = ytCo.get(ytOf(row.url)) || matchCompany(row.title, companies) || matchDescription(row.description, companies);
       if (!co) continue;
       await env.DB.prepare("UPDATE videos SET company=?, category=CASE WHEN COALESCE(category,'')='' THEN ? ELSE category END, updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(co.name, cleanText(co.category, 80), id).run();
       result.linked.push({ id, company: co.name });
@@ -205,10 +231,11 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
     // Selalu draft; dibatasi per putaran agar ringan. YT_AUTO_ARTICLE = "0" mematikannya.
     if (env.AI && String(env.YT_AUTO_ARTICLE ?? "1") !== "0") {
       state.articles = state.articles || {};
+      state.article_fails = state.article_fails || {};
       let budget = trigger === "cron" ? 2 : 1;
       for (const id of state.importedIds) {
         if (budget <= 0) break;
-        if (state.articles[id]) continue;
+        if (state.articles[id] || (state.article_fails[id] || 0) >= 3) continue; // gagal 3x: berhenti mencoba (admin masih bisa meminta manual)
         const row = await env.DB.prepare("SELECT company FROM videos WHERE id=?").bind(id).first();
         if (!row || !row.company) continue;
         budget--;
@@ -216,7 +243,11 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
           const a = await draftArticle(env, id); state.articles[id] = { ...a, at: new Date().toISOString() }; result.articles.push(a);
           await logActivity(env, "penulis", `Draft artikel "${a.title}" dari video baru.`, { type: "insights", id: a.id }, { unverified: a.unverified });
         }
-        catch (e) { result.article_errors.push({ video: id, error: String(e && e.message || e).slice(0, 200) }); }
+        catch (e) {
+          if (e && e.twin) { state.articles[id] = { skipped: e.twinId, at: new Date().toISOString() }; continue; } // sudah ada artikel serupa
+          state.article_fails[id] = (state.article_fails[id] || 0) + 1;
+          result.article_errors.push({ video: id, error: String(e && e.message || e).slice(0, 200) });
+        }
       }
     }
     state.seen = [...seen].slice(-500);
@@ -226,8 +257,9 @@ export async function syncYouTube(env, { trigger = "cron" } = {}) {
     result.error = String(e && e.message || e).slice(0, 300);
     console.error("youtube-sync", result.error);
   }
-  for (const x of result.imported) await logActivity(env, "sosmed", `Video baru masuk Originals: ${x.title}${x.company ? ` (tertaut ke ${x.company})` : " (belum ada profil perusahaan)"}.`, { type: "videos", id: x.id });
+  for (const x of result.imported) await logActivity(env, "sosmed", `Video baru masuk Originals: ${x.title}${x.company ? ` (tertaut ke ${x.company})` : " (belum ada profil perusahaan)"}${x.twin ? `. Judulnya sama dengan video ${x.twin}, jadi disimpan sebagai draft` : ""}.`, { type: "videos", id: x.id });
   for (const x of result.linked) await logActivity(env, "sosmed", `Video ${x.id} ditautkan ke ${x.company}.`, { type: "videos", id: x.id });
+  for (const x of result.retitled || []) await logActivity(env, "sosmed", `Judul video ${x.id} dirapikan jadi "${x.title}".`, { type: "videos", id: x.id });
   if (result.described && result.described.length) await logActivity(env, "sosmed", `Deskripsi diisi dari YouTube: ${result.described.join(", ")}.`);
   state.last = result;
   try { await writeState(env, state); } catch (e) { console.error("youtube-sync state", e); }
@@ -245,7 +277,7 @@ export async function youtubeStatus(env) {
   }
   const arts = state.articles || {};
   const articles = [];
-  for (const a of Object.values(arts).sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 10)) {
+  for (const a of Object.values(arts).filter((x) => x && x.id).sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 10)) {
     const row = await env.DB.prepare("SELECT id, title, status FROM insights WHERE id=?").bind(a.id).first();
     if (row) articles.push({ id: row.id, title: row.title, status: row.status, video: a.video, at: a.at, unverified: a.unverified || [] });
   }
@@ -264,7 +296,7 @@ export async function youtubeAdmin(request, env, path) {
     const vid = b && cleanText(b.video, 120);
     if (!vid) return fail("video wajib diisi");
     try {
-      const a = await draftArticle(env, vid);
+      const a = await draftArticle(env, vid, { allowTwin: true });
       const state = await readState(env);
       state.articles = { ...(state.articles || {}), [vid]: { ...a, at: new Date().toISOString() } };
       await writeState(env, state);

@@ -1,5 +1,7 @@
 // Kantor AI OnivLa — 5 karyawan AI, Kotak Persetujuan, dan laporan mingguan.
 import { fypFor } from "./fyp.js";
+import { publishedFixes } from "./factcheck.js";
+import { queueable } from "./mutu.js";
 import { elevenNarration } from "./narration.js";
 import { autoState, makers, readHolds } from "./growth.js";
 // Semua data kantor disimpan di R2 (_system/…, tidak dapat diakses publik): tidak perlu migrasi D1.
@@ -89,6 +91,8 @@ export async function reportNumbers(env, now = Date.now()) {
   }
   out.content.videos_no_company = Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM videos WHERE status='published' AND COALESCE(company,'')=''").first())?.n) || 0;
 
+  out.fixes = (await publishedFixes(env).catch(() => [])).map((x) => ({ title: x.title, urgent: x.urgent }));
+
   const yt = await readJson(env, YT_KEY, {});
   if (Array.isArray(yt.feed) && yt.feed.length) {
     const vids = yt.feed.filter((v) => Number.isFinite(v.views));
@@ -110,6 +114,7 @@ const fmt = (n) => Number(n || 0).toLocaleString("id-ID");
 /** Saran sederhana tanpa AI (dipakai bila Workers AI tidak tersedia/gagal). */
 function ruleAdvice(n, inboxCount) {
   const tips = [];
+  if (n.fixes && n.fixes.length) tips.push(`${n.fixes.length} konten yang sudah tayang punya temuan Tedy; perbaiki dulu: ${n.fixes.slice(0, 3).map((x) => x.title).join(", ")}.`);
   if (inboxCount) tips.push(`Ada ${inboxCount} draft menunggu di Kotak Persetujuan; periksa dan terbitkan yang sudah layak.`);
   if (n.content.videos_no_company) tips.push(`${n.content.videos_no_company} video belum punya profil perusahaan; buat profilnya agar video, profil, dan artikel saling terhubung.`);
   if (n.youtube && !n.youtube.new_this_week) tips.push("Belum ada video baru minggu ini; jadwal unggah rutin membantu penonton kembali.");
@@ -128,6 +133,7 @@ export async function buildReport(env, { trigger = "admin", now = Date.now() } =
   if (n.site) lines.push(`Pengunjung situs 7 hari: ${n.site.views7} (minggu sebelumnya ${n.site.prev7}). Halaman teratas: ${n.site.top.map((t) => `${t.path} (${t.views})`).join(", ") || "-"}.`);
   if (n.youtube) lines.push(`YouTube (${n.youtube.videos} video terbaru di feed): total ${n.youtube.total_views} views; ${n.youtube.new_this_week} video baru minggu ini. Teratas: ${n.youtube.top.map((t) => `${t.title} (${t.views})`).join("; ")}.`);
   lines.push(`Konten terbit: ${n.content.companies.published} profil, ${n.content.videos.published} video, ${n.content.insights.published} artikel. Draft menunggu persetujuan: ${pending}. Video tanpa profil perusahaan: ${n.content.videos_no_company}.`);
+  if (n.fixes && n.fixes.length) lines.push(`Konten tayang yang perlu diperbaiki: ${n.fixes.length} (${n.fixes.slice(0, 5).map((x) => x.title).join("; ")}).`);
   const team = Object.entries(n.team).map(([a, c]) => `${AGENTS[a] || a} ${c} tugas`).join(", ");
   lines.push(`Aktivitas karyawan AI 7 hari: ${team || "belum ada"}.`);
 
@@ -196,7 +202,7 @@ export async function suggestions(env, queued) {
   const out = [];
   for (const { parent } of rows) {
     const p = cleanText(parent, 120);
-    if (!p || queued.some((q) => q.name.toLowerCase() === p.toLowerCase())) continue;
+    if (!p || !queueable(p) || queued.some((q) => q.name.toLowerCase() === p.toLowerCase())) continue;
     if (await env.DB.prepare("SELECT 1 FROM companies WHERE lower(name)=lower(?)").bind(p).first()) continue;
     out.push({ name: p, reason: "disebut sebagai induk usaha di profil OnivLa" });
   }
@@ -216,7 +222,7 @@ export async function kantorAdmin(request, env, path) {
     }
     const freshIdeas = (ideas.ideas || []).filter((x) => x.status === "baru");
     const tasks = { perencana: freshIdeas.length, periset: (queue.items || []).filter((x) => x.status === "antre").length, pemeriksa: unchecked };
-    return json({ ok: true, data: { inbox: items, log: log.slice(-40).reverse(), report: rep.latest, history: rep.history || [], agents: AGENTS, ai: !!env.AI,
+    return json({ ok: true, data: { inbox: items, fixes: await publishedFixes(env, checks), log: log.slice(-40).reverse(), report: rep.latest, history: rep.history || [], agents: AGENTS, ai: !!env.AI,
       desks: deskStatus(log, Date.now(), tasks), bubbles: crewBubbles(log), ideas, scripts: await (async () => { const list = scripts.filter((x) => !x.jadi).slice(-10).reverse(), fyp = await fypFor(env, list); return list.map((x) => ({ ...x, eleven: x.eleven || elevenNarration(x), fyp: fyp.get(x.id) })); })(), wa: { configured: !!(env.WA_PHONE && env.WA_APIKEY), last: waLast },
       settings: { auto_research: true, auto_max: 2, auto_scripts: true, auto_publish: true, auto_articles: true, research_daily: 2, ...settings },
       tts: await (async () => { const t = await readJson(env, "_system/tts-settings.json", {}); const m = new Date().toISOString().slice(0, 7);

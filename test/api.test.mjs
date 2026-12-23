@@ -15,7 +15,7 @@ const form = (bytes, name = "x.png", type = "image/png") => { const f = new Form
 test("health: DB hidup dan admin terkonfigurasi", async () => {
   const env = createEnv();
   const d = await j(await call(env, "/api/health"));
-  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.50"]);
+  assert.deepEqual([d.ok, d.db, d.admin_configured, d.version], [true, true, true, "4.0.51"]);
 });
 
 test("stats: hanya menghitung konten terbit", async () => {
@@ -1617,12 +1617,12 @@ test("Pertumbuhan otomatis: terbit 24 jam bila lolos semua cek Tedy (hanya buata
   const reply = { title: "Bagaimana Maju Jaya Menghasilkan Uang", summary: "Ringkasan Maju Jaya.", body: "## Awal\n\n" + "Maju Jaya adalah perusahaan ritel yang melayani pelanggan di banyak kota. ".repeat(8) + "\n\n## Model bisnis\n\nPenjualan barang kebutuhan harian." };
   const AI = { run: async () => ({ response: JSON.stringify(reply) }) };
   const env = createEnv({ AI });
-  const mk = async (b) => (await j(await post(env, "/api/admin/companies", { category: "Ritel", description: "Perusahaan ritel di Indonesia yang melayani pelanggan.", story: "Perusahaan ini berawal dari satu toko kecil lalu berkembang menjadi jaringan ritel. ".repeat(6), sources: SRC, ...b }))).id;
+  const mk = async (b) => (await j(await post(env, "/api/admin/companies", { category: "Ritel", description: "Perusahaan ritel di Indonesia yang melayani pelanggan.", story: ["Perusahaan ini berawal dari satu toko kecil di pinggir pasar kota.", "Modal pertamanya berasal dari tabungan keluarga selama beberapa tahun.", "Cabang kedua dibuka setelah pelanggan dari kampung sebelah berdatangan.", "Gudang pusat lalu dibangun supaya pengiriman barang lebih cepat.", "Kini jaringan ritelnya melayani pembeli lewat gerai dan aplikasi."].join(" "), sources: SRC, ...b }))).id;
   const ai1 = await mk({ name: "AI Lolos" }), ai2 = await mk({ name: "AI Ditahan" }), ai3 = await mk({ name: "AI Bermasalah" }), ai4 = await mk({ name: "AI Diubah" }), man = await mk({ name: "Manual Lolos" });
   const row = (id) => env.DB.raw.prepare("SELECT * FROM companies WHERE id=?").get(id);
   const now = new Date().toISOString();
   await env.MEDIA.put("_system/kantor-log.json", JSON.stringify([ai1, ai2, ai3, ai4].map((id) => ({ at: now, agent: "periset", text: "Draft profil", ref: { type: "companies", id } }))));
-  const ok = (id, extra = {}) => ({ verdict: "lolos", issues: [], numbers: [], format: [], at: now, updated_at: row(id).updated_at || row(id).created_at, ...extra });
+  const ok = (id, extra = {}) => ({ v: 2, verdict: "lolos", issues: [], numbers: [], format: [], at: now, updated_at: row(id).updated_at || row(id).created_at, ...extra });
   await env.MEDIA.put("_system/kantor-checks.json", JSON.stringify({ [`companies:${ai1}`]: ok(ai1), [`companies:${ai2}`]: ok(ai2), [`companies:${ai3}`]: ok(ai3, { verdict: "perlu dicek" }),
     [`companies:${ai4}`]: ok(ai4, { updated_at: "2000-01-01 00:00:00" }), [`companies:${man}`]: ok(man) }));
   assert.equal((await call(env, "/api/admin/kantor/hold", { method: "POST", body: { type: "companies", id: ai2, hold: true } })).status, 401);
@@ -1842,7 +1842,7 @@ test("Periset & Tedy: huruf nyasar di nama dibuang, kode saham harus ada di sumb
     story: "Alamtri didirikan sebagai perusahaan batu bara besar di Kalimantan.\n\nKemudian tumbuh.", key_facts: "Fakta satu\nFakta dua\nFakta tiga" } }) };
   const env = createEnv({ AI });
   const { researchCompany } = await import("../src/agents.js");
-  const r = await researchCompany(env, { name: "Alamtri Resources Indonesia", preread: [{ url: "https://id.wikipedia.org/wiki/Alamtri", title: "Alamtri", text: "Alamtri Resources Indonesia adalah perusahaan batu bara. ".repeat(10) }] }, null);
+  const r = await researchCompany(env, { name: "Alamtri Resources Indonesia", preread: [{ url: "https://id.wikipedia.org/wiki/Alamtri", title: "Alamtri", text: "PT Alamtri Resources Indonesia Tbk adalah perusahaan batu bara. ".repeat(10) }] }, null);
   const row = await env.DB.prepare("SELECT name, ticker, description FROM companies WHERE id=?").bind(r.id).first();
   assert.equal(row.name, "Alamtri Resources Indonesia Tbk");
   assert.ok(!row.ticker, "ALMI tidak ada di sumber");
@@ -1903,7 +1903,7 @@ test("Evaluasi karyawan: Bagong menulis ulang hook definisi & kalimat pengisi, a
   // artikel < 250 kata → diminta sekali lagi, versi lebih panjang dipakai
   const asks = [];
   const short = { title: "Cara Indofood Menghasilkan Uang", summary: "Ringkas.", body: "## Awal\n\n" + "Indofood berdiri pada 1990 sebagai produsen makanan. ".repeat(12) };
-  const full = { ...short, body: "## Awal\n\n" + "Indofood berdiri pada 1990 sebagai produsen makanan. ".repeat(50) };
+  const full = { ...short, body: "## Awal\n\n" + Array.from({ length: 40 }, (_, i) => { const k = String.fromCharCode(97 + i % 26) + (i > 25 ? "z" : "y"); return `Bagian${k} menjelaskan pokok${k} tentang usaha${k} Indofood lewat contoh${k} sederhana.`; }).join(" ") };
   const env2 = createEnv({ AI: { run: async (m, input) => { asks.push(input.messages[1].content); return { response: asks.length === 1 ? short : full }; } } });
   await post(env2, "/api/admin/companies", { id: "indf", name: "PT Indofood Sukses Makmur Tbk", category: "Makanan", description: "Produsen makanan dan minuman.", story: "Berdiri 1990. ".repeat(40), sources: SRC, status: "published" });
   const a = await draftCompanyArticle(env2, "indf");
@@ -1962,7 +1962,7 @@ test("Tedy: Wikipedia dibaca dulu; situs yang gagal dibaca tidak menghabiskan ja
   try {
     const env = createEnv({ AI: { run: async () => ({ response: { issues: [] } }) } });
     const sources = [1, 2, 3, 4].map((i) => ({ title: `Situs ${i}`, url: `https://situs${i}.example.com/` })).concat([{ title: "Gojek — Wikipedia", url: "https://id.wikipedia.org/wiki/Gojek" }]);
-    await post(env, "/api/admin/companies", { id: "goto", name: "PT GoTo Gojek Tokopedia Tbk", category: "Teknologi", description: "Perusahaan teknologi Indonesia yang lahir dari Gojek, didirikan pada 2010 dan meluncurkan aplikasinya pada 2015.", story: "Gojek didirikan di Jakarta pada 2010 sebagai layanan ojek. ".repeat(6), ticker: "GOTO", year: "2010", sources, status: "published" });
+    await post(env, "/api/admin/companies", { id: "goto", name: "PT GoTo Gojek Tokopedia Tbk", category: "Teknologi", description: "Perusahaan teknologi Indonesia yang lahir dari Gojek, didirikan pada 2010 dan meluncurkan aplikasinya pada 2015.", story: "Gojek didirikan di Jakarta pada 2010 sebagai layanan ojek. Awalnya pesanan masuk lewat telepon ke sebuah kantor kecil. Pada 2015 aplikasinya diluncurkan dan penggunanya bertambah cepat. Layanan antar makanan menyusul setelah pengemudi makin banyak. Pembayaran digital kemudian memudahkan pelanggan bertransaksi tanpa uang tunai.", ticker: "GOTO", year: "2010", sources, status: "published" });
     const r = await factCheck(env, "companies", "goto");
     assert.equal(r.sources_read, 1); assert.equal(r.verdict, "lolos", JSON.stringify(r));
     assert.ok(hits.findIndex((u) => u.includes("wikipedia")) < hits.findIndex((u) => u.includes("situs1")), "Wikipedia dibaca lebih dulu");
@@ -2654,4 +2654,102 @@ test("Evaluasi karyawan 2: Bagong memadatkan naskah panjang, Pragos tidak riset 
   await env.MEDIA.put("_system/kantor-scripts.json", JSON.stringify([{ id: "n-a", title: "Allo Bank: Lahir 1992", company: "PT Allo Bank Indonesia Tbk", company_id: "allo", hook: "H.", points: ["a.", "b."], closing: "c.", caption: "Kamu tim A atau B?", words: 60, unverified: [], video: { state: "terunggah", youtube_id: "Rwr6ysQOmH8", at: new Date().toISOString() } }]));
   const v = (await j(await call(env, "/api/admin/kantor/video", { headers: bearer }))).data.items[0];
   assert.match(v.yt_title, /#Shorts/); assert.match(v.description, /Kamu tim A atau B\?/); assert.ok(v.tags.includes("OnivLa"));
+});
+
+test("Evaluasi karyawan 3 (mutu): sumber salah perusahaan, konten kembar, janji judul, kategori, judul tanggal", async () => {
+  const m = await import("../src/mutu.js");
+  // Pragos: kasus nyata yang pernah salah
+  const free = "PT Freeport Indonesia (PTFI) adalah perusahaan tambang mineral afiliasi dari Freeport-McMoRan dan Mineral Industri Indonesia (MIND ID).";
+  assert.equal(m.sourceFit("PT Mineral Industri Indonesia (Persero)", "Freeport Indonesia", free).ok, false, "hanya disebut sebagai pemilik");
+  assert.equal(m.sourceFit("PT Mineral Industri Indonesia (Persero)", "MIND ID", "PT Mineral Industri Indonesia (Persero) atau MIND ID adalah holding industri pertambangan BUMN.").ok, true, "nama resmi di kalimat pertama");
+  assert.equal(m.sourceFit("Pantai Indah Kapuk Dua", "Pantai Indah Kapuk", "Pantai Indah Kapuk adalah kawasan permukiman di Jakarta yang dikembangkan perusahaan Agung Sedayu.").ok, false);
+  assert.equal(m.sourceFit("Pantai Indah Kapuk Dua", "Pantai Indah Kapuk 2", "PT Pantai Indah Kapuk Dua Tbk adalah perusahaan properti di Indonesia.").ok, true, "Dua = 2");
+  assert.equal(m.sourceFit("Astra", "Astra Agro Lestari", "PT Agro Contoh adalah perusahaan perkebunan di Indonesia.").ok, false, "perusahaan segrup");
+  assert.equal(m.sourceFit("Salim Group", "Sudono Salim", "Sudono Salim (lahir 1916) adalah seorang pengusaha pendiri perusahaan Salim Group.").ok, false, "orang");
+  assert.equal(m.sourceFit("Unilever Indonesia", "Unilever", "Unilever adalah perusahaan barang konsumsi multinasional asal Britania Raya.").ok, false, "induk global");
+  assert.equal(m.sourceFit("PT Bank Central Asia Tbk", "Bank Central Asia", "PT Bank Central Asia Tbk atau BCA adalah bank swasta di Indonesia.").ok, true);
+  assert.equal(m.sourceFit("PT Indofood Sukses Makmur Tbk", "Indofood CBP", "Indofood CBP Sukses Makmur adalah anak usaha Indofood Sukses Makmur. Perusahaan ini berkantor pusat di Jakarta.").ok, false, "induk ≠ anak usaha");
+  assert.deepEqual(m.rankTitles("Agung Sedayu Group", ["Sugianto Kusuma", "Agung Sedayu Realestat Indonesia", "Agung Sedayu Group"])[0], "Agung Sedayu Group");
+  // kategori
+  assert.equal(m.tidyCategory("-Properti-Real-Estat"), "Properti Real Estat");
+  assert.equal(m.tidyCategory("makanan dan minuman", ["Makanan & Minuman"]), "Makanan & Minuman");
+  // judul
+  assert.equal(m.emptyTitle("16 Desember 2026"), true); assert.equal(m.emptyTitle("VID_20261216"), true); assert.equal(m.emptyTitle("Kisah 1990"), false);
+  assert.match(m.titleGap("Laba PT Contoh", "Perusahaan tambang.")[0], /tidak menyebut angkanya/); assert.deepEqual(m.titleGap("Laba PT Contoh", "Laba bersihnya Rp5 triliun."), []);
+  assert.match(m.titleGap("5 Fakta Contoh", "## A\n\nx\n\n## B\n\ny")[0], /hanya memuat 2/);
+  // Giman
+  assert.deepEqual(["Pemerintah Indonesia", "PT Astra Honda Motor", "Keluarga Hartono", "Djarum"].map(m.queueable), [false, true, false, true]);
+});
+
+test("Evaluasi karyawan 3 (alur): Tedy menandai yang sudah tayang, Bagong tidak menulis kembar, terbit otomatis dibatalkan", async () => {
+  const { factCheck, publishedFixes, pendingChecks } = await import("../src/factcheck.js");
+  const { draftCompanyArticle } = await import("../src/article.js");
+  const { autoPublish } = await import("../src/growth.js");
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u) => { u = String(u);
+    if (u.includes("action=raw")) return new Response("");
+    if (u.includes("wikipedia.org/w/api.php")) return Response.json({ query: { pages: [{ title: "Freeport Indonesia", extract: "PT Freeport Indonesia adalah perusahaan tambang yang sahamnya dimiliki Mineral Industri Indonesia. ".repeat(4) }] } });
+    return new Response("", { status: 404 }); };
+  const body = Array.from({ length: 40 }, (_, i) => { const k = String.fromCharCode(97 + i % 26) + (i > 25 ? "z" : "y"); return `Bagian${k} menjelaskan pokok${k} tentang usaha${k} tambang lewat contoh${k} sederhana.`; }).join(" ");
+  const asks = [];
+  const AI = { run: async (m, input) => { const s = input.messages[0].content; if (s.includes("pemeriksa fakta")) return { response: { issues: [] } }; asks.push(input.messages[1].content); return { response: { title: "Kisah Mineral Industri Indonesia", summary: "Ringkasan tentang perusahaan tambang milik negara di Indonesia ini.", body } }; } };
+  try {
+    const env = createEnv({ AI });
+    await post(env, "/api/admin/companies", { id: "mind", name: "PT Mineral Industri Indonesia (Persero)", category: "Pertambangan", description: "Perusahaan tambang.", story: "Holding tambang. " + body, sources: [{ title: "W", url: "https://id.wikipedia.org/wiki/Freeport_Indonesia" }], status: "published" });
+    const c = await factCheck(env, "companies", "mind");
+    assert.equal(c.mismatch, true); assert.match(c.format[0], /Sumber salah perusahaan/);
+    // artikel ikut tertahan karena profilnya bersumber salah
+    const a = await draftCompanyArticle(env, "mind"); const n = asks.length;
+    const ca = await factCheck(env, "insights", a.id);
+    assert.equal(ca.verdict, "perlu dicek"); assert.match(ca.format[0], /sumber yang salah/);
+    // artikel kedua yang kembar ditolak dan tidak disimpan
+    await assert.rejects(draftCompanyArticle(env, "mind"), /Artikel serupa sudah ada/); assert.ok(asks.length > n);
+    assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM insights").get().n, 1);
+    // daftar perbaikan di admin; setelah diedit, menunggu cek ulang
+    const k = (await j(await call(env, "/api/admin/kantor", { headers: bearer }))).data;
+    assert.deepEqual(k.fixes.map((x) => [x.type, x.id, x.urgent]), [["companies", "mind", true]]);
+    assert.doesNotMatch(JSON.stringify(await j(await call(env, "/api/kantor"))), /Sumber salah/, "temuan tidak bocor ke halaman publik");
+    await env.DB.prepare("UPDATE companies SET updated_at='2030-01-01 00:00:00' WHERE id='mind'").run();
+    assert.deepEqual(await publishedFixes(env), []);
+    assert.ok((await pendingChecks(env)).some((x) => x.id === "mind"), "yang diedit dicek ulang");
+    // terbit otomatis: lolos dulu, lalu ada artikel kembar yang terbit lebih dulu → batal
+    await env.DB.prepare("INSERT INTO insights (id,title,summary,body,company,sources,status,created_at) VALUES ('x1','Kisah Mineral Industri Indonesia','s',?,'PT Mineral Industri Indonesia (Persero)',?,'published','2020-01-01 00:00:00')").bind(body, JSON.stringify([{ url: "https://a.test" }])).run();
+    const row = env.DB.raw.prepare("SELECT * FROM insights WHERE id=?").get(a.id);
+    await env.MEDIA.put("_system/kantor-log.json", JSON.stringify([{ at: "2026-01-01", agent: "penulis", text: "Draft", ref: { type: "insights", id: a.id } }]));
+    await env.MEDIA.put("_system/kantor-checks.json", JSON.stringify({ [`insights:${a.id}`]: { v: 2, verdict: "lolos", format: [], issues: [], at: "2026-01-01T00:00:00Z", updated_at: row.updated_at || row.created_at } }));
+    assert.deepEqual(await autoPublish(env, { now: Date.now() + 48 * 3600e3 }), []);
+    assert.equal(env.DB.raw.prepare("SELECT status FROM insights WHERE id=?").get(a.id).status, "draft");
+  } finally { globalThis.fetch = real; }
+});
+
+test("Evaluasi karyawan 3 (Petrok & Pragos): unggahan ulang jadi draft, tautan dari deskripsi, judul tanggal, Wikipedia sibuk dicoba lagi", async () => {
+  const { syncYouTube, matchDescription, matchCompany } = await import("../src/youtube.js");
+  const { runResearchQueue, readQueue, queueEdit, findSources, fillFromLead } = await import("../src/agents.js");
+  const real = globalThis.fetch;
+  const e = (id, title, desc) => `<entry><yt:videoId>${id}</yt:videoId><title>${title}</title><link rel="alternate" href="https://www.youtube.com/shorts/${id}"/><published>2026-12-20T10:00:00+00:00</published><media:group><media:description>${desc}</media:description></media:group></entry>`;
+  let feed = `<feed>${e("CCCCCCCCCCC", "16 Desember 2026", "Siapa sangka minimarket ini awalnya warung kelontong. Kini gerainya banyak.")}${e("BBBBBBBBBBB", "Gedung yang Tidak Boleh Mati", "Kedua. #DCII")}${e("AAAAAAAAAAA", "Gedung yang Tidak Boleh Mati", "Profil lengkap DCI: https://x.test/companies/dci")}</feed>`;
+  globalThis.fetch = async (u) => { u = String(u); if (u.includes("youtube.com/feeds")) return new Response(feed); if (u.includes("wikipedia")) return new Response("<html>slow down</html>", { status: 429 }); return new Response("", { status: 404 }); };
+  try {
+    const env = createEnv({ YT_CHANNEL_ID: "UC" + "d".repeat(22) });
+    await post(env, "/api/admin/companies", { id: "dci", name: "DCI Indonesia Tbk", ticker: "DCII", category: "Teknologi", description: "d", sources: SRC, status: "published" });
+    await env.DB.prepare("INSERT INTO videos (id,title,url,description,status) VALUES ('lama','17 Desember 2026','https://www.youtube.com/shorts/DDDDDDDDDDD','Cerita bank digital yang lahir sejak lama. Lanjut.','published')").run();
+    feed = feed.replace("</feed>", e("DDDDDDDDDDD", "17 Desember 2026", "Cerita bank digital yang lahir sejak lama.") + "</feed>");
+    const r = await syncYouTube(env); assert.equal(r.ok, true, r.error);
+    assert.deepEqual(r.imported.map((x) => [x.yt[0], x.status, x.company, x.twin || ""]), [["A", "published", "DCI Indonesia Tbk", ""], ["B", "draft", "DCI Indonesia Tbk", "gedung-yang-tidak-boleh-mati"], ["C", "published", "", ""]]);
+    assert.equal(r.imported[2].title, "Siapa sangka minimarket ini awalnya warung kelontong");
+    assert.deepEqual(r.retitled, [{ id: "lama", title: "Cerita bank digital yang lahir sejak lama" }]);
+    const cos = [{ id: "bca", name: "PT Bank Central Asia Tbk" }, { id: "allo", name: "PT Allo Bank Indonesia Tbk", ticker: "BBHI" }];
+    assert.equal(matchCompany("Allo Bank: Bank Digital Sejak 1992", cos).id, "allo", "kata umum 'Bank' tidak bikin seri");
+    assert.equal(matchDescription("Bersama PT Bank Central Asia Tbk dan PT Allo Bank Indonesia Tbk", cos), null, "dua perusahaan → tidak ditebak");
+    // Wikipedia membatasi permintaan: tetap antre, gagal setelah 3 kali
+    await queueEdit(env, { name: "Djarum" });
+    for (const s of ["antre", "antre", "gagal"]) { await runResearchQueue(env, { max: 1 }); assert.equal((await readQueue(env)).items[0].status, s); }
+    // artikel tentang perusahaan lain ditolak walau satu kata namanya sama
+    globalThis.fetch = async (u) => { u = String(u);
+      if (u.includes("list=search")) return Response.json({ query: { search: [{ title: "Freeport Indonesia" }] } });
+      return Response.json({ query: { pages: [{ title: "Freeport Indonesia", extract: "PT Freeport Indonesia adalah perusahaan tambang milik Mineral Industri Indonesia. ".repeat(5) }] } }); };
+    await assert.rejects(findSources("PT Mineral Industri Indonesia (Persero)"), /bukan tentang/);
+    const v = fillFromLead({}, { url: "https://id.wikipedia.org/wiki/X", text: "PT Contoh Jaya (Persero) adalah badan usaha milik negara yang didirikan oleh Budi Santoso pada 1990. Perusahaan ini berkantor pusat di Jakarta Selatan, Indonesia. Lalu tumbuh." });
+    assert.deepEqual(v, { headquarters: "Jakarta Selatan, Indonesia", founder: "Budi Santoso", ownership: "bumn" });
+  } finally { globalThis.fetch = real; }
 });

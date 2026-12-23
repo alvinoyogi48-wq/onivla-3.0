@@ -5,6 +5,7 @@ import { cleanText, readSources } from "./util.js";
 import { readSource } from "./sources.js";
 import { askJson, unverifiedNumbers } from "./article.js";
 import { logActivity } from "./kantor.js";
+import { RULES_V, profileFit, rowIssues } from "./mutu.js";
 
 const CHECK_KEY = "_system/kantor-checks.json";
 const YT = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/))([A-Za-z0-9_-]{11})/;
@@ -50,7 +51,7 @@ export async function factCheck(env, type, id) {
   if (!row) throw Object.assign(new Error("Data tidak ditemukan"), { status: 404 });
 
   const draft = type === "insights" ? [row.title, row.summary, row.body].filter(Boolean).join("\n\n") : profileText(row);
-  const evidence = [], failed = [], read = [];
+  const evidence = [], failed = [], read = [], wiki = [];
   let web = 0, ok = 0;
   // Wikipedia dulu (selalu bisa dibaca); berhenti setelah 3 sumber web TERBACA (maks. 6 dicoba) — situs yang butuh JavaScript tidak menghabiskan jatah.
   const isWiki = (u) => /^https:\/\/[a-z-]+\.(m\.)?wikipedia\.org\/wiki\//.test(u || "");
@@ -64,12 +65,19 @@ export async function factCheck(env, type, id) {
     }
     if (ok >= 3 || web >= 6) break;
     web++;
-    try { const r = await readSource(s.url, 7000); evidence.push(`SUMBER ${r.title} — ${r.url}\n${r.text}`); read.push(s.url); ok++; }
+    try { const r = await readSource(s.url, 7000); if (isWiki(s.url)) wiki.push(r); evidence.push(`SUMBER ${r.title} — ${r.url}\n${r.text}`); read.push(s.url); ok++; }
     catch (e) { failed.push({ url: s.url, error: String(e && e.message || e).slice(0, 140) }); }
+  }
+  // Profil: sumber Wikipedia harus tentang perusahaan ini. Artikel: ikut tertahan bila profil perusahaannya bersumber salah.
+  let mismatch = "";
+  if (type === "companies" && wiki.length) {
+    const fits = wiki.map((r) => profileFit(row, r.title, r.text));
+    if (!fits.some((f) => f.ok)) mismatch = `Sumber salah perusahaan: ${[...new Set(fits.map((f) => f.reason))].slice(0, 2).join("; ")}. Ganti sumber dan tulis ulang profilnya.`;
   }
   if (type === "insights" && row.company) {
     const c = await env.DB.prepare("SELECT * FROM companies WHERE lower(name)=lower(?) LIMIT 1").bind(row.company).first();
-    if (c) evidence.push(`PROFIL PERUSAHAAN (OnivLa, bersumber):\n${profileText(c)}`);
+    if (c && ((await readChecks(env))[`companies:${c.id}`] || {}).mismatch) mismatch = `Profil ${c.name} memakai sumber yang salah; artikel ini perlu ditulis ulang setelah profilnya benar.`;
+    else if (c) evidence.push(`PROFIL PERUSAHAAN (OnivLa, bersumber):\n${profileText(c)}`);
   }
 
   let result;
@@ -87,14 +95,14 @@ Jawab JSON {"issues":[{"claim":"kutipan singkat dari DRAF","reason":"tidak ada d
     const issues = (Array.isArray(j.issues) ? j.issues : []).map((x) => ({ claim: cleanText(String(x?.claim || ""), 240), reason: cleanText(String(x?.reason || ""), 240) })).filter((x) => x.claim).slice(0, 8);
     result = { verdict: issues.length || numbers.length ? "perlu dicek" : "lolos", issues, numbers };
   }
-  result.format = formatIssues(type, row);
+  result.format = [...(mismatch ? [mismatch] : []), ...formatIssues(type, row), ...(await rowIssues(env, type, row))];
   // Kode saham wajib tertulis di sumber (mencegah kode emiten lain, mis. ALMI untuk Alamtri).
   const tk = String(row.ticker || "").toUpperCase().trim();
   if (type === "companies" && tk && evidence.length && !new RegExp(`\\b${tk.replace(/[^A-Z0-9]/g, "")}\\b`).test(evidence.join("\n")))
     result.format.push(`Kode saham ${tk} tidak ditemukan di sumber; periksa kode BEI yang benar.`);
   if (result.format.length && result.verdict === "lolos") result.verdict = "perlu dicek";
   const checks = await readChecks(env);
-  checks[`${type}:${id}`] = { ...result, at: new Date().toISOString(), updated_at: row.updated_at || row.created_at || "", sources_read: read.length, failed };
+  checks[`${type}:${id}`] = { ...result, v: RULES_V, ...(mismatch ? { mismatch: true } : {}), at: new Date().toISOString(), updated_at: row.updated_at || row.created_at || "", sources_read: read.length, failed };
   // Simpan maks. 200 hasil terbaru.
   const keys = Object.keys(checks).sort((a, b) => String(checks[a].at).localeCompare(String(checks[b].at)));
   for (const k of keys.slice(0, Math.max(0, keys.length - 200))) delete checks[k];
@@ -104,7 +112,22 @@ Jawab JSON {"issues":[{"claim":"kutipan singkat dari DRAF","reason":"tidak ada d
   return checks[`${type}:${id}`];
 }
 
-/** Draft yang belum dicek (atau berubah sejak dicek), terlama dulu; lalu yang sudah terbit tetapi belum pernah dicek. */
+/** Konten yang SUDAH TAYANG tetapi punya temuan Tedy: daftar perbaikan untuk admin (tidak ada yang diubah otomatis). */
+export async function publishedFixes(env, checks = null) {
+  const all = checks || await readChecks(env), out = [];
+  for (const [type, col] of [["companies", "name"], ["insights", "title"]]) {
+    const rows = (await env.DB.prepare(`SELECT id, ${col} AS title, created_at, updated_at FROM ${type} WHERE status='published' ORDER BY id LIMIT 500`).all()).results || [];
+    for (const r of rows) {
+      const c = all[`${type}:${r.id}`];
+      if (!c || (c.v || 1) < RULES_V || c.verdict !== "perlu dicek" || c.updated_at !== (r.updated_at || r.created_at || "")) continue; // sudah diedit → tunggu cek ulang
+      const notes = [...(c.format || []), ...(c.issues || []).map((x) => `"${x.claim}": ${x.reason}`), ...((c.numbers || []).length ? [`Angka tidak ada di sumber: ${c.numbers.join(", ")}.`] : [])];
+      out.push({ type, id: r.id, title: r.title, urgent: !!c.mismatch, notes: notes.slice(0, 6) });
+    }
+  }
+  return out.sort((a, b) => b.urgent - a.urgent || b.notes.length - a.notes.length);
+}
+
+/** Draft yang belum dicek (atau berubah sejak dicek), terlama dulu; lalu yang sudah terbit tetapi belum dicek dengan aturan terbaru atau berubah sejak dicek. */
 export async function pendingChecks(env) {
   const checks = await readChecks(env);
   const out = [], later = [];
@@ -112,8 +135,8 @@ export async function pendingChecks(env) {
     const rows = (await env.DB.prepare(`SELECT id, status, created_at, updated_at FROM ${type} WHERE status IN ('draft','published') ORDER BY created_at LIMIT 100`).all()).results || [];
     for (const r of rows) {
       const c = checks[`${type}:${r.id}`];
-      if (r.status === "draft" && (!c || c.updated_at !== (r.updated_at || r.created_at || ""))) out.push({ type, id: r.id });
-      else if (r.status === "published" && !c) later.push({ type, id: r.id });
+      if (r.status === "draft" && (!c || (c.v || 1) < RULES_V || c.updated_at !== (r.updated_at || r.created_at || ""))) out.push({ type, id: r.id });
+      else if (r.status === "published" && (!c || (c.v || 1) < RULES_V || c.updated_at !== (r.updated_at || r.created_at || ""))) later.push({ type, id: r.id });
     }
   }
   return [...out, ...later];

@@ -2,6 +2,7 @@
 // Prinsip: artikel SELALU dibuat sebagai draft; hanya terbit sendiri lewat growth.js bila lolos semua cek Tedy. Bahan HANYA deskripsi video + profil perusahaan
 // yang bersumber, dan setiap angka yang tidak ada di bahan ditandai untuk diperiksa admin.
 import { cleanText, slug, readSources } from "./util.js";
+import { articleIssues, twinArticle, titleKey } from "./mutu.js";
 
 export const DEFAULT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const RESERVED = new Set(["new"]);
@@ -12,6 +13,9 @@ ATURAN WAJIB:
 2. Jika BAHAN tipis, jangan mengarang fakta baru: jelaskan lebih dalam fakta yang ada (artinya bagi pembaca, istilah bisnisnya, pelajarannya) sampai panjangnya cukup.
 7. Bedakan merek milik perusahaan dan merek mitra/lisensi; ikuti persis apa yang tertulis di BAHAN.
 8. Judul wajib menyebut nama perusahaan dan tidak boleh mengubah atau melebih-lebihkan klaim di BAHAN (mis. "produksi batu bara terbesar kedua" jangan menjadi "penghasil uang terbesar kedua").
+9. Jangan mengulang fakta yang sama di bagian lain. Setiap paragraf memberi informasi atau penjelasan baru. Jangan menutup dengan daftar poin yang mengulang isi di atasnya.
+10. Hindari kalimat kosong seperti "memainkan peran penting", "terus berinovasi", "dapat menjadi contoh", "telah membuktikan diri". Jelaskan istilah bisnis dengan contoh sehari-hari.
+11. Judul harus ditepati isi: jangan menulis "laba", "pendapatan", atau "harga" di judul bila BAHAN tidak memuat angkanya. Paragraf pertama langsung berisi fakta paling menarik, bukan definisi.
 3. Bukan saran investasi. Jangan menyarankan membeli atau menjual saham.
 4. Tulis nama media persis "OnivLa". Jangan menyebut dirimu AI.
 5. Format isi: paragraf dipisah satu baris kosong; subjudul diawali "## "; poin diawali "- ". Tanpa tanda bintang, tanpa tautan.
@@ -39,8 +43,19 @@ async function askArticle(env, system, material) {
     const again = await askJson(env, system, `BAHAN:\n\n${material}\n\nDRAFT SEBELUMNYA TERLALU PENDEK (${words(j.body)} kata, minimal 350). Tulis ulang lengkap 350-600 kata dengan 3-5 subjudul. Perdalam penjelasan fakta yang ada; tetap JANGAN menambah fakta, angka, atau nama yang tidak ada di BAHAN.\nDraft sebelumnya: ${JSON.stringify(j)}`, { max: 2600, temperature: 0.5, schema: SCHEMA_ARTICLE }).catch(() => null);
     if (again && again.title && words(again.body) > words(j.body)) j = again;
   }
+  // Tedy menahan artikel yang berulang, penuh kalimat pengisi, atau judulnya tidak ditepati → perbaiki dulu sebelum disimpan (maks. 2 kali).
+  const nums = (x) => unverifiedNumbers(`${x.title}\n${x.summary || ""}\n${x.body}`, material);
+  const faults = (x) => [...articleIssues(x), ...(words(x.body) < MIN_ARTICLE_WORDS ? [`Isi hanya ${words(x.body)} kata.`] : []), ...(nums(x).length ? [`Angka tidak ada di BAHAN: ${nums(x).join(", ")}; hapus.`] : [])];
+  for (let i = 0; i < 2 && j && j.title && j.body; i++) {
+    const bad = faults(j);
+    if (!bad.length) break;
+    const again = await askJson(env, system, `BAHAN:\n\n${material}\n\nDRAFT SEBELUMNYA DITOLAK PEMERIKSA:\n- ${bad.join("\n- ")}\nTulis ulang lengkap (350-600 kata, 3-5 subjudul) dan perbaiki semua temuan itu. Tetap JANGAN menambah fakta, angka, atau nama yang tidak ada di BAHAN.\nDraft sebelumnya: ${JSON.stringify(j)}`, { max: 2600, temperature: 0.5, schema: SCHEMA_ARTICLE }).catch(() => null);
+    if (again && again.title && again.body && faults(again).length < bad.length) j = again;
+  }
   return j;
 }
+/** Galat khusus: artikel serupa sudah ada (bukan kegagalan AI, jadi tidak perlu dicoba lagi). */
+const twinError = (t) => Object.assign(new Error(`Artikel serupa sudah ada: "${t.title}" (${t.id})`), { twin: true, twinId: t.id });
 
 /** Bahan untuk AI: deskripsi video + profil perusahaan (hanya kolom berisi). */
 export function buildMaterial(video, company) {
@@ -134,7 +149,7 @@ export function unverifiedNumbers(text, material) {
 }
 
 /** Buat draft artikel untuk satu video. Mengembalikan {id, title, unverified} atau melempar galat. */
-export async function draftArticle(env, videoId) {
+export async function draftArticle(env, videoId, { allowTwin = false } = {}) {
   if (!env.AI || typeof env.AI.run !== "function") throw new Error("Workers AI belum aktif (binding AI di wrangler.toml)");
   const video = await env.DB.prepare("SELECT * FROM videos WHERE id=?").bind(videoId).first();
   if (!video) throw new Error("Video tidak ditemukan");
@@ -144,6 +159,14 @@ export async function draftArticle(env, videoId) {
   const sources = readSources(company.sources);
   if (!sources.length) throw new Error(`Profil ${company.name} belum punya sumber`);
 
+  // Video unggahan ulang (judul sama) tidak dibuatkan artikel kedua.
+  const others = (await env.DB.prepare("SELECT id, title, url FROM videos WHERE id!=? AND lower(company)=lower(?)").bind(videoId, video.company).all()).results || [];
+  const sib = others.filter((v) => titleKey(v.title) === titleKey(video.title));
+  for (const v of [video, ...sib]) {
+    const old = await env.DB.prepare("SELECT id, title FROM insights WHERE status!='archived' AND instr(sources, ?) > 0 LIMIT 1").bind(v.url || "-").first();
+    if (old && !allowTwin) throw twinError(old);
+  }
+
   const material = buildMaterial(video, company);
   const j = await askArticle(env, SYSTEM, material);
   if (!j.title || !j.body) throw new Error("Jawaban AI tidak lengkap (judul/isi kosong); coba lagi");
@@ -152,6 +175,8 @@ export async function draftArticle(env, videoId) {
   const body = cleanText(tidyBody(j.body), 20000);
   const summary = cleanText(fixBrand(j.summary || ""), 400);
   if (body.length < 300) throw new Error("Draft AI terlalu pendek; lengkapi deskripsi video lalu coba lagi");
+  const twin = await twinArticle(env, { title, body, company: company.name });
+  if (twin && !allowTwin) throw twinError(twin); // admin boleh meminta artikel kedua; Tedy tetap menandainya kembar
 
   const base = slug(title) || slug(video.title) || "artikel";
   let id = RESERVED.has(base) ? base + "-artikel" : base;
@@ -177,6 +202,8 @@ export async function draftCompanyArticle(env, companyId) {
   const body = cleanText(tidyBody(j.body), 20000);
   const summary = cleanText(fixBrand(j.summary || ""), 400);
   if (body.length < 300) throw new Error("Draft AI terlalu pendek");
+  const twin = await twinArticle(env, { title, body, company: company.name });
+  if (twin) throw twinError(twin);
   const base = slug(title) || slug(company.name) || "artikel";
   let id = RESERVED.has(base) ? base + "-artikel" : base;
   for (let n = 2; await env.DB.prepare("SELECT 1 FROM insights WHERE id=?").bind(id).first(); n++) id = `${base}-${n}`;

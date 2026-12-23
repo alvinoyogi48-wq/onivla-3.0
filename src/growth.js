@@ -7,6 +7,7 @@
 import { json, fail } from "./util.js";
 import { readJson, writeJson, logActivity, deskOf } from "./kantor.js";
 import { readChecks, factCheck } from "./factcheck.js";
+import { RULES_V, rowIssues } from "./mutu.js";
 import { buildRecord, updateRecord } from "./content.js";
 import { draftCompanyArticle } from "./article.js";
 
@@ -30,6 +31,7 @@ export function autoState(type, row, check, maker, held, enabled = true) {
   if (!AI_MAKERS.has(maker)) return { state: "tidak", reason: "draft manual: terbitkan sendiri" };
   if (!check) return { state: "tidak", reason: "belum dicek Tedy" };
   if (check.updated_at !== (row.updated_at || row.created_at || "")) return { state: "tidak", reason: "diubah sejak dicek; menunggu cek ulang" };
+  if ((check.v || 1) < RULES_V) return { state: "tidak", reason: "menunggu cek ulang dengan aturan terbaru" };
   if (check.verdict !== "lolos" || (check.format || []).length) return { state: "tidak", reason: `Tedy: ${check.verdict}` };
   if (held) return { state: "ditahan", reason: "ditahan Alvino" };
   const at = new Date(Math.max(ts(row.created_at), ts(check.at)) + AUTO_DELAY_MS).toISOString();
@@ -50,6 +52,14 @@ export async function autoPublish(env, { now = Date.now(), max = 3, cols = {}, e
       const key = `${type}:${row.id}`;
       const st = autoState(type, row, checks[key], made.get(key), !!holds[key]);
       if (st.state !== "tunggu" || ts(st.at) > now) continue;
+      // Pemeriksaan terakhir: konten lain bisa saja terbit selama masa tunggu 24 jam dan membuat draft ini jadi kembar.
+      const late = await rowIssues(env, type, row);
+      if (late.length) {
+        checks[key] = { ...checks[key], verdict: "perlu dicek", format: late };
+        await writeJson(env, "_system/kantor-checks.json", checks);
+        await logActivity(env, "pemeriksa", `Batal terbit otomatis "${row.name || row.title}": ${late.join(" ")}`, { type, id: row.id });
+        continue;
+      }
       const rec = buildRecord(type, { status: "published" }, row);
       const title = type === "companies" ? row.name : row.title;
       if (rec.errors.length) { out.push({ key, title, error: rec.errors[0] }); continue; }

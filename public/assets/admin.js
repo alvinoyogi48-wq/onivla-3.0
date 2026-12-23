@@ -583,7 +583,14 @@
           it.type !== "videos" ? h("button", { class: "btn ghost sm", type: "button", text: it.check ? "Cek fakta ulang" : "Cek fakta", onclick: (e) => runCheck(it, e.target) }) : null,
           h("button", { class: "btn sm", type: "button", text: "Setujui & terbitkan", onclick: (e) => decide(it, "published", e.target) }),
           h("button", { class: "btn ghost sm", type: "button", text: "Tolak", onclick: (e) => decide(it, "archived", e.target) })))))
-        : h("p", { class: "muted small", text: "Tidak ada yang menunggu. Semua beres 👍" }));
+        : h("p", { class: "muted small", text: "Tidak ada yang menunggu. Semua beres 👍" }),
+      // Konten yang sudah tayang tetapi punya temuan Tedy: diperbaiki admin, tidak ada yang diubah otomatis.
+      ...((d.fixes || []).length ? [h("h3", { id: "kantor-fixes" }, "Sudah tayang, perlu diperbaiki ", h("span", { class: "badge draft", text: String(d.fixes.length) })),
+        h("div", { class: "cat-list" }, ...d.fixes.map((it) => h("div", { class: "cat-row inbox-row" },
+          h("div", {}, h("span", { class: "tag-type", text: TYPE_LABEL[it.type] }), " ", h("b", { text: it.title }), it.urgent ? h("span", { class: "badge archived", text: "utama" }) : null,
+            ...it.notes.map((t) => h("p", { class: "small warn-text", text: t }))),
+          h("div", { class: "acts" }, h("button", { class: "btn sm", type: "button", text: "Perbaiki", onclick: () => openItem(it) }),
+            h("button", { class: "btn ghost sm", type: "button", text: "Cek fakta ulang", onclick: (e) => runCheck(it, e.target) })))))] : []));
 
     // Antrean Periset
     const qName = h("input", { type: "text", placeholder: "mis. PT Telkom Indonesia (Persero) Tbk", autocomplete: "off", "aria-label": "Nama perusahaan untuk diriset" });
