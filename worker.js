@@ -38,12 +38,13 @@ import { siteOpsAdmin, backupDatabase, isMonthlySlot, serveGoogleVerification } 
 import { factCheck, factCheckPending } from "./src/factcheck.js";
 import { queueEdit, runResearchQueue } from "./src/agents.js";
 import { bursaPublik, bursaAdmin, hasBursa, bursaCache } from "./src/bursa.js";
-import { MIGRASI_0007 } from "./src/bursa-tabel.js";
+import { ekstremPublik, hasEkstrem, ekstremCache } from "./src/ekstrem.js";
+import { MIGRASI_0007, MIGRASI_0008 } from "./src/bursa-tabel.js";
 import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { kartuAdmin, kartuAuto, autoCards } from "./src/kartu.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.4.3";
+const VERSION = "4.5.0";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -88,6 +89,7 @@ const writableCols = (type, v4, tt = true) => Object.keys(SPECS[type].fields)
 const SAFE_MIGRATIONS = {
   "0006_video_tiktok.sql": { done: hasTikTok, sql: "ALTER TABLE videos ADD COLUMN tiktok_url TEXT NOT NULL DEFAULT ''", cache: tiktokCache },
   "0007_game_bursa.sql": { done: hasBursa, sql: MIGRASI_0007, cache: bursaCache },
+  "0008_game_ekstrem.sql": { done: hasEkstrem, sql: MIGRASI_0008, cache: ekstremCache },
 };
 async function runMigration(request, env) {
   const b = await bodyJson(request);
@@ -492,6 +494,7 @@ async function route(request, env) {
       return json({ ok: true, service: "onivla-api", version: VERSION, db, schema, stats: db ? await hasStats(env) : false, tiktok: db ? await hasTikTok(env) : false, game: db ? await hasBursa(env) : false, admin_configured: secretConfigured(env) });
     }
     if (path === "/api/hit") return method === "POST" ? recordHit(request, env, url) : fail("Method not allowed", 405);
+    if (path === "/api/game/ekstrem" || path.startsWith("/api/game/ekstrem/")) return ekstremPublik(request, env, url, path, method);
     if (path.startsWith("/api/game/")) return bursaPublik(request, env, url, path, method);
     if (path.startsWith("/api/admin/") || path === "/api/admin") return adminApi(request, env, url, path, method);
     if (method === "GET" || method === "HEAD") {

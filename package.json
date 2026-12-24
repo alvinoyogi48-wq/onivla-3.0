@@ -12,7 +12,7 @@
     "build:pages": "node scripts/build-pages.mjs",
     "build:game": "node scripts/build-game.mjs",
     "check": "node scripts/check.mjs",
-    "test": "node --disable-warning=ExperimentalWarning --test test/api.test.mjs test/episode.test.mjs test/baju.test.mjs test/bursa.test.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test test/api.test.mjs test/episode.test.mjs test/baju.test.mjs test/bursa.test.mjs test/ekstrem.test.mjs",
     "preview": "node --disable-warning=ExperimentalWarning scripts/preview.mjs",
     "seed:make": "node scripts/make-seed.mjs",
     "predeploy": "npm run check && npm test",

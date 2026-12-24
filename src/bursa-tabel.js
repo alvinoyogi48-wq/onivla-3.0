@@ -9,3 +9,9 @@ export const MIGRASI_0007 = [
   "CREATE TABLE IF NOT EXISTS game_milik ( minggu TEXT NOT NULL, pemain TEXT NOT NULL, usaha TEXT NOT NULL, lembar INTEGER NOT NULL, modal REAL NOT NULL, PRIMARY KEY (minggu, pemain, usaha) )",
   "CREATE TABLE IF NOT EXISTS game_transaksi ( id INTEGER PRIMARY KEY AUTOINCREMENT, minggu TEXT NOT NULL, pemain TEXT NOT NULL, usaha TEXT NOT NULL, sisi TEXT NOT NULL, lembar INTEGER NOT NULL, nilai REAL NOT NULL, waktu INTEGER NOT NULL, jaga INTEGER NOT NULL )",
 ];
+// Isi migrations/0008_game_ekstrem.sql (dicek sama oleh test).
+export const MIGRASI_0008 = [
+  "CREATE TABLE IF NOT EXISTS game_ekstrem ( id TEXT PRIMARY KEY, pemain TEXT NOT NULL, hari INTEGER NOT NULL, tamat INTEGER NOT NULL DEFAULT 0, minggu TEXT NOT NULL, waktu INTEGER NOT NULL )",
+  "CREATE INDEX IF NOT EXISTS game_ekstrem_minggu ON game_ekstrem (minggu, hari)",
+  "CREATE INDEX IF NOT EXISTS game_ekstrem_pemain ON game_ekstrem (pemain, hari)",
+];

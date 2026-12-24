@@ -198,16 +198,19 @@
     let d;
     try { d = (await api("/api/admin/game")).data; } catch (e) { box.replaceChildren(title, h("p", { class: "err", text: e.message })); return; }
     if (!d.siap) {
-      const buka = h("button", { class: "btn sm", type: "button", text: "Buka Bursa Pemain" });
-      buka.onclick = async () => { buka.disabled = true; try { await api("/api/admin/migrate", "POST", { name: "0007_game_bursa.sql" }); toast("Bursa Pemain dibuka."); renderGame(box); } catch (e) { toast(e.message); buka.disabled = false; } };
+      const buka = h("button", { class: "btn sm", type: "button", text: "Buka Bursa Pemain dan papan peringkat" });
+      buka.onclick = async () => { buka.disabled = true; try { await api("/api/admin/migrate", "POST", { name: "0007_game_bursa.sql" }); await api("/api/admin/migrate", "POST", { name: "0008_game_ekstrem.sql" }); toast("Bursa Pemain dan papan peringkat dibuka."); renderGame(box); } catch (e) { toast(e.message); buka.disabled = false; } };
       box.replaceChildren(title, h("p", { class: "small", text: "Gamenya sudah bisa dimainkan. Bursa antar pemain dan papan skor belum dibuka. Tombol ini hanya menambah tabel baru, data lama tidak berubah." }), h("div", { class: "toolbar" }, buka));
       return;
     }
+    const bukaE = d.ekstremSiap ? null : h("button", { class: "btn sm", type: "button", text: "Buka papan peringkat Ekstrem" });
+    if (bukaE) bukaE.onclick = async () => { bukaE.disabled = true; try { await api("/api/admin/migrate", "POST", { name: "0008_game_ekstrem.sql" }); toast("Papan peringkat Ekstrem dibuka."); renderGame(box); } catch (e) { toast(e.message); bukaE.disabled = false; } };
     const baris = (jenis, x, ket) => { const b = h("button", { class: "btn sm", type: "button", text: x.sembunyi ? "Tampilkan" : "Sembunyikan" });
       b.onclick = async () => { b.disabled = true; try { await api("/api/admin/game", "POST", { jenis, id: x.id, sembunyi: !x.sembunyi }); renderGame(box); } catch (e) { toast(e.message); b.disabled = false; } };
       return h("li", {}, `${x.nama}${ket ? ` (${ket})` : ""} `, b); };
     box.replaceChildren(title, h("p", { class: "small", text: `${d.jumlah} pemain terdaftar. Sembunyikan nama yang tidak pantas; pemainnya langsung hilang dari papan skor.` }),
       h("h4", { text: "Papan skor minggu ini" }), d.papan.length ? h("ol", { class: "small" }, ...d.papan.map((x) => h("li", { text: `${x.nama}, Rp${x.nilai.toLocaleString("id-ID")}` }))) : h("p", { class: "small", text: "Belum ada pemain yang masuk papan skor." }),
+      h("h4", { text: "Peringkat mode Ekstrem" }), bukaE || (d.ekstrem.length ? h("ul", { class: "small" }, ...d.ekstrem.map((x) => baris("pemain", x, `peringkat ${x.ke}, ${x.hari} hari`))) : h("p", { class: "small", text: "Belum ada rekor yang tercatat." })),
       h("h4", { text: "Pemain terbaru" }), d.pemain.length ? h("ul", { class: "small" }, ...d.pemain.slice(0, 12).map((x) => baris("pemain", x))) : h("p", { class: "small", text: "Belum ada pemain." }),
       h("h4", { text: "Perusahaan pemain" }), d.usaha.length ? h("ul", { class: "small" }, ...d.usaha.slice(0, 12).map((x) => baris("usaha", x, `${x.kode}, milik ${x.pemilik}`))) : h("p", { class: "small", text: "Belum ada perusahaan pemain." }));
   }

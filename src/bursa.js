@@ -3,6 +3,7 @@
 // Harga memakai kolam likuiditas (uang x saham tetap), jadi membeli menaikkan harga dan menjual menurunkannya.
 import { json, fail } from "./util.js";
 import { clientIp } from "./auth.js";
+import { hasEkstrem, papanEkstrem, ekstremPapanCache } from "./ekstrem.js";
 
 export const ATURAN = { modal: 1e8, biaya: 0.003, porsi: 0.25, jeda: 2, tahan: 120, akun: 10, usaha: 300, tikMenit: 10, minTransaksi: 3 };
 const KOLAM = { uang: 5e8, saham: 5e5 };
@@ -82,7 +83,7 @@ async function keadaan(env, now) {
   return { m, F, J, P };
 }
 
-async function kenali(request, env) {
+export async function kenali(request, env) {
   const [id, kunci] = String(request.headers.get("x-pemain") || "").split(".");
   if (!/^p[0-9a-f]{16}$/.test(id || "") || !/^[0-9a-f]{48}$/.test(kunci || "")) return null;
   const p = await env.DB.prepare("SELECT * FROM game_pemain WHERE id = ?").bind(id).first();
@@ -188,7 +189,7 @@ async function transaksi(env, pemain, b, now, request) {
   return fail("Bursa sedang ramai. Coba sekali lagi.", 409);
 }
 
-async function isiJson(request) {
+export async function isiJson(request) {
   if (Number(request.headers.get("content-length") || 0) > 2048) return null;
   try { const t = await request.text(); if (t.length > 2048) return null; const v = JSON.parse(t); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch { return null; }
 }
@@ -235,10 +236,11 @@ export async function bursaPublik(request, env, url, path, method, now = Date.no
   }
   if (path === "/api/game/hapus") {
     // Pemain bisa menghapus akunnya sendiri; perusahaannya ikut hilang dari bursa.
-    await env.DB.batch([
+    const E = await hasEkstrem(env);
+    await env.DB.batch([...(E ? [env.DB.prepare("DELETE FROM game_ekstrem WHERE pemain = ?").bind(p.id)] : []),
       env.DB.prepare("UPDATE game_usaha SET sembunyi = 1, nama = 'Dihapus' WHERE pemain = ?").bind(p.id),
       env.DB.prepare("UPDATE game_pemain SET nama = 'Dihapus', nama_kunci = id, kunci_hash = '', jaringan = '', sembunyi = 1 WHERE id = ?").bind(p.id)]);
-    papanCache.get(env.DB)?.clear();
+    papanCache.get(env.DB)?.clear(); ekstremPapanCache.delete(env.DB);
     return json({ ok: true });
   }
   return fail("Route not found", 404);
@@ -250,12 +252,12 @@ export async function bursaAdmin(request, env, method, now = Date.now()) {
   if (method === "GET") {
     const q = async (s) => (await env.DB.prepare(s).all()).results || [];
     const [jumlah, pemain, usaha] = await Promise.all([env.DB.prepare("SELECT COUNT(*) AS n FROM game_pemain").first(), q("SELECT id, nama, aktif, sembunyi, dibuat FROM game_pemain ORDER BY dibuat DESC LIMIT 50"), q("SELECT u.id, u.nama, u.kode, u.sembunyi, p.nama AS pemilik FROM game_usaha u JOIN game_pemain p ON p.id = u.pemain ORDER BY u.dibuat DESC LIMIT 50")]);
-    return json({ ok: true, data: { siap: true, jumlah: jumlah.n, pemain, usaha, papan: (await hitungPapan(env, mingguKe(now), now, true)).slice(0, 10) } });
+    return json({ ok: true, data: { siap: true, jumlah: jumlah.n, pemain, usaha, papan: (await hitungPapan(env, mingguKe(now), now, true)).slice(0, 10), ekstremSiap: await hasEkstrem(env), ekstrem: (await hasEkstrem(env)) ? (await papanEkstrem(env, null, now, true)).slice(0, 10) : [] } });
   }
   if (method !== "POST") return fail("Method not allowed", 405);
   const b = await isiJson(request), T = { pemain: "game_pemain", usaha: "game_usaha" }[b && b.jenis];
   if (!T || typeof b.id !== "string") return fail("Data tidak lengkap", 422);
   const r = await env.DB.prepare(`UPDATE ${T} SET sembunyi = ? WHERE id = ?`).bind(b.sembunyi ? 1 : 0, b.id).run();
-  papanCache.get(env.DB)?.clear();
+  papanCache.get(env.DB)?.clear(); ekstremPapanCache.delete(env.DB);
   return r.meta.changes ? json({ ok: true }) : fail("Tidak ditemukan", 404);
 }
