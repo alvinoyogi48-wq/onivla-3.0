@@ -43,7 +43,7 @@ import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { kartuAdmin, kartuAuto, autoCards } from "./src/kartu.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.2.5";
+const VERSION = "4.2.6";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
