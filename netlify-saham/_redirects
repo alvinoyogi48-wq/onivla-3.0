@@ -1,0 +1,6 @@
+# Alamat pendek game: halaman dan gambarnya diteruskan dari website utama, jadi otomatis ikut versi terbaru.
+/                https://onivla-3-0.alvinoyogi99.workers.dev/juragan            200!
+/juragan         /                      301!
+/juragan-aset/*  https://onivla-3-0.alvinoyogi99.workers.dev/juragan-aset/:splat 200!
+/assets/*        https://onivla-3-0.alvinoyogi99.workers.dev/assets/:splat       200!
+/*               https://onivla-3-0.alvinoyogi99.workers.dev/:splat              302!

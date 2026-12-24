@@ -19,7 +19,7 @@
  *   GET/POST /api/admin/media                             DELETE /api/admin/media/<key>[?force=1]
  */
 import { json, fail, cleanText, escapeLike, slug, readSources } from "./src/util.js";
-import { withHeaders } from "./src/security.js";
+import { withHeaders, denganCors } from "./src/security.js";
 import { SPECS, V4_FIELDS, TIKTOK_FIELDS, buildRecord, insertRecord, updateRecord, mapCompany, mapVideo, mapInsight } from "./src/content.js";
 import { SECTORS, SECTOR_BY_SLUG, OWNERSHIP } from "./src/sectors.js";
 import { authenticate, clearFailures, clientIp, isLimited, makeSessionValue, recordFailure, secretConfigured, sessionCookie, tokenMatches, REMEMBER_SECONDS } from "./src/auth.js";
@@ -44,7 +44,7 @@ import { syncYouTube, youtubeAdmin } from "./src/youtube.js";
 import { kartuAdmin, kartuAuto, autoCards } from "./src/kartu.js";
 import { renderCompany, renderInsight, renderSector, renderVideo, sitemapXml, robotsTxt } from "./src/seo.js";
 
-const VERSION = "4.6.0";
+const VERSION = "4.6.1";
 const PUBLIC_CACHE = { "cache-control": "public, max-age=30" };
 const PAGE_CACHE = "public, max-age=60";
 const MAX_JSON_BYTES = 256 * 1024;
@@ -486,6 +486,7 @@ async function route(request, env) {
   const method = request.method.toUpperCase();
 
   if (path.startsWith("/api/")) {
+    if (method === "OPTIONS" && path.startsWith("/api/game/")) return denganCors(request, new Response(null, { status: 204 }));
     if (method === "OPTIONS") return new Response(null, { status: 204, headers: { allow: "GET,POST,PUT,PATCH,DELETE,OPTIONS" } });
     if (path === "/api/health" && method === "GET") {
       let db = false;
@@ -494,8 +495,8 @@ async function route(request, env) {
       return json({ ok: true, service: "onivla-api", version: VERSION, db, schema, stats: db ? await hasStats(env) : false, tiktok: db ? await hasTikTok(env) : false, game: db ? await hasBursa(env) : false, admin_configured: secretConfigured(env) });
     }
     if (path === "/api/hit") return method === "POST" ? recordHit(request, env, url) : fail("Method not allowed", 405);
-    if (path === "/api/game/ekstrem" || path.startsWith("/api/game/ekstrem/")) return ekstremPublik(request, env, url, path, method);
-    if (path.startsWith("/api/game/")) return bursaPublik(request, env, url, path, method);
+    if (path === "/api/game/ekstrem" || path.startsWith("/api/game/ekstrem/")) return denganCors(request, await ekstremPublik(request, env, url, path, method));
+    if (path.startsWith("/api/game/")) return denganCors(request, await bursaPublik(request, env, url, path, method));
     if (path.startsWith("/api/admin/") || path === "/api/admin") return adminApi(request, env, url, path, method);
     if (method === "GET" || method === "HEAD") {
       const r = await publicApi(env, url, path);

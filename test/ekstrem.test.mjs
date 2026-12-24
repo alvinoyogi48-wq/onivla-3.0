@@ -78,3 +78,14 @@ test("ekstrem: akun dihapus atau disembunyikan hilang dari papan", async () => {
   assert.equal((await api(env, "ekstrem", { now })).data.semua.jumlah, 0);
   assert.equal((await catat(env, b, await tiket(env), 9, 0, now + 50 * HARI)).status, 403);
 });
+test("game: alamat Netlify boleh memanggil server game, alamat lain dan admin tidak", async () => {
+  const env = createEnv(), N = "https://onivla-saham.netlify.app", J = "https://jahat.example", h = (o) => ({ headers: { origin: o } });
+  const pre = await call(env, "/api/game/daftar", { method: "OPTIONS", ...h(N) });
+  assert.equal(pre.status, 204); assert.equal(pre.headers.get("access-control-allow-origin"), N); assert.match(pre.headers.get("access-control-allow-headers"), /x-pemain/);
+  assert.equal((await call(env, "/api/game/daftar", { method: "OPTIONS", ...h(J) })).headers.get("access-control-allow-origin"), null);
+  const r = await call(env, "/api/game/ekstrem/mulai", { method: "POST", body: {}, ...h(N) });
+  assert.equal(r.status < 300, true); assert.equal(r.headers.get("access-control-allow-origin"), N); assert.equal(r.headers.get("access-control-allow-credentials"), null);
+  assert.equal((await call(env, "/api/game/ekstrem/mulai", { method: "POST", body: {}, ...h(J) })).status, 403);
+  const b = await call(env, "/api/game/bursa", h(N)); assert.equal(b.headers.get("access-control-allow-origin"), N);
+  for (const p of ["/api/admin/game", "/api/health"]) assert.equal((await call(env, p, h(N))).headers.get("access-control-allow-origin"), null);
+});

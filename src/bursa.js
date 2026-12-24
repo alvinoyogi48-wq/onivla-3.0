@@ -1,6 +1,7 @@
 // Bursa Pemain (game Juragan Saham): bursa antar pemain asli dan papan skor mingguan.
 // Pengaman skor: tidak ada angka dari HP pemain yang dipercaya. Uang, harga, dan transaksi dihitung di sini.
 // Harga memakai kolam likuiditas (uang x saham tetap), jadi membeli menaikkan harga dan menjual menurunkannya.
+import { asalGame } from "./security.js";
 import { json, fail } from "./util.js";
 import { clientIp } from "./auth.js";
 import { hasEkstrem, papanEkstrem, ekstremPapanCache } from "./ekstrem.js";
@@ -195,8 +196,7 @@ export async function isiJson(request) {
 }
 export async function bursaPublik(request, env, url, path, method, now = Date.now()) {
   if (!(await hasBursa(env)) || !env.ADMIN_TOKEN) return fail("Bursa Pemain belum dibuka.", 503);
-  const origin = request.headers.get("origin");
-  if (method !== "GET" && origin && origin !== url.origin) return fail("Permintaan ditolak.", 403);
+  if (method !== "GET" && !asalGame(request, url)) return fail("Permintaan ditolak.", 403);
   if (path === "/api/game/bursa" && method === "GET") {
     const p = request.headers.has("x-pemain") ? await kenali(request, env) : null;
     if (request.headers.has("x-pemain") && !p) return fail("Akunmu tidak dikenali.", 401);

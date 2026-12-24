@@ -1,6 +1,7 @@
 // Papan peringkat mode Ekstrem (game Juragan Saham): siapa yang bertahan paling lama.
 // Permainannya berjalan di HP pemain, jadi server tidak bisa memeriksa isinya. Yang dijaga: tiap permainan memegang tiket
 // bertanda tangan server berisi waktu mulainya, dan jumlah hari tidak bisa melebihi waktu nyata yang sudah lewat.
+import { asalGame } from "./security.js";
 import { json, fail } from "./util.js";
 import { kenali, isiJson, mingguKe } from "./bursa.js";
 
@@ -54,8 +55,7 @@ async function lihat(env, p, now, segar) {
 
 export async function ekstremPublik(request, env, url, path, method, now = Date.now()) {
   if (!(await hasEkstrem(env)) || !env.ADMIN_TOKEN) return fail("Papan peringkat belum dibuka.", 503);
-  const origin = request.headers.get("origin");
-  if (method !== "GET" && origin && origin !== url.origin) return fail("Permintaan ditolak.", 403);
+  if (method !== "GET" && !asalGame(request, url)) return fail("Permintaan ditolak.", 403);
   const ada = request.headers.has("x-pemain"), p = ada ? await kenali(request, env) : null;
   if (path === "/api/game/ekstrem" && method === "GET") {
     if (ada && !p) return fail("Akunmu tidak dikenali.", 401);

@@ -1,0 +1,6 @@
+# Situs Netlify khusus game (terpisah dari website jualan). Base directory: netlify-saham
+[build]
+  publish = "."
+  command = ""
+  # Hanya dibangun ulang kalau isi folder ini berubah, supaya kuota Netlify tidak terpakai.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."

@@ -8,10 +8,19 @@
 # Game Juragan Saham: skrip tetap hanya dari situs ini; gaya sebaris diizinkan untuk grafik dan animasinya.
 /juragan
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://onivla-3-0.alvinoyogi99.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /juragan-aset/*
   Cache-Control: public, max-age=86400
+
+# Kode game selalu dicek ulang, supaya pergantian versi tidak menyisakan kode lama di HP pemain.
+/juragan-aset/game.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+
+/juragan-aset/game.css
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
 
 /assets/*
   Cache-Control: public, max-age=86400
