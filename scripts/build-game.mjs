@@ -15,7 +15,7 @@ s = s.replace(/<(\w+)([^>]*?) style="([^"]+)"/g, (_, t, a, g) => { const k = "g"
 const desk = "Bangun perusahaanmu dari nol, bawa IPO, rekrut karyawan AI, lalu adu cuan di Bursa Pemain. Gratis, uangnya mainan.";
 s = s.replace(/<meta name="claude:search"[^>]*>\n?/, "").replace(/<link rel="stylesheet" href="https:\/\/fonts[^>]*>\n?/, "")
   .replace("@@", () => `<link rel="stylesheet" href="${tulis("game.css", css + tambahan)}">
-<meta name="juragan-online" content="${SITE}"><meta name="description" content="${desk}"><link rel="canonical" href="${SITE}/juragan"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<meta name="juragan-online" content="${SITE}"><meta name="description" content="${desk}"><link rel="canonical" href="${SITE}/juragan"><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/juragan-aset/juragan.webmanifest"><link rel="apple-touch-icon" href="/juragan-aset/ikon-apple.png"><meta name="theme-color" content="#0b8553">
 <meta property="og:type" content="website"><meta property="og:site_name" content="OnivLa"><meta property="og:title" content="Juragan Saham OnivLa"><meta property="og:description" content="${desk}"><meta property="og:url" content="${SITE}/juragan"><meta property="og:image" content="${SITE}/juragan-aset/og-juragan.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">`)
   .replace("##", () => `<script src="${tulis("game.js", jsMentah)}" defer></script>`);
 writeFileSync(join(ROOT, "public/juragan.html"), s);

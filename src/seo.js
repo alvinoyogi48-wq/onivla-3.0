@@ -356,6 +356,7 @@ export async function sitemapXml(env, site, v4 = false) {
     url(site + "/originals", "", "weekly", "0.8"),
     url(site + "/insights", "", "weekly", "0.8"),
     url(site + "/kantor", "", "daily", "0.5"),
+    url(site + "/juragan", "", "weekly", "0.6"),
     url(site + "/companies/sector", "", "weekly", "0.7"),
     ...(ss.results || []).filter((r) => SECTOR_BY_SLUG[r.sector]).map((r) => url(`${site}/companies/sector/${r.sector}`, "", "weekly", "0.7")),
     ...(cs.results || []).map((r) => url(`${site}/companies/${encodeURIComponent(r.id)}`, dateOnly(r.updated_at), "monthly", "0.7")),
