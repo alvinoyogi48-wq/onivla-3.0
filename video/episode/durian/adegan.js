@@ -156,7 +156,7 @@ const BT = [
 const lv = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
 export const kamera = (S, f) => { const di = (i, f) => { const B = BT[i], z = i < BT.length - 1 ? BT[i + 1][0] : N, t = (f - B[0]) / (z - B[0]); return { pos: lv(B[1], B[3], t), look: lv(B[2], B[4], t), fov: lerp(B[5], B[6], t), roll: B[7] }; };
   const cp = (A, B, t) => ({ pos: lv(A.pos, B.pos, t), look: lv(A.look, B.look, t), fov: lerp(A.fov, B.fov, t), roll: lerp(A.roll, B.roll, t) });
-  let i = BT.length - 1; while (i && f < BT[i][0]) i--; let c = di(i, f); const w = BT[i][8], d = f - BT[i][0]; if (i && d < w) { const t = E.smooth((d + 1) / (w + 1)), h = BT[i][9] * Math.sin(Math.PI * t) ** 0.55, to = c; c = cp(di(i - 1, f), to, t); if (BT[i][9] > 9) { const a = di(i - 1, f), k = t ** 2.2; c.pos[0] = lerp(a.pos[0], to.pos[0], k); c.look[0] = lerp(a.look[0], to.look[0], k); } c.pos[1] += h; c.look[1] += h * 0.6; }
+  let i = BT.length - 1; while (i && f < BT[i][0]) i--; let c = di(i, f); const w = BT[i][8], d = f - BT[i][0]; if (i && d < w) { const t = E.smooth((d + 1) / (w + 1)), h = BT[i][9] * Math.sin(Math.PI * t) ** 0.55, to = c; c = cp(di(i - 1, f), to, t); if (BT[i][9] > 9) { const a = di(i - 1, f), k = t ** 2.2; c.pos[0] = lerp(a.pos[0], to.pos[0], k); c.look[0] = lerp(a.look[0], to.look[0], k); c.pos[2] = lerp(a.pos[2], to.pos[2], k); } c.pos[1] += h; c.look[1] += h * 0.6; }
   if (f >= SOAL) c = cp(c, di(0, 0), E.smooth(Math.min(1, (f - SOAL) / (AKH - SOAL))));
   const g = guncang(f) * 0.09; return { ...c, pos: [X0 + c.pos[0], c.pos[1] + g, c.pos[2]], look: [X0 + c.look[0], c.look[1] + g, c.look[2]], shadowAt: [X0 + c.look[0], Math.max(0, c.look[1] - 2.5), Math.max(-7, Math.min(1, c.look[2] + 2))] }; };
 export const PROP = {};
