@@ -33,3 +33,14 @@ Adegan khusus disimpan di `video/episode/<id perusahaan>/` dan dipakai otomatis 
 ## Aturan umum
 - Tulis selalu "OnivLa". Balas dengan bahasa Indonesia santai.
 - Minta persetujuan sebelum menggabungkan ke `main`, karena `main` langsung tayang.
+
+## Hashtag dan kata kunci konten (permintaan pemilik, 25 Des 2026)
+
+- Setiap konten baru: pilih topik, caption, teks sampul, dan hashtag dari **Wawasan Pencarian Kreator** TikTok (screenshot dari pemilik), bukan tebakan.
+- Kata pencarian dijadikan hashtag tanpa spasi, 4-6 buah, dan hanya yang benar-benar cocok dengan isi video. Kata utamanya juga ditulis utuh di kalimat pertama caption.
+- Data 25 Des 2026 (cepat basi, minta screenshot baru kalau sudah lewat sekitar 2 minggu):
+  - Animasi umum: animasi baru yang wajib dicoba (166 rb, naik), animasi makhluk fiksi ilmiah (57 rb, kesenjangan konten tinggi), cuplikan dan kelanjutan cerita serial animasi (29,6 rb, naik), cerita horor kartun animasi (5,7 rb).
+  - Jualan skill: konten ai animasi (12,4 rb), cara membuat video animasi kartun (900, naik), AI animated video production (27,4 rb).
+  - Di balik layar: people behind animated storytelling channels (96,9 rb, naik).
+  - Game: bagikan game favoritmu yang wajib dicoba (60,2 rb, naik), pilihan game yang layak dimainkan (32,9 rb).
+- Hindari kata ramai yang tidak nyambung (misalnya "template edit").
