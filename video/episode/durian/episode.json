@@ -1,0 +1,213 @@
+{
+ "teaser": "Satu Durian, Se-Indonesia Ditolak?!",
+ "tanpaJudul": true,
+ "warna": "asli",
+ "segs": [
+  {
+   "ep": "d0",
+   "kind": "badai",
+   "mulai": "Gara-gara",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "Gara-gara"
+  },
+  {
+   "ep": "d1",
+   "kind": "badai",
+   "mulai": "ditolak",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "ditolak"
+  },
+  {
+   "ep": "d2",
+   "kind": "badai",
+   "mulai": "Ditolak siapa",
+   "baju": "jaket",
+   "suby": 1770,
+   "line": "Ditolak siapa"
+  },
+  {
+   "ep": "d3",
+   "kind": "badai",
+   "mulai": "Padahal",
+   "baju": "jaket",
+   "suby": 1720,
+   "line": "Padahal"
+  },
+  {
+   "ep": "d4",
+   "kind": "badai",
+   "mulai": "Empat belas",
+   "baju": "jaket",
+   "suby": 1720,
+   "line": "Empat belas"
+  },
+  {
+   "ep": "d5",
+   "kind": "badai",
+   "mulai": "durian segar",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "durian segar"
+  },
+  {
+   "ep": "d6",
+   "kind": "badai",
+   "mulai": "Syaratnya",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "Syaratnya"
+  },
+  {
+   "ep": "d7",
+   "kind": "badai",
+   "mulai": "ketahuan",
+   "baju": "jaket",
+   "suby": 1790,
+   "line": "ketahuan"
+  },
+  {
+   "ep": "d8",
+   "kind": "badai",
+   "mulai": "Satu aja",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "Satu aja"
+  },
+  {
+   "ep": "d9",
+   "kind": "badai",
+   "mulai": "pintunya bisa",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "pintunya bisa"
+  },
+  {
+   "ep": "d10",
+   "kind": "badai",
+   "mulai": "Buat semua",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "Buat semua"
+  },
+  {
+   "ep": "d11",
+   "kind": "badai",
+   "mulai": "Terus kalau",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "Terus kalau"
+  },
+  {
+   "ep": "d12",
+   "kind": "badai",
+   "mulai": "yang di sini",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "yang di sini"
+  },
+  {
+   "ep": "d13",
+   "kind": "badai",
+   "mulai": "Kamu tim",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "Kamu tim"
+  },
+  {
+   "ep": "d14",
+   "kind": "badai",
+   "mulai": "Soalnya",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "Soalnya"
+  }
+ ],
+ "peristiwa": {
+  "tolak": {
+   "saat": "ditolak"
+  },
+  "siapa": {
+   "saat": "Ditolak siapa"
+  },
+  "china": {
+   "saat": "China"
+  },
+  "padahal": {
+   "saat": "Padahal"
+  },
+  "dibuka": {
+   "saat": "dibuka"
+  },
+  "tgl": {
+   "saat": "Empat belas"
+  },
+  "segar": {
+   "saat": "durian segar"
+  },
+  "boleh": {
+   "saat": "boleh masuk"
+  },
+  "syarat": {
+   "saat": "Syaratnya"
+  },
+  "tiap": {
+   "saat": "Tiap buah"
+  },
+  "ketahuan": {
+   "saat": "ketahuan"
+  },
+  "asal": {
+   "saat": "asal kebunnya"
+  },
+  "ktp": {
+   "saat": "Kayak punya"
+  },
+  "satu": {
+   "saat": "Satu aja"
+  },
+  "langgar": {
+   "saat": "melanggar"
+  },
+  "tutup": {
+   "saat": "pintunya bisa"
+  },
+  "tutup2": {
+   "saat": "ditutup"
+  },
+  "petani": {
+   "saat": "Buat semua"
+  },
+  "terus": {
+   "saat": "Terus kalau"
+  },
+  "bagus": {
+   "saat": "bagus"
+  },
+  "kirim": {
+   "saat": "dikirim"
+  },
+  "disini": {
+   "saat": "yang di sini"
+  },
+  "mahal": {
+   "saat": "makin mahal"
+  },
+  "kamu": {
+   "saat": "Kamu"
+  },
+  "ekspor": {
+   "saat": "ekspor"
+  },
+  "makan": {
+   "saat": "atau tim"
+  },
+  "makan2": {
+   "saat": "makan sendiri"
+  },
+  "soal": {
+   "saat": "Soalnya"
+  }
+ }
+}

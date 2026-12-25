@@ -231,6 +231,32 @@ if JOB.get("episode") == "tempo":
     place(sfx, whoosh(0.7), e("sendiri") - .25, 0.6); place(sfx, pop(), e("nov"), 0.7); place(sfx, pop(), F(P["nov"] + 16), 0.7); place(sfx, chime_up(), e("sama"), 0.5)
     for j in range(3): place(sfx, pop(), F(P["orang"] - 2 + j * 4), 0.5)
     place(sfx, pop(), e("laporan"), 0.8); place(sfx, ding(1175), e("laporan"), 0.4); place(sfx, whoosh(0.8), e("soal"), 0.7); P = {}
+if JOB.get("episode") == "durian":
+    e = lambda k: F(P[k])
+    # gerbang raksasa: sirene, pintu dibanting, durian melompat, cap, lalu alarm lagi
+    def dentum(d=0.8):
+        t = np.arange(int(d * SR)) / SR; f = 45 + 95 * np.exp(-t * 20); return (np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 5)).astype(np.float32)
+    def sirene(d):
+        t = np.arange(int(d * SR)) / SR; f = 640 + 190 * np.sin(2 * np.pi * 1.6 * t); return (np.tanh(2 * np.sin(2 * np.pi * np.cumsum(f) / SR)) * np.minimum(1, t / 0.1) * np.minimum(1, (d - t) / 0.25) * 0.4).astype(np.float32)
+    def derit(d=0.6):
+        t = np.arange(int(d * SR)) / SR; return (lp(noise(d), 500)[: len(t)] * (0.5 + 0.5 * np.sin(2 * np.pi * 19 * t)) * np.sin(np.pi * t / d) * 1.4).astype(np.float32)
+    place(sfx, sirene(e("tolak")), 0.0, 0.16); place(sfx, derit(e("tolak") - 0.8), 0.8, 0.5); place(sfx, dentum(), e("tolak") + .05, 1.0); place(sfx, scratch(), e("tolak") + .07, 0.35)
+    place(sfx, whoosh(0.7), e("siapa") - .2, 0.6); place(sfx, swish(), e("china") - .2, 0.6); place(sfx, big_bell(), e("china"), 0.45)
+    place(sfx, whoosh(0.7), e("padahal") - .2, 0.5); place(sfx, derit(0.7), e("dibuka") - .2, 0.7); place(sfx, chime_up(), e("dibuka") + .2, 0.6)
+    place(sfx, dentum(0.4), e("tgl") + .1, 0.7); place(sfx, ding(1175), e("tgl") + .1, 0.4)
+    for j in range(8): place(sfx, boing(), e("segar") + j * .33, 0.2)
+    place(sfx, pop(), e("boleh"), 0.8); place(sfx, chime_up(), e("boleh") + .03, 0.5)
+    place(sfx, whoosh(0.8), e("syarat") - .25, 0.65)
+    for j in range(9): place(sfx, ding(660 * 2 ** (j / 12)), F(P["ketahuan"] + j * 3.2), 0.28)
+    place(sfx, pop(), e("asal"), 0.7); place(sfx, pop(), e("ktp") + .07, 0.9); place(sfx, ding(1568), e("ktp") + .1, 0.5)
+    place(sfx, boing(), e("satu"), 0.5); place(sfx, sting(), e("langgar"), 0.8); place(sfx, sirene(e("petani") + .9 - e("langgar")), e("langgar"), 0.17)
+    place(sfx, whoosh(0.7), e("tutup") - .25, 0.6); place(sfx, derit(0.7), e("tutup") + .1, 0.6); place(sfx, dentum(), e("tutup2") + .07, 1.0)
+    place(sfx, derit(0.6), e("terus") - .1, 0.5); place(sfx, chime_up(), e("terus") + .3, 0.4)
+    for j in range(5): place(sfx, boing(), e("terus") + .3 + j * .33, 0.2)
+    place(sfx, whoosh(0.8), e("disini") - .3, 0.65); place(sfx, pop(), e("disini"), 0.6)
+    for j in range(5): place(sfx, ding(784 * 2 ** (j * 2 / 12)), e("mahal") + j * .11, 0.35)
+    place(sfx, whoosh(0.7), e("kamu") - .25, 0.55); place(sfx, pop(), e("ekspor"), 0.8); place(sfx, pop(), e("makan"), 0.8); place(sfx, ding(1318), e("makan2"), 0.35)
+    place(sfx, whoosh(0.8), e("soal"), 0.6); place(sfx, sirene(DUR - e("soal")), e("soal"), 0.14); P = {}
 for j, fr in enumerate(sorted(P.values())):
     if all(abs(fr - e) > 3 for e in EVF): place(sfx, pop(), F(fr), 0.7); place(sfx, ding(1046 * 2 ** (j * 2 / 12)), F(fr), 0.35)
 
