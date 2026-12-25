@@ -1,0 +1,216 @@
+{
+ "teaser": "Tarif Ini Sebentar Lagi Hilang!",
+ "tanpaJudul": true,
+ "warna": "asli",
+ "segs": [
+  {
+   "ep": "t0",
+   "kind": "badai",
+   "mulai": "Lihat harga",
+   "baju": "jaket",
+   "suby": 1560,
+   "line": "Lihat harga"
+  },
+  {
+   "ep": "t1",
+   "kind": "badai",
+   "mulai": "Tiga ribu lima ratus",
+   "baju": "jaket",
+   "suby": 1560,
+   "line": "Tiga ribu lima ratus"
+  },
+  {
+   "ep": "t2",
+   "kind": "badai",
+   "mulai": "Satu Januari",
+   "baju": "jaket",
+   "suby": 1560,
+   "line": "Satu Januari"
+  },
+  {
+   "ep": "t3",
+   "kind": "badai",
+   "mulai": "Pertama kalinya",
+   "baju": "jaket",
+   "suby": 1560,
+   "line": "Pertama kalinya"
+  },
+  {
+   "ep": "t4",
+   "kind": "badai",
+   "mulai": "Waktu itu",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "Waktu itu"
+  },
+  {
+   "ep": "t5",
+   "kind": "badai",
+   "mulai": "Sekarang",
+   "baju": "jaket",
+   "suby": 1720,
+   "line": "Sekarang"
+  },
+  {
+   "ep": "t6",
+   "kind": "badai",
+   "mulai": "Semuanya bangun",
+   "baju": "jaket",
+   "suby": 1720,
+   "line": "Semuanya bangun"
+  },
+  {
+   "ep": "t7",
+   "kind": "badai",
+   "mulai": "tarifnya",
+   "baju": "jaket",
+   "suby": 1560,
+   "line": "tarifnya"
+  },
+  {
+   "ep": "t8",
+   "kind": "badai",
+   "mulai": "Padahal",
+   "baju": "jaket",
+   "suby": 1560,
+   "line": "Padahal"
+  },
+  {
+   "ep": "t9",
+   "kind": "badai",
+   "mulai": "Sisanya",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "Sisanya"
+  },
+  {
+   "ep": "t10",
+   "kind": "badai",
+   "mulai": "Tarif barunya",
+   "baju": "jaket",
+   "suby": 1760,
+   "line": "Tarif barunya"
+  },
+  {
+   "ep": "t11",
+   "kind": "badai",
+   "mulai": "Tapi ada",
+   "baju": "jaket",
+   "suby": 1760,
+   "line": "Tapi ada"
+  },
+  {
+   "ep": "t12",
+   "kind": "badai",
+   "mulai": "Tenang",
+   "baju": "jaket",
+   "suby": 1760,
+   "line": "Tenang"
+  },
+  {
+   "ep": "t13",
+   "kind": "badai",
+   "mulai": "Lima ribu itu",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "Lima ribu itu"
+  },
+  {
+   "ep": "t14",
+   "kind": "badai",
+   "mulai": "Sebelum jawab",
+   "baju": "jaket",
+   "suby": 1560,
+   "line": "Sebelum jawab"
+  }
+ ],
+ "peristiwa": {
+  "tiga": {
+   "saat": "Tiga ribu lima ratus"
+  },
+  "hilang": {
+   "saat": "hilang"
+  },
+  "jan": {
+   "saat": "Satu Januari"
+  },
+  "naik": {
+   "saat": "naik"
+  },
+  "sejak": {
+   "saat": "Pertama kalinya"
+  },
+  "dua05": {
+   "saat": "sejak dua"
+  },
+  "waktu": {
+   "saat": "Waktu itu"
+  },
+  "gaji": {
+   "saat": "gaji minimum"
+  },
+  "ratus": {
+   "saat": "delapan ratus"
+  },
+  "skrg": {
+   "saat": "Sekarang"
+  },
+  "juta": {
+   "saat": "Lima koma"
+  },
+  "bangun": {
+   "saat": "Semuanya bangun"
+  },
+  "tarifnya": {
+   "saat": "tarifnya"
+  },
+  "tidur": {
+   "saat": "tidur"
+  },
+  "padahal": {
+   "saat": "Padahal"
+  },
+  "tiga13": {
+   "saat": "tiga belas"
+  },
+  "sisa": {
+   "saat": "Sisanya"
+  },
+  "pemprov": {
+   "saat": "Pemprov"
+  },
+  "baru": {
+   "saat": "Tarif barunya"
+  },
+  "belum": {
+   "saat": "Belum diumumkan"
+  },
+  "usul": {
+   "saat": "Tapi ada usulan"
+  },
+  "tenang": {
+   "saat": "Tenang"
+  },
+  "lansia": {
+   "saat": "lansia"
+  },
+  "cari": {
+   "saat": "pencari kerja"
+  },
+  "gratis": {
+   "saat": "tetap gratis"
+  },
+  "lima": {
+   "saat": "Lima ribu itu"
+  },
+  "mahal": {
+   "saat": "kemahalan"
+  },
+  "murah": {
+   "saat": "atau masih"
+  },
+  "soal": {
+   "saat": "Sebelum jawab"
+  }
+ }
+}
