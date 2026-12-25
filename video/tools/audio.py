@@ -246,8 +246,12 @@ if JOB.get("episode") == "durian":
     place(sfx, dentum(0.4), e("tgl") + .1, 0.7); place(sfx, ding(1175), e("tgl") + .1, 0.4)
     for j in range(8): place(sfx, boing(), e("segar") + j * .33, 0.2)
     place(sfx, pop(), e("boleh"), 0.8); place(sfx, chime_up(), e("boleh") + .03, 0.5)
-    place(sfx, whoosh(0.8), e("syarat") - .25, 0.65)
+    place(sfx, whoosh(0.8), e("syarat") - .45, 0.65)
     for j in range(9): place(sfx, ding(660 * 2 ** (j / 12)), F(P["ketahuan"] + j * 3.2), 0.28)
+    place(sfx, whoosh(0.7), e("tgl") - .25, 0.55); place(sfx, dentum(0.35), e("tiap") + .2, 0.7)
+    place(sfx, tick(), e("ktp") + .25, 1.0); place(sfx, ding(2093), e("ktp") + .27, 0.5)  # kamera foto
+    tt = np.arange(int(0.5 * SR)) / SR; tl = (np.sign(np.sin(2 * np.pi * 370 * tt)) + np.sign(np.sin(2 * np.pi * 466 * tt))) * 0.2 * np.minimum(1, (0.5 - tt) / 0.1); place(sfx, lp(tl, 1800).astype(np.float32), e("bagus"), 0.45)  # klakson truk
+    place(sfx, whoosh(0.6), e("ktp") - .25, 0.5); place(sfx, whoosh(0.6), e("satu") - .3, 0.5); place(sfx, whoosh(0.7), e("terus") - .25, 0.55)
     place(sfx, pop(), e("asal"), 0.7); place(sfx, pop(), e("ktp") + .07, 0.9); place(sfx, ding(1568), e("ktp") + .1, 0.5)
     place(sfx, boing(), e("satu"), 0.5); place(sfx, sting(), e("langgar"), 0.8); place(sfx, sirene(e("petani") + .9 - e("langgar")), e("langgar"), 0.17)
     place(sfx, whoosh(0.7), e("tutup") - .25, 0.6); place(sfx, derit(0.7), e("tutup") + .1, 0.6); place(sfx, dentum(), e("tutup2") + .07, 1.0)
