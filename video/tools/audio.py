@@ -231,6 +231,38 @@ if JOB.get("episode") == "tempo":
     place(sfx, whoosh(0.7), e("sendiri") - .25, 0.6); place(sfx, pop(), e("nov"), 0.7); place(sfx, pop(), F(P["nov"] + 16), 0.7); place(sfx, chime_up(), e("sama"), 0.5)
     for j in range(3): place(sfx, pop(), F(P["orang"] - 2 + j * 4), 0.5)
     place(sfx, pop(), e("laporan"), 0.8); place(sfx, ding(1175), e("laporan"), 0.4); place(sfx, whoosh(0.8), e("soal"), 0.7); P = {}
+if JOB.get("episode") == "transjakarta":
+    e = lambda k: F(P[k])
+    # satu bus melaju: polisi tidur, dengkur, tahun mundur, uang menumpuk, bus digotong, papan berputar
+    def dentum(d=0.7):
+        t = np.arange(int(d * SR)) / SR; f = 45 + 95 * np.exp(-t * 20); return (np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 6)).astype(np.float32)
+    def deru(d):
+        t = np.arange(int(d * SR)) / SR; f = 62 + 7 * np.sin(2 * np.pi * 0.35 * t); s = np.sin(2 * np.pi * np.cumsum(f) / SR) + 0.5 * np.sin(4 * np.pi * np.cumsum(f) / SR); return ((s + 0.6 * lp(noise(d), 260)[: len(t)]) * np.minimum(1, t / 0.15) * np.minimum(1, (d - t) / 0.3) * 0.5).astype(np.float32)
+    def dengkur(d=0.75):
+        t = np.arange(int(d * SR)) / SR; return (lp(noise(d), 700)[: len(t)] * (0.55 + 0.45 * np.sin(2 * np.pi * 27 * t)) * np.sin(np.pi * t / d) ** 2 * 1.5).astype(np.float32)
+    def klakson(d=0.4):
+        t = np.arange(int(d * SR)) / SR; return lp((np.sign(np.sin(2 * np.pi * 370 * t)) + np.sign(np.sin(2 * np.pi * 466 * t))) * 0.2 * np.minimum(1, (d - t) / 0.1), 1800).astype(np.float32)
+    place(sfx, deru(e("sejak")), 0.0, 0.16); place(sfx, dentum(), F(3), 1.0); place(sfx, boing(), F(5), 0.7); place(sfx, dentum(0.4), F(20), 0.6)
+    place(sfx, dengkur(), F(52), 0.4); place(sfx, boing(), e("hilang") - .1, 0.6); place(sfx, sting(), e("hilang") - .05, 0.5)
+    place(sfx, whoosh(0.7), e("jan") - .35, 0.5); place(sfx, pop(), e("jan") - .05, 0.8); place(sfx, chime_up(), e("naik"), 0.5)
+    place(sfx, whoosh(1.0), e("sejak") - .2, 0.7)
+    for j in range(20): place(sfx, tick(), F(P["sejak"] + j * 1.7), 0.45)
+    place(sfx, ding(988), e("dua05") + .4, 0.4); place(sfx, whoosh(0.7), e("waktu") - .3, 0.45)
+    for j in range(4): place(sfx, dentum(0.25), F(P["gaji"] + j * (P["ratus"] - P["gaji"]) / 4), 0.5)
+    place(sfx, pop(), e("ratus") - .05, 0.7); place(sfx, whoosh(0.8), e("skrg") - .15, 0.55)
+    for j in range(16): place(sfx, ding(523 * 2 ** (j / 12)), F(P["juta"] - 3 + j * 2), 0.22)
+    place(sfx, pop(), e("juta") + .2, 0.7)
+    for j in range(6): place(sfx, boing(), e("bangun") + j * .1, 0.25)
+    place(sfx, whoosh(0.9), e("tarifnya") - .3, 0.5)
+    for j in range(2): place(sfx, dengkur(), e("tidur") + .1 + j * .85, 0.45)
+    place(sfx, whoosh(0.7), e("padahal") - .35, 0.5); place(sfx, pop(), e("padahal"), 0.7); place(sfx, swish(), e("tiga13") - .2, 0.6); place(sfx, dentum(), e("tiga13"), 1.0)
+    place(sfx, whoosh(0.8), e("sisa") - .2, 0.6); place(sfx, dentum(0.5), e("sisa") + .35, 0.6); place(sfx, pop(), e("pemprov"), 0.8); place(sfx, dentum(0.5), e("pemprov") + .85, 0.6)
+    for j in range(8): place(sfx, tick(), F(P["baru"] + j * 3.2), 0.6)
+    place(sfx, sting(), e("belum") + .05, 0.5); place(sfx, pop(), e("usul") + .2, 0.8)
+    place(sfx, whoosh(0.8), e("tenang") - .4, 0.5); place(sfx, ding(1318), e("tenang"), 0.35)
+    for k in ("lansia", "cari"): place(sfx, pop(), e(k), 0.5)
+    place(sfx, chime_up(), e("gratis"), 0.6); place(sfx, whoosh(0.9), e("lima") - .45, 0.55); place(sfx, ding(1568), e("lima"), 0.45)
+    place(sfx, boing(), e("mahal"), 0.7); place(sfx, boing(), e("murah"), 0.7); place(sfx, klakson(), e("soal") - .35, 0.4); place(sfx, deru(DUR - e("soal") + .3), e("soal") - .3, 0.16); P = {}
 if JOB.get("episode") == "durian":
     e = lambda k: F(P[k])
     # gerbang raksasa: sirene, pintu dibanting, durian melompat, cap, lalu alarm lagi
