@@ -188,6 +188,10 @@ if segs:
     dur = segs[-1]['b'] / 30
     ev.append(f'Dialogue: 3,{ts(0)},{ts(dur)},T,,0,0,0,,{{\\an7\\pos(0,0)\\c{AMBER}\\alpha&H30&\\bord0\\shad0\\p1\\fscx0\\t(0,{int(dur * 1000)},\\fscx100)}}m 0 0 l 1080 0 1080 8 0 8{{\\p0}}')
 
+# catatan kecil sepanjang video (episode khusus), mis. "Bukan ajakan beli atau jual saham"
+if segs and job.get('catatan'):
+    ev.append(f"Dialogue: 2,{ts(0)},{ts(segs[-1]['b'] / 30 + 1)},T,,0,0,0,,{{\\an5\\pos(540,1840)\\fs34\\alpha&H18&}}{esc(job['catatan'])}")
+
 head = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080

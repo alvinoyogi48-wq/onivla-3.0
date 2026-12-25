@@ -1,0 +1,240 @@
+{
+ "teaser": "Timothy Punya Saham Rugi?!",
+ "catatan": "Bukan ajakan beli atau jual saham",
+ "segs": [
+  {
+   "ep": "t0",
+   "kind": "badai",
+   "mulai": "Timothy Ronald",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "Timothy Ronald"
+  },
+  {
+   "ep": "t1",
+   "kind": "badai",
+   "mulai": "rugi",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "rugi"
+  },
+  {
+   "ep": "t2",
+   "kind": "badai",
+   "mulai": "Perusahaannya",
+   "baju": "jaket",
+   "suby": 1580,
+   "line": "Perusahaannya"
+  },
+  {
+   "ep": "t3",
+   "kind": "badai",
+   "mulai": "Majalah",
+   "baju": "jaket",
+   "suby": 1580,
+   "line": "Majalah"
+  },
+  {
+   "ep": "t4",
+   "kind": "badai",
+   "mulai": "Pas kabarnya",
+   "baju": "jaket",
+   "suby": 1580,
+   "line": "Pas kabarnya"
+  },
+  {
+   "ep": "t5",
+   "kind": "badai",
+   "mulai": "loncat",
+   "baju": "jaket",
+   "suby": 1580,
+   "line": "loncat"
+  },
+  {
+   "ep": "t6",
+   "kind": "badai",
+   "mulai": "Besoknya",
+   "baju": "jaket",
+   "suby": 1580,
+   "line": "Besoknya"
+  },
+  {
+   "ep": "t7",
+   "kind": "badai",
+   "mulai": "Bursa turun",
+   "baju": "jaket",
+   "suby": 1580,
+   "line": "Bursa turun"
+  },
+  {
+   "ep": "t8",
+   "kind": "badai",
+   "mulai": "sahamnya dikunci",
+   "baju": "jaket",
+   "suby": 1720,
+   "line": "sahamnya dikunci"
+  },
+  {
+   "ep": "t8b",
+   "kind": "badai",
+   "mulai": "dua minggu",
+   "baju": "jaket",
+   "suby": 1330,
+   "line": "dua minggu"
+  },
+  {
+   "ep": "t9",
+   "kind": "badai",
+   "mulai": "Begitu dibuka",
+   "baju": "jaket",
+   "suby": 1330,
+   "line": "Begitu dibuka"
+  },
+  {
+   "ep": "t10",
+   "kind": "badai",
+   "mulai": "langsung turun",
+   "baju": "jaket",
+   "suby": 1580,
+   "line": "langsung turun"
+  },
+  {
+   "ep": "t11",
+   "kind": "badai",
+   "mulai": "Yang beli",
+   "baju": "jaket",
+   "suby": 1580,
+   "line": "Yang beli"
+  },
+  {
+   "ep": "t12",
+   "kind": "badai",
+   "mulai": "Timothy sendiri",
+   "baju": "jaket",
+   "suby": 1345,
+   "line": "Timothy sendiri"
+  },
+  {
+   "ep": "t13",
+   "kind": "badai",
+   "mulai": "Akhir November",
+   "baju": "jaket",
+   "suby": 1520,
+   "line": "Akhir November"
+  },
+  {
+   "ep": "t14",
+   "kind": "badai",
+   "mulai": "Kamu ikut",
+   "baju": "jaket",
+   "suby": 1700,
+   "line": "Kamu ikut"
+  },
+  {
+   "ep": "t15",
+   "kind": "badai",
+   "mulai": "Soalnya",
+   "baju": "jaket",
+   "suby": 1690,
+   "line": "Soalnya"
+  }
+ ],
+ "peristiwa": {
+  "rugi": {
+   "saat": "rugi"
+  },
+  "siapa": {
+   "saat": "Perusahaannya"
+  },
+  "tempo": {
+   "saat": "Tempo"
+  },
+  "majalah": {
+   "saat": "Majalah"
+  },
+  "dibredel": {
+   "saat": "dibredel"
+  },
+  "kali": {
+   "saat": "dua kali"
+  },
+  "pas": {
+   "saat": "Pas kabarnya"
+  },
+  "kabar": {
+   "saat": "kabarnya"
+  },
+  "loncat": {
+   "saat": "loncat"
+  },
+  "persen": {
+   "saat": "tiga puluh"
+  },
+  "sehari": {
+   "saat": "Sehari"
+  },
+  "besok": {
+   "saat": "Besoknya"
+  },
+  "naik": {
+   "saat": "naik lagi"
+  },
+  "bursa": {
+   "saat": "Bursa turun"
+  },
+  "tangan": {
+   "saat": "tangan"
+  },
+  "kunci": {
+   "saat": "dikunci"
+  },
+  "dua": {
+   "saat": "dua minggu"
+  },
+  "buka": {
+   "saat": "dibuka"
+  },
+  "turun": {
+   "saat": "langsung turun"
+  },
+  "pucuk": {
+   "saat": "Yang beli"
+  },
+  "nyangkut": {
+   "saat": "nyangkut"
+  },
+  "sendiri": {
+   "saat": "Timothy sendiri"
+  },
+  "nov": {
+   "saat": "Akhir November"
+  },
+  "sama": {
+   "saat": "masih sama"
+  },
+  "kamu": {
+   "saat": "Kamu"
+  },
+  "orang": {
+   "saat": "orangnya"
+  },
+  "laporan": {
+   "saat": "atau baca"
+  },
+  "soal": {
+   "saat": "Soalnya"
+  },
+  "punya": {
+   "saat": "punya saham"
+  },
+  "saham": {
+   "saat": "saham"
+  },
+  "lagi": {
+   "saat": "rugi",
+   "geser": -3
+  }
+ },
+ "tanpaJudul": true,
+ "warna": "asli"
+}
