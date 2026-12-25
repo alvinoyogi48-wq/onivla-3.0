@@ -1,5 +1,5 @@
 // Merakit game Juragan Saham: game-src/juragan.html (satu berkas) → public/juragan.html + public/juragan-aset/. Jalankan: npm run build:game
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,4 +19,10 @@ s = s.replace(/<meta name="claude:search"[^>]*>\n?/, "").replace(/<link rel="sty
 <meta property="og:type" content="website"><meta property="og:site_name" content="OnivLa"><meta property="og:title" content="Juragan Saham OnivLa"><meta property="og:description" content="${desk}"><meta property="og:url" content="${SITE}/juragan"><meta property="og:image" content="${SITE}/juragan-aset/og-juragan.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">`)
   .replace("##", () => `<script src="${tulis("game.js", jsMentah)}" defer></script>`);
 writeFileSync(join(ROOT, "public/juragan.html"), s);
+// Berkas kerja tanpa internet: nama simpanannya ikut isi halaman dan gambar, jadi tiap versi baru membersihkan yang lama.
+const inti = ["/juragan", ...[...s.matchAll(/(?:href|src)="(\/juragan-aset\/game\.(?:css|js)\?v=\w+)"/g)].map((m) => m[1])];
+const gbr = readdirSync(join(ROOT, "public/juragan-aset/gambar")).sort();
+const hs = createHash("sha1").update(s); for (const f of gbr) hs.update(f).update(readFileSync(join(ROOT, "public/juragan-aset/gambar", f)));
+if (inti.length !== 3) throw Error("berkas inti tidak lengkap");
+writeFileSync(join(ROOT, "public/juragan-sw.js"), readFileSync(join(ROOT, "game-src/juragan-sw.js"), "utf8").replace("__VERSI__", hs.digest("hex").slice(0, 8)).replace("__INTI__", JSON.stringify(inti)).replace("__GAMBAR__", JSON.stringify(gbr.map((f) => "/juragan-aset/gambar/" + f))));
 console.log("juragan.html dirakit");

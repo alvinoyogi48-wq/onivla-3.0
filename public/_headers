@@ -22,6 +22,9 @@
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate
 
+/juragan-sw.js
+  Cache-Control: public, max-age=0, must-revalidate
+
 /assets/*
   Cache-Control: public, max-age=86400
 
