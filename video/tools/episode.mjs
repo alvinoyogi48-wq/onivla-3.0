@@ -37,5 +37,5 @@ export function episodeUntuk(akar, companyId, words, frames, log = () => {}) {
   const f = path.join(akar, companyId, 'episode.json'); if (!fs.existsSync(f)) return null;
   const ep = JSON.parse(fs.readFileSync(f, 'utf8')), r = susunEpisode(ep, words, frames);
   if (!r) { log(`episode khusus ${companyId} tidak cocok dengan narasi ini; memakai adegan bawaan`); return null; }
-  return { episode: companyId, ...r, ...(ep.teaser ? { teaser: ep.teaser } : {}), ...(ep.ask ? { ask: ep.ask } : {}), ...(ep.warna ? { warna: ep.warna } : {}), ...(ep.catatan ? { catatan: ep.catatan } : {}), ...(ep.tanpaJudul ? { tanpaJudul: true } : {}) };
+  return { episode: companyId, ...r, ...(ep.teaser ? { teaser: ep.teaser } : {}), ...(ep.ask ? { ask: ep.ask } : {}), ...(ep.warna ? { warna: ep.warna } : {}), ...(ep.catatan ? { catatan: ep.catatan } : {}), ...(ep.pojok ? { pojok: ep.pojok } : {}), ...(ep.tanpaJudul ? { tanpaJudul: true } : {}) };
 }

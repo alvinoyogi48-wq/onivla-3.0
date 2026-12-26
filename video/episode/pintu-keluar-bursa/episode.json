@@ -1,0 +1,182 @@
+{
+ "teaser": "KELUAR 20 vs MASUK 9",
+ "tanpaJudul": true,
+ "warna": "asli",
+ "pojok": [
+  [
+   "Bukan ajakan beli",
+   0,
+   1868
+  ],
+  [
+   "Data: CNBC Indonesia, 23-26 Des 2026",
+   "kal",
+   1822
+  ]
+ ],
+ "segs": [
+  {
+   "ep": "t0",
+   "kind": "badai",
+   "mulai": "Tahun ini",
+   "baju": "jaket",
+   "suby": 1700,
+   "line": "Tahun ini"
+  },
+  {
+   "ep": "t1",
+   "kind": "badai",
+   "mulai": "Dua puluh perusahaan",
+   "baju": "jaket",
+   "suby": 1540,
+   "line": "Dua puluh perusahaan"
+  },
+  {
+   "ep": "t2",
+   "kind": "badai",
+   "mulai": "Yang IPO",
+   "baju": "jaket",
+   "suby": 1790,
+   "line": "Yang IPO"
+  },
+  {
+   "ep": "t3",
+   "kind": "badai",
+   "mulai": "Padahal",
+   "baju": "jaket",
+   "suby": 1790,
+   "line": "Padahal"
+  },
+  {
+   "ep": "t4",
+   "kind": "badai",
+   "mulai": "Kok bisa",
+   "baju": "jaket",
+   "suby": 1700,
+   "line": "Kok bisa"
+  },
+  {
+   "ep": "t5",
+   "kind": "badai",
+   "mulai": "Delapan belas",
+   "baju": "jaket",
+   "suby": 1600,
+   "line": "Delapan belas"
+  },
+  {
+   "ep": "t6",
+   "kind": "badai",
+   "mulai": "Tujuh pailit",
+   "baju": "jaket",
+   "suby": 1600,
+   "line": "Tujuh pailit"
+  },
+  {
+   "ep": "t7",
+   "kind": "badai",
+   "mulai": "Sebelas lagi",
+   "baju": "jaket",
+   "suby": 1725,
+   "line": "Sebelas lagi"
+  },
+  {
+   "ep": "t8",
+   "kind": "badai",
+   "mulai": "Dan pintu",
+   "baju": "jaket",
+   "suby": 1600,
+   "line": "Dan pintu"
+  },
+  {
+   "ep": "t9",
+   "kind": "badai",
+   "mulai": "Kalau sahammu",
+   "baju": "jaket",
+   "suby": 1700,
+   "line": "Kalau sahammu"
+  }
+ ],
+ "peristiwa": {
+  "kel": {
+   "saat": "KELUAR"
+  },
+  "dua": {
+   "saat": "dua kali"
+  },
+  "masuk": {
+   "saat": "dari yang masuk"
+  },
+  "dp": {
+   "saat": "Dua puluh perusahaan"
+  },
+  "pamit": {
+   "saat": "pamit"
+  },
+  "ipo": {
+   "saat": "Yang IPO"
+  },
+  "smb": {
+   "saat": "Cuma sembilan"
+  },
+  "pad": {
+   "saat": "Padahal"
+  },
+  "t23": {
+   "saat": "tujuh puluh sembilan"
+  },
+  "kok": {
+   "saat": "Kok bisa"
+  },
+  "d18": {
+   "saat": "Delapan belas"
+  },
+  "bar": {
+   "saat": "bareng-bareng"
+  },
+  "nov": {
+   "saat": "sepuluh November"
+  },
+  "tuj": {
+   "saat": "Tujuh pailit"
+  },
+  "pai": {
+   "saat": "pailit"
+  },
+  "seb": {
+   "saat": "Sebelas lagi"
+  },
+  "gem": {
+   "saat": "digembok"
+  },
+  "lim": {
+   "saat": "lima puluh bulan"
+  },
+  "dan": {
+   "saat": "Dan pintu"
+  },
+  "jaga": {
+   "saat": "dijaga"
+  },
+  "siap": {
+   "saat": "siap"
+  },
+  "tol": {
+   "saat": "ditolak"
+  },
+  "bei": {
+   "saat": "BEI"
+  },
+  "kal": {
+   "saat": "Kalau sahammu"
+  },
+  "kb": {
+   "saat": "keluar bursa"
+  },
+  "kamu": {
+   "saat": "kamu bakal"
+  },
+  "tls": {
+   "saat": "Tulis"
+  }
+ }
+}

@@ -192,6 +192,11 @@ if segs:
 if segs and job.get('catatan'):
     ev.append(f"Dialogue: 2,{ts(0)},{ts(segs[-1]['b'] / 30 + 1)},T,,0,0,0,,{{\\an5\\pos(540,1840)\\fs34\\alpha&H18&}}{esc(job['catatan'])}")
 
+# catatan kecil pojok kiri bawah (episode khusus): [[teks, detik mulai atau nama peristiwa, y]]
+for t, a, y in job.get('pojok') or []:
+    a = (job.get('peristiwa') or {}).get(a, 0) / 30 if isinstance(a, str) else a
+    ev.append(f"Dialogue: 2,{ts(a)},{ts(segs[-1]['b'] / 30 + 1)},T,,0,0,0,,{{\\an1\\pos(56,{y})\\fs36}}{esc(t)}")
+
 head = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
